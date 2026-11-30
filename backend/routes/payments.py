@@ -79,7 +79,7 @@ def recalc_order_payments(db: Session, order_id_str: str):
         active_credit_allocs = db.query(ProcurementAllocation).filter(
             ProcurementAllocation.allocation_type == "INVOICE",
             ProcurementAllocation.status == "Active",
-            ProcurementAllocation.order_id.in_([str(order.po_number), str(order.id)])
+            ProcurementAllocation.order_id == order.id
         ).all()
         cn_total_excl = sum(
             float((ca.allocated_qty or 0) * (ca.unit_cost or 0))
@@ -874,7 +874,7 @@ def get_order_payments_breakdown(order_id: str, db: Session = Depends(get_db)):
         active_credit_allocs = db.query(ProcurementAllocation).filter(
             ProcurementAllocation.allocation_type == "INVOICE",
             ProcurementAllocation.status == "Active",
-            ProcurementAllocation.order_id.in_([str(order.po_number), str(order.id)])
+            ProcurementAllocation.order_id == order.id
         ).all()
         cn_total_excl = sum(
             float((ca.allocated_qty or 0) * (ca.unit_cost or 0))
