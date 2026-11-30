@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import ClientPeekCard from '../components/common/ClientPeekCard';
+import TableViewOptions from '../components/common/TableViewOptions';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
@@ -44,6 +46,40 @@ export default function MyWorkspace() {
   const [queue, setQueue] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterRole, setFilterRole] = useState('All');
+  // Table View Options (Density & Column Toggles)
+  const [tableDensity, setTableDensity] = useState(() => {
+    return localStorage.getItem('myworkspace_table_density') || 'comfortable';
+  });
+  const [visibleColumns, setVisibleColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem('myworkspace_visible_columns');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleToggleColumn = (colId, isVisible) => {
+    setVisibleColumns(prev => {
+      const updated = { ...prev, [colId]: isVisible };
+      localStorage.setItem('myworkspace_visible_columns', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleChangeDensity = (newDensity) => {
+    setTableDensity(newDensity);
+    localStorage.setItem('myworkspace_table_density', newDensity);
+  };
+
+  const WORKSPACE_TABLE_COLUMNS = [
+    { id: 'age', label: 'Age', locked: true },
+    { id: 'project', label: 'Project', locked: true },
+    { id: 'client', label: 'Client' },
+    { id: 'stage', label: 'Stage & Desk' },
+    { id: 'details', label: 'Details / Note' },
+    { id: 'priority', label: 'Priority' }
+  ];
   const [searchQuery, setSearchQuery] = useState('');
   const [viewScope, setViewScope] = useState('all'); // default to 'all' so users immediately see active company tasks
   const [selectedTicketForRoute, setSelectedTicketForRoute] = useState(null);
@@ -108,50 +144,52 @@ export default function MyWorkspace() {
     <div className="animation-fade-in" style={{ width: '100%', maxWidth: '1400px', margin: '0 auto', padding: '16px 20px' }}>
       
       {/* TOP HERO HEADER */}
-      <div 
-        style={{ 
-          background: 'var(--bg-primary, #ffffff)', 
-          border: '1px solid var(--border-strong, #cbd5e1)', 
-          borderRadius: '12px', 
-          padding: '20px 24px', 
-          marginBottom: '20px',
-          boxShadow: '0 1px 4px rgba(0, 0, 0, 0.05)'
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ background: 'transparent', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <span className="badge b-info" style={{ textTransform: 'uppercase', fontSize: '10px', fontWeight: 700, letterSpacing: '0.6px' }}>
-                Operational Task Queue
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+              <span style={{ 
+                display: 'inline-flex', 
+                alignItems: 'center', 
+                padding: '3px 8px', 
+                borderRadius: '4px', 
+                fontSize: '11px', 
+                fontWeight: 700, 
+                letterSpacing: '0.08em', 
+                textTransform: 'uppercase', 
+                background: '#f1f5f9', 
+                color: '#475569', 
+                border: '1px solid #e2e8f0' 
+              }}>
+                WORKSPACE SUITE
               </span>
-              <span style={{ fontSize: '12px', color: 'var(--text-secondary, #64748b)' }}>
-                First-In, First-Out (FIFO) Task Prioritization
+              <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                First-In, First-Out (FIFO) Departmental Workflow & Task Handover Desk
               </span>
             </div>
-            <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: 'var(--text-primary, #0f172a)', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span>📥 My Workspace</span>
-              <span 
-                style={{ 
-                  fontSize: '12px', 
-                  background: 'var(--bg-info, #e0f2fe)', 
-                  color: 'var(--text-info, #0369a1)', 
-                  padding: '2px 10px', 
-                  borderRadius: '12px', 
-                  border: '1px solid var(--border-info, rgba(3, 105, 161, 0.2))',
-                  fontWeight: 700
-                }}
-              >
-                {totalWaiting} Pending
-              </span>
+            <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
+              My Workspace Hub
             </h1>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button 
-              className="btn btn-secondary btn-sm"
+              className="btn btn-sm"
               onClick={fetchQueue}
               disabled={loading}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
+              style={{ 
+                display: 'inline-flex', 
+                alignItems: 'center', 
+                gap: '6px', 
+                fontWeight: 600,
+                fontSize: '12px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                color: '#0f172a',
+                borderRadius: '8px',
+                padding: '6px 14px',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+              }}
             >
               <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
               <span>Refresh Queue</span>
@@ -160,79 +198,124 @@ export default function MyWorkspace() {
         </div>
 
         {/* QUICK STATS CARDS */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginTop: '18px' }}>
-          <div style={{ background: 'var(--bg-secondary, #f8fafc)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--border, #e2e8f0)' }}>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
-              Total Tasks on Desk
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginTop: '20px' }}>
+          {/* Card 1 */}
+          <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                TOTAL TASKS ON DESK
+              </span>
+              <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Inbox size={14} color="#0f172a" />
+              </div>
             </div>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary, #0f172a)' }}>
-              {totalWaiting}
+            <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+              {totalWaiting} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>tasks</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+              Active FIFO departmental handovers
             </div>
           </div>
 
-          <div style={{ background: 'var(--bg-secondary, #f8fafc)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--border, #e2e8f0)' }}>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
-              High Priority / Urgent
+          {/* Card 2 */}
+          <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                URGENT / SNAGS
+              </span>
+              <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <AlertTriangle size={14} color={urgentCount > 0 ? '#dc2626' : '#64748b'} />
+              </div>
             </div>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: urgentCount > 0 ? 'var(--text-danger, #ef4444)' : 'var(--text-success, #16a34a)' }}>
-              {urgentCount > 0 ? `🔥 ${urgentCount}` : '0'}
+            <div style={{ fontSize: '22px', fontWeight: 700, color: urgentCount > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>
+              {urgentCount} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>urgent</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+              High-priority snag alerts
             </div>
           </div>
 
-          <div style={{ background: 'var(--bg-secondary, #f8fafc)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--border, #e2e8f0)' }}>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
-              Oldest Pending Task
+          {/* Card 3 */}
+          <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                OLDEST PENDING TASK
+              </span>
+              <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Clock size={14} color="#d97706" />
+              </div>
             </div>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: oldestTicket ? '#d97706' : 'var(--text-secondary, #64748b)', marginTop: '6px' }}>
-              {oldestTicket ? `${oldestTicket.project_name} (${oldestTicket.age_str})` : 'Queue Clear 🎉'}
+            <div style={{ fontSize: '15px', fontWeight: 700, color: oldestTicket ? '#0f172a' : '#16a34a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {oldestTicket ? `${oldestTicket.project_name}` : 'Queue Clear 🎉'}
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+              {oldestTicket ? `Waiting: ${oldestTicket.age_str}` : 'No backlogged handovers'}
             </div>
           </div>
         </div>
       </div>
 
       {/* FILTER & SEARCH STRIP */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
         {/* SCOPE TOGGLE: MY TASKS VS ALL COMPANY */}
-        <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+        <div style={{ display: 'inline-flex', background: '#f8fafc', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
           <button
             type="button"
-            className={`btn btn-xs ${viewScope === 'all' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ fontSize: '11.5px', fontWeight: 700, padding: '4px 12px', borderRadius: '6px' }}
+            className="btn btn-sm"
+            style={{ 
+              fontSize: '12px', 
+              fontWeight: 600, 
+              padding: '6px 14px', 
+              borderRadius: '6px',
+              border: 'none',
+              background: viewScope === 'all' ? '#0f172a' : 'transparent',
+              color: viewScope === 'all' ? '#ffffff' : '#64748b',
+              transition: 'all 0.15s ease'
+            }}
             onClick={() => setViewScope('all')}
           >
             All Company Projects ({totalWaiting})
           </button>
           <button
             type="button"
-            className={`btn btn-xs ${viewScope === 'my' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ fontSize: '11.5px', fontWeight: 700, padding: '4px 12px', borderRadius: '6px' }}
+            className="btn btn-sm"
+            style={{ 
+              fontSize: '12px', 
+              fontWeight: 600, 
+              padding: '6px 14px', 
+              borderRadius: '6px',
+              border: 'none',
+              background: viewScope === 'my' ? '#0f172a' : 'transparent',
+              color: viewScope === 'my' ? '#ffffff' : '#64748b',
+              transition: 'all 0.15s ease'
+            }}
             onClick={() => setViewScope('my')}
           >
             Assigned to Me
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, maxWidth: '400px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, maxWidth: '420px' }}>
           <div style={{ position: 'relative', width: '100%' }}>
-            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
+            <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
             <input 
               type="text" 
-              className="input input-sm" 
+              className="form-control" 
               placeholder="Search by project, client, or action required..." 
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              style={{ paddingLeft: '32px', width: '100%', fontSize: '12px' }}
+              style={{ paddingLeft: '34px', width: '100%', fontSize: '12.5px', height: '34px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff' }}
             />
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', fontWeight: 600 }}>Stage:</span>
+          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage:</span>
           <select 
-            className="input input-sm" 
+            className="form-control" 
             value={filterRole} 
             onChange={e => setFilterRole(e.target.value)}
-            style={{ fontSize: '12px', fontWeight: 600 }}
+            style={{ fontSize: '12px', fontWeight: 500, height: '34px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#0f172a' }}
           >
             <option value="All">All Stages</option>
             <option value="Design & Specification">Design & Specification</option>
@@ -242,9 +325,16 @@ export default function MyWorkspace() {
             <option value="Invoicing / Debtors">Invoicing / Debtors</option>
             <option value="Logistics & Delivery">Logistics & Delivery</option>
           </select>
+          <TableViewOptions 
+            storageKey="myworkspace"
+            columns={WORKSPACE_TABLE_COLUMNS}
+            visibleColumns={visibleColumns}
+            onToggleColumn={handleToggleColumn}
+            density={tableDensity}
+            onChangeDensity={handleChangeDensity}
+          />
         </div>
       </div>
-
       {/* FIFO TASK QUEUES: SPLIT INTO CRITICAL BLOCKERS VS ROUTINE TASKS */}
       {(() => {
         const blockerItems = filteredQueue.filter(t => t.priority === 'Urgent' || (t.action_note && t.action_note.includes('[⚠️ BLOCKED:')));
@@ -303,48 +393,56 @@ export default function MyWorkspace() {
                 </td>
 
                 {/* CLIENT */}
-                <td style={{ padding: '12px 10px', color: 'var(--text-secondary)' }}>
-                  {ticket.client_name}
-                </td>
+                {visibleColumns.client !== false && (
+                  <td style={{ padding: '12px 10px', color: 'var(--text-secondary)' }} onClick={(e) => e.stopPropagation()}>
+                    <ClientPeekCard clientName={ticket.client_name} style={{ fontSize: '12px' }} />
+                  </td>
+                )}
 
                 {/* STAGE & DESK */}
-                <td style={{ padding: '12px 10px' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 600, color: isBlocked ? '#ef4444' : 'var(--text-info)', marginBottom: '2px' }}>
-                    <span>{ticket.stage_name}</span>
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                    Desk: <strong style={{ color: 'var(--text-primary)' }}>{ticket.assigned_to || ticket.assigned_role || 'Unassigned'}</strong>
-                  </div>
-                </td>
+                {visibleColumns.stage !== false && (
+                  <td style={{ padding: '12px 10px' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 600, color: isBlocked ? '#ef4444' : 'var(--text-info)', marginBottom: '2px' }}>
+                      <span>{ticket.stage_name}</span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                      Desk: <strong style={{ color: 'var(--text-primary)' }}>{ticket.assigned_to || ticket.assigned_role || 'Unassigned'}</strong>
+                    </div>
+                  </td>
+                )}
 
                 {/* ACTION REQUIRED / NOTE */}
-                <td style={{ padding: '12px 10px' }}>
-                  <div style={{ color: isBlocked ? '#dc2626' : 'var(--text-primary)', fontWeight: isBlocked ? 700 : 500, lineHeight: 1.4 }}>
-                    {ticket.action_note || 'Review project and progress to next stage.'}
-                  </div>
-                  {ticket.routed_by && (
-                    <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                      Logged / Handed over by: <em>{ticket.routed_by}</em>
+                {visibleColumns.details !== false && (
+                  <td style={{ padding: '12px 10px' }}>
+                    <div style={{ color: isBlocked ? '#dc2626' : 'var(--text-primary)', fontWeight: isBlocked ? 700 : 500, lineHeight: 1.4 }}>
+                      {ticket.action_note || 'Review project and progress to next stage.'}
                     </div>
-                  )}
-                </td>
+                    {ticket.routed_by && (
+                      <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        Logged / Handed over by: <em>{ticket.routed_by}</em>
+                      </div>
+                    )}
+                  </td>
+                )}
 
                 {/* PRIORITY / STATUS */}
-                <td style={{ textAlign: 'center', padding: '12px 8px' }}>
-                  <span 
-                    style={{
-                      fontSize: '10.5px',
-                      fontWeight: 800,
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      background: isBlocked ? '#ef4444' : 'rgba(100, 116, 139, 0.15)',
-                      color: isBlocked ? '#ffffff' : 'var(--text-secondary)',
-                      border: isBlocked ? 'none' : '1px solid var(--border)'
-                    }}
-                  >
-                    {isBlocked ? '⚠️ BLOCKED' : (ticket.priority || 'Normal')}
-                  </span>
-                </td>
+                {visibleColumns.priority !== false && (
+                  <td style={{ textAlign: 'center', padding: '12px 8px' }}>
+                    <span 
+                      style={{
+                        fontSize: '10.5px',
+                        fontWeight: 800,
+                        padding: '2px 8px',
+                        borderRadius: '4px',
+                        background: isBlocked ? '#ef4444' : 'rgba(100, 116, 139, 0.15)',
+                        color: isBlocked ? '#ffffff' : 'var(--text-secondary)',
+                        border: isBlocked ? 'none' : '1px solid var(--border)'
+                      }}
+                    >
+                      {isBlocked ? '⚠️ BLOCKED' : (ticket.priority || 'Normal')}
+                    </span>
+                  </td>
+                )}
 
                 {/* DIRECT ACTION BUTTON */}
                 <td style={{ textAlign: 'center', padding: '12px 10px' }}>
@@ -376,29 +474,37 @@ export default function MyWorkspace() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             {/* 1. CRITICAL BLOCKERS & SNAGS QUEUE */}
             {blockerItems.length > 0 && (
-              <div className="card" style={{ border: '2px solid #ef4444', overflow: 'hidden' }}>
-                <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)', borderBottom: '1px solid rgba(239, 68, 68, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ background: '#ffffff', border: '1px solid #fecaca', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+                <div style={{ padding: '12px 18px', background: '#fef2f2', borderBottom: '1px solid #fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <AlertTriangle size={18} style={{ color: '#ef4444' }} />
-                    <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Critical Action Required: Blocked Projects & Site Snags ({blockerItems.length})
+                    <AlertTriangle size={16} style={{ color: '#dc2626' }} />
+                    <h3 style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#991b1b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Blocked Projects & Site Snags ({blockerItems.length})
                     </h3>
                   </div>
-                  <span style={{ fontSize: '11px', color: '#b91c1c', fontWeight: 600 }}>
-                    These projects are halted until the issues below are resolved and cleared.
+                  <span style={{ fontSize: '11.5px', color: '#b91c1c', fontWeight: 500 }}>
+                    Projects halted until issues below are cleared.
                   </span>
                 </div>
                 <div style={{ overflowX: 'auto' }}>
-                  <table className="table" style={{ margin: 0, fontSize: '12px' }}>
-                    <thead>
-                      <tr style={{ background: 'var(--bg-secondary)', borderBottom: '2px solid var(--border-strong)' }}>
-                        <th style={{ width: '100px', textAlign: 'center' }}>Age</th>
-                        <th style={{ width: '180px' }}>Project</th>
-                        <th style={{ width: '140px' }}>Client</th>
-                        <th style={{ width: '170px' }}>Stage & Desk</th>
-                        <th>Blocker / Issue Details</th>
-                        <th style={{ width: '100px', textAlign: 'center' }}>Status</th>
-                        <th style={{ width: '130px', textAlign: 'center' }}>Action</th>
+                  <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, fontSize: tableDensity === 'compact' ? '11px' : '12px', width: '100%', borderCollapse: 'collapse' }}>
+                    <thead style={{ background: '#f8fafc' }}>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                        <th style={{ width: '100px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Age</th>
+                        <th style={{ width: '180px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Project</th>
+                        {visibleColumns.client !== false && (
+                          <th style={{ width: '140px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Client</th>
+                        )}
+                        {visibleColumns.stage !== false && (
+                          <th style={{ width: '170px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage & Desk</th>
+                        )}
+                        {visibleColumns.details !== false && (
+                          <th style={{ padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Blocker Details</th>
+                        )}
+                        {visibleColumns.priority !== false && (
+                          <th style={{ width: '100px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Status</th>
+                        )}
+                        <th style={{ width: '130px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -410,29 +516,29 @@ export default function MyWorkspace() {
             )}
 
             {/* 2. ROUTINE OPERATIONAL TASKS QUEUE */}
-            <div className="card" style={{ border: '1.5px solid var(--border)', overflow: 'hidden' }}>
-              <div style={{ padding: '12px 16px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+              <div style={{ padding: '12px 18px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Layers size={16} style={{ color: 'var(--text-info)' }} />
-                  <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  <Layers size={15} style={{ color: '#64748b' }} />
+                  <h3 style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Standard Workflow Queue (FIFO Tasks) ({routineItems.length})
                   </h3>
                 </div>
-                <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                  Normal forward-moving project stages awaiting departmental action.
+                <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                  Forward-moving project stages awaiting departmental action.
                 </span>
               </div>
               <div style={{ overflowX: 'auto' }}>
-                <table className="table" style={{ margin: 0, fontSize: '12px' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-secondary)', borderBottom: '2px solid var(--border-strong)' }}>
-                      <th style={{ width: '100px', textAlign: 'center' }}>FIFO Age</th>
-                      <th style={{ width: '180px' }}>Project</th>
-                      <th style={{ width: '140px' }}>Client</th>
-                      <th style={{ width: '170px' }}>Stage & Desk</th>
-                      <th>Action Required</th>
-                      <th style={{ width: '90px', textAlign: 'center' }}>Priority</th>
-                      <th style={{ width: '130px', textAlign: 'center' }}>Direct Action</th>
+                <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, fontSize: tableDensity === 'compact' ? '11px' : '12px', width: '100%', borderCollapse: 'collapse' }}>
+                  <thead style={{ background: '#f8fafc' }}>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                      <th style={{ width: '100px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>FIFO Age</th>
+                      <th style={{ width: '180px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Project</th>
+                      <th style={{ width: '140px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Client</th>
+                      <th style={{ width: '170px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage & Desk</th>
+                      <th style={{ padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Action Required</th>
+                      <th style={{ width: '90px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Priority</th>
+                      <th style={{ width: '130px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Direct Action</th>
                     </tr>
                   </thead>
                   <tbody>

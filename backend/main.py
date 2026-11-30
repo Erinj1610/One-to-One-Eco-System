@@ -32,6 +32,7 @@ from routes.workflow import router as workflow_router
 from routes.technical_pack import router as technical_pack_router
 from routes.management_ai import router as management_ai_router, public_router as management_ai_public_router
 from routes.logistics import router as logistics_router, public_router as logistics_public_router
+from routes.reports import router as reports_router, public_router as reports_public_router
 import services.firebase_auth
 
 app = FastAPI(title="One to One Eco System API")
@@ -115,6 +116,8 @@ app.include_router(management_ai_public_router, prefix="/api", tags=["management
 app.include_router(management_ai_router, prefix="/api", tags=["management-ai"])
 app.include_router(logistics_public_router, prefix="/api", tags=["logistics"])
 app.include_router(logistics_router, prefix="/api", tags=["logistics"], dependencies=[Depends(verify_firebase_token)])
+app.include_router(reports_public_router, prefix="/api/reports", tags=["reports"])
+app.include_router(reports_router, prefix="/api/reports", tags=["reports"], dependencies=[Depends(verify_firebase_token)])
 
 # Mount uploads static directory
 from fastapi.staticfiles import StaticFiles
@@ -137,10 +140,19 @@ def init_db():
                         quick_conn.execute(text("ALTER TABLE orders ADD COLUMN vat_percentage FLOAT DEFAULT 15.0;"))
                         quick_conn.commit()
                 if 'order_items' in insp.get_table_names():
-                    oi_cols = [c['name'] for c in insp.get_columns('order_items')]
-                    if 'stock_available' not in oi_cols:
+                    oi_cols_dict = {c['name']: c for c in insp.get_columns('order_items')}
+                    if 'stock_available' not in oi_cols_dict:
                         quick_conn.execute(text("ALTER TABLE order_items ADD COLUMN stock_available FLOAT DEFAULT 0.0;"))
                         quick_conn.commit()
+                    if 'qty' in oi_cols_dict:
+                        col_type = str(oi_cols_dict['qty']['type']).lower()
+                        if 'int' in col_type:
+                            try:
+                                quick_conn.execute(text("ALTER TABLE order_items ALTER COLUMN qty TYPE FLOAT;"))
+                                quick_conn.commit()
+                                print("Database migration: altered order_items.qty from INTEGER to FLOAT.")
+                            except Exception as alter_err:
+                                print(f"Notice altering order_items.qty: {alter_err}")
                 if 'products' in insp.get_table_names():
                     p_cols = [c['name'] for c in insp.get_columns('products')]
                     if 'palladium_status' not in p_cols:
@@ -163,6 +175,12 @@ def init_db():
                     if 're_invoice_intent' not in pa_cols:
                         quick_conn.execute(text("ALTER TABLE procurement_allocations ADD COLUMN re_invoice_intent VARCHAR DEFAULT 'WILL_NOT_REINVOICE';"))
                         quick_conn.commit()
+                if 'palladium_po_lines' in insp.get_table_names():
+                    po_cols = [c['name'] for c in insp.get_columns('palladium_po_lines')]
+                    if 'line_eta' not in po_cols:
+                        quick_conn.execute(text("ALTER TABLE palladium_po_lines ADD COLUMN line_eta VARCHAR;"))
+                        quick_conn.commit()
+                        print("Database migration: ensured 'line_eta' column exists on 'palladium_po_lines' table.")
         except Exception as quick_err:
             print(f"Quick migration notice: {quick_err}")
 
@@ -266,15 +284,19 @@ def init_db():
                 except Exception as td_err:
                     print(f"orders columns migration notice: {td_err}")
 
-                # Migrate palladium_po_lines table to ensure reference exists
+                # Migrate palladium_po_lines table to ensure reference and line_eta exist
                 try:
                     po_cols = [c['name'] for c in inspector.get_columns('palladium_po_lines')]
                     if 'reference' not in po_cols:
                         conn.execute(text("ALTER TABLE palladium_po_lines ADD COLUMN IF NOT EXISTS reference VARCHAR;"))
                         conn.commit()
                         print("Database migration: ensured 'reference' column exists on 'palladium_po_lines' table.")
+                    if 'line_eta' not in po_cols:
+                        conn.execute(text("ALTER TABLE palladium_po_lines ADD COLUMN IF NOT EXISTS line_eta VARCHAR;"))
+                        conn.commit()
+                        print("Database migration: ensured 'line_eta' column exists on 'palladium_po_lines' table.")
                 except Exception as po_err:
-                    print(f"reference migration notice: {po_err}")
+                    print(f"reference/line_eta migration notice: {po_err}")
                 
                 # Migrate template_configs table to ensure docx_binary exists
                 try:
@@ -526,7 +548,10 @@ def init_db():
                             ("parent_po_number", "VARCHAR"),
                             ("is_sub_order", "BOOLEAN DEFAULT FALSE"),
                             ("sub_order_index", "INTEGER DEFAULT 0"),
-                            ("phase_name", "VARCHAR")
+                            ("phase_name", "VARCHAR"),
+                            ("first_pf_sent_date", "VARCHAR"),
+                            ("last_pf_sent_date", "VARCHAR"),
+                            ("pf_revision_count", "INTEGER DEFAULT 0")
                         ]
                         for o_col_name, o_col_type in order_new_cols:
                             if o_col_name not in order_cols:

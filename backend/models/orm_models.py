@@ -234,7 +234,7 @@ class Order(Base):
     # New columns for relational sync
     po_number = Column(String, unique=True, nullable=True)
     supplier_name = Column(String, nullable=True)
-    items_count = Column(Integer, default=0)
+    items_count = Column(Float, default=0.0)
     value = Column(Float, default=0.0)
     paid = Column(Float, default=0.0)
     outstanding = Column(Float, default=0.0)
@@ -299,6 +299,11 @@ class Order(Base):
     sub_order_index = Column(Integer, default=0, nullable=True)
     phase_name = Column(String, nullable=True)
 
+    # Deduplicated Proforma (PF Sent) tracking fields
+    first_pf_sent_date = Column(String, nullable=True)
+    last_pf_sent_date = Column(String, nullable=True)
+    pf_revision_count = Column(Integer, default=0, nullable=True)
+
 
 
 
@@ -307,7 +312,7 @@ class OrderItem(Base):
     
     id = Column(String, primary_key=True, index=True)
     order_id = Column(String, nullable=True)
-    qty = Column(Integer, default=0)
+    qty = Column(Float, default=0.0)
     type = Column(String, nullable=True)
     one_one_code = Column(String, nullable=True)
     code = Column(String, nullable=True)
@@ -760,6 +765,7 @@ class PalladiumPOLine(Base):
     exchange_rate = Column(Float, default=1.0)
     transaction_date = Column(DateTime, nullable=True)
     order_required_date = Column(DateTime, nullable=True)
+    line_eta = Column(String, nullable=True)                 # Optional line field from Palladium (F12)
     reference = Column(String, nullable=True)                # e.g. "Fir Road (Interior Footlights)"
     status = Column(String, default="Open")                  # Open, Closed, Partial
     customer_name = Column(String, nullable=True)

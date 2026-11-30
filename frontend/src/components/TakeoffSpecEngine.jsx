@@ -58,6 +58,18 @@ const CATEGORY_OPTIONS = [
   { label: 'Accessories & Drivers', value: 'Accessory' }
 ];
 
+const dedupeRunawaySwapRows = (rows) => {
+  if (!Array.isArray(rows) || rows.length < 20) return rows;
+  const seenSwapKeys = new Set();
+  return rows.filter(r => {
+    if (!r?.isSwapMinus && !r?.isSwapPlus) return true;
+    const key = `${r.isSwapMinus ? 'M' : 'P'}|${r.tag}|${r.area}|${r.qty}|${r.notes}`;
+    if (seenSwapKeys.has(key)) return false;
+    seenSwapKeys.add(key);
+    return true;
+  });
+};
+
 export default function TakeoffSpecEngine({
   orderId,
   projectKey,
@@ -75,7 +87,7 @@ export default function TakeoffSpecEngine({
   // Count-Up Rows: [{ id, tag, floor, area, qty, notes }]
   const [countUpRows, setCountUpRows] = useState(() => {
     if (initialTakeoffData && Array.isArray(initialTakeoffData.countUpRows) && initialTakeoffData.countUpRows.length > 0) {
-      return initialTakeoffData.countUpRows;
+      return dedupeRunawaySwapRows(initialTakeoffData.countUpRows);
     }
     return [
       { id: 'tu-' + Date.now() + '-1', tag: 'DL1', floor: 'Ground', area: 'Kitchen', qty: 6, notes: 'Recessed downlight' },
@@ -116,8 +128,68 @@ export default function TakeoffSpecEngine({
   // Summary & Cross-Tabulation Matrix Sub-Tab ('fixtures' | 'leds' | 'tracks' | 'all')
   const [summarySubTab, setSummarySubTab] = useState('fixtures');
   const [matrixSearch, setMatrixSearch] = useState('');
-  const [matrixFloorFilter, setMatrixFloorFilter] = useState('All');
+    const [matrixFloorFilter, setMatrixFloorFilter] = useState('All');
   const [hideEmptyRooms, setHideEmptyRooms] = useState(false);
+
+  // Multi-row Selection for Bulk Batch Actions
+  const [selectedRowIds, setSelectedRowIds] = useState(new Set());
+
+  // Interactive Matrix Editing State
+  const [editingMatrixCell, setEditingMatrixCell] = useState(null);
+
+  // Local Draft Recovery State
+  const draftKey = `oto_takeoff_draft_${orderId || 'default'}`;
+  const [recoveredDraft, setRecoveredDraft] = useState(null);
+
+  // Check localStorage on mount for unsaved drafts
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(draftKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.countUpRows) && parsed.countUpRows.length > 0) {
+          parsed.countUpRows = dedupeRunawaySwapRows(parsed.countUpRows);
+          // If draft is newer than 1 minute ago and has content
+          if (Date.now() - (parsed.timestamp || 0) < 7 * 24 * 3600 * 1000) {
+            setRecoveredDraft(parsed);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Draft restore check error:", e);
+    }
+  }, [draftKey]);
+
+  // Save to localStorage when unsaved changes exist
+  useEffect(() => {
+    if (!hasUnsavedChanges || countUpRows.length === 0) return;
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({
+        countUpRows,
+        specifications,
+        timestamp: Date.now()
+      }));
+    } catch (e) {
+      // quota or private mode
+    }
+  }, [countUpRows, specifications, hasUnsavedChanges, draftKey]);
+
+  const handleApplyDraft = () => {
+    if (!recoveredDraft) return;
+    setCountUpRows(recoveredDraft.countUpRows || []);
+    if (recoveredDraft.specifications) {
+      setSpecifications(recoveredDraft.specifications);
+    }
+    setHasUnsavedChanges(true);
+    setRecoveredDraft(null);
+  };
+
+  const handleDiscardDraft = () => {
+    try {
+      localStorage.removeItem(draftKey);
+    } catch (e) {}
+    setRecoveredDraft(null);
+  };
 
   // Count-Up View Mode & Quick Filter States
   const [countUpViewMode, setCountUpViewMode] = useState('flat'); // 'flat' | 'room_grouped'
@@ -163,8 +235,11 @@ export default function TakeoffSpecEngine({
   // Catalog Picker Modal State
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [takeoffSwapTarget, setTakeoffSwapTarget] = useState(null);
-  const [takeoffSwapScope, setTakeoffSwapScope] = useState('ALL'); // 'ALL' | 'ROW_ONLY'
+  const [takeoffSwapScope, setTakeoffSwapScope] = useState('ROW_ONLY'); // 'ALL' | 'ROW_ONLY'
   const [takeoffSwapReason, setTakeoffSwapReason] = useState('');
+  const [takeoffSwapQty, setTakeoffSwapQty] = useState(1);
+  const [takeoffSwapNewTag, setTakeoffSwapNewTag] = useState('');
+  const [takeoffSwapNewArea, setTakeoffSwapNewArea] = useState('');
   const [takeoffSwapModalOpen, setTakeoffSwapModalOpen] = useState(false);
 
   const handleInitiateRowSwap = (row) => {
@@ -193,7 +268,10 @@ export default function TakeoffSpecEngine({
       currentProduct: spec?.product || null,
       matchingRowCount
     });
-    setTakeoffSwapScope('ALL');
+    setTakeoffSwapScope('ROW_ONLY');
+    setTakeoffSwapQty(Math.max(1, Number(row.qty) || 1));
+    setTakeoffSwapNewTag('');
+    setTakeoffSwapNewArea('');
     setTakeoffSwapReason('');
     setTakeoffSwapModalOpen(true);
   };
@@ -207,6 +285,9 @@ export default function TakeoffSpecEngine({
       matchingRowCount
     });
     setTakeoffSwapScope('ALL');
+    setTakeoffSwapQty(1);
+    setTakeoffSwapNewTag('');
+    setTakeoffSwapNewArea('');
     setTakeoffSwapReason('');
     setTakeoffSwapModalOpen(true);
   };
@@ -497,6 +578,32 @@ export default function TakeoffSpecEngine({
     const totalRows = countUpRows.length;
     const rawTotalQty = countUpRows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
     const totalQty = Math.round(rawTotalQty * 100) / 100;
+
+    let totalFittingUnits = 0;
+    let totalLinearMeters = 0;
+    let totalFirstFixCount = 0;
+    const uniqueRoomKeys = new Set();
+
+    countUpRows.forEach(r => {
+      const q = Number(r.qty) || 0;
+      const isLinear = r.unit === 'm' || r.itemType === 'linear_led' || specifications[(r.tag || '').toUpperCase()]?.itemType === 'linear_led';
+      if (isLinear) {
+        totalLinearMeters += q;
+      } else {
+        totalFittingUnits += q;
+      }
+      if (r.firstFix === 'Yes') {
+        totalFirstFixCount += (isLinear ? 1 : q);
+      }
+      if (r.floor || r.area) {
+        uniqueRoomKeys.add(`${(r.floor || '').trim()}__${(r.area || '').trim()}`);
+      }
+    });
+
+    totalFittingUnits = Math.round(totalFittingUnits);
+    totalLinearMeters = Math.round(totalLinearMeters * 100) / 100;
+    totalFirstFixCount = Math.round(totalFirstFixCount);
+
     const configuredTags = uniqueTags.filter(ut => {
       const spec = specifications[ut.tag];
       if (!spec) return false;
@@ -596,6 +703,10 @@ export default function TakeoffSpecEngine({
     return {
       totalRows,
       totalQty,
+      totalFittingUnits,
+      totalLinearMeters,
+      totalFirstFixCount,
+      uniqueRoomsCount: uniqueRoomKeys.size,
       uniqueTagsCount: uniqueTags.length,
       configuredTags,
       pendingTags: uniqueTags.length - configuredTags,
@@ -604,6 +715,144 @@ export default function TakeoffSpecEngine({
       estimatedMargin
     };
   }, [countUpRows, uniqueTags, specifications]);
+
+  // -------------------------------------------------------------
+  // Bulk Multi-Row Operations & Helpers
+  // -------------------------------------------------------------
+  const toggleSelectRow = (id) => {
+    setSelectedRowIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = (rowsToToggle) => {
+    const allIds = rowsToToggle.map(r => r.id);
+    const areAllSelected = allIds.length > 0 && allIds.every(id => selectedRowIds.has(id));
+    setSelectedRowIds(prev => {
+      const next = new Set(prev);
+      if (areAllSelected) {
+        allIds.forEach(id => next.delete(id));
+      } else {
+        allIds.forEach(id => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const handleBatchUpdate = (field, value) => {
+    if (selectedRowIds.size === 0) return;
+    setCountUpRows(prev => prev.map(r => {
+      if (!selectedRowIds.has(r.id)) return r;
+      return { ...r, [field]: value };
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleBatchDelete = async () => {
+    if (selectedRowIds.size === 0) return;
+    const count = selectedRowIds.size;
+    if (await window.otoConfirm(`Are you sure you want to delete ${count} selected takeoff row${count > 1 ? 's' : ''}?`)) {
+      setCountUpRows(prev => prev.filter(r => !selectedRowIds.has(r.id)));
+      setSelectedRowIds(new Set());
+      setHasUnsavedChanges(true);
+    }
+  };
+
+  // -------------------------------------------------------------
+  // Quick Add Room Helper (By Room Mode)
+  // -------------------------------------------------------------
+  const handleCreateNewRoom = (roomName) => {
+    if (!roomName || !roomName.trim()) return;
+    const targetFloor = floorFilter !== 'All' ? floorFilter : (countUpRows[countUpRows.length - 1]?.floor || 'Ground');
+    handleAddRow({
+      floor: targetFloor,
+      area: roomName.trim(),
+      tag: 'DL1',
+      qty: 1
+    });
+  };
+
+  // -------------------------------------------------------------
+  // Tag Specification Copy / Clone Helper (Tab 2)
+  // -------------------------------------------------------------
+  const handleCopySpecification = (sourceTag, targetTag) => {
+    if (!sourceTag || !targetTag || sourceTag === targetTag) return;
+    const srcSpec = specifications[sourceTag];
+    if (!srcSpec) return;
+
+    setSpecifications(prev => ({
+      ...prev,
+      [targetTag]: {
+        ...JSON.parse(JSON.stringify(srcSpec)),
+        tag: targetTag
+      }
+    }));
+
+    // Also synchronize itemType and unit on count-up rows for targetTag
+    const srcItemType = srcSpec.itemType || 'fixture';
+    const srcUnit = srcItemType === 'fixture' ? 'pcs' : 'm';
+    setCountUpRows(prev => prev.map(r => {
+      if ((r.tag || '').trim().toUpperCase() === targetTag) {
+        return { ...r, itemType: srcItemType, unit: srcUnit };
+      }
+      return r;
+    }));
+
+    setHasUnsavedChanges(true);
+  };
+
+  // -------------------------------------------------------------
+  // Bidirectional Matrix Cell Change Helper (Tab 3)
+  // -------------------------------------------------------------
+  const handleMatrixCellChange = (floor, area, tag, rawVal) => {
+    const val = parseFloat(rawVal);
+    const normalizedTag = (tag || '').trim().toUpperCase();
+
+    setCountUpRows(prev => {
+      const idx = prev.findIndex(r =>
+        (r.floor || '').trim().toUpperCase() === (floor || '').trim().toUpperCase() &&
+        (r.area || '').trim().toUpperCase() === (area || '').trim().toUpperCase() &&
+        (r.tag || '').trim().toUpperCase() === normalizedTag
+      );
+
+      if (isNaN(val) || val <= 0) {
+        // If 0 or empty and row exists, remove it
+        if (idx !== -1) {
+          const next = [...prev];
+          next.splice(idx, 1);
+          return next;
+        }
+        return prev;
+      }
+
+      if (idx !== -1) {
+        // Update existing row quantity
+        const next = [...prev];
+        next[idx] = { ...next[idx], qty: val };
+        return next;
+      }
+
+      // Create new row
+      const specType = specifications[normalizedTag]?.itemType || 'fixture';
+      const newRow = {
+        id: 'tu-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+        tag: normalizedTag,
+        itemType: specType,
+        unit: specType === 'fixture' ? 'pcs' : 'm',
+        firstFix: 'No',
+        floor: floor || 'Ground',
+        area: area || 'General',
+        qty: val,
+        notes: ''
+      };
+      return [...prev, newRow];
+    });
+
+    setHasUnsavedChanges(true);
+  };
 
   // -------------------------------------------------------------
   // Count-Up Row Operations
@@ -619,6 +868,7 @@ export default function TakeoffSpecEngine({
       tag: newTag,
       itemType: inferredType,
       unit: inferredType === 'fixture' ? 'pcs' : 'm',
+      firstFix: defaults.firstFix || (lastRow ? (lastRow.firstFix || 'No') : 'No'),
       floor: defaults.floor || (lastRow ? lastRow.floor : 'Ground'),
       area: defaults.area || (lastRow ? lastRow.area : ''),
       qty: defaults.qty || (inferredType === 'fixture' ? 1 : 3),
@@ -644,6 +894,7 @@ export default function TakeoffSpecEngine({
       tag: defTag,
       itemType: defType,
       unit: defType === 'fixture' ? 'pcs' : 'm',
+      firstFix: lastRow ? (lastRow.firstFix || 'No') : 'No',
       floor: lastRow ? lastRow.floor : 'Ground',
       area: '',
       qty: defType === 'fixture' ? 1 : 3,
@@ -704,17 +955,66 @@ export default function TakeoffSpecEngine({
     }
   };
 
-  // Keyboard navigation on row input
+  // Enhanced Keyboard Navigation (Desktop Spreadsheet Standard: Arrows, Enter, Tab)
   const handleKeyDown = (e, index, field) => {
+    const fields = ['floor', 'area', 'tag', 'qty', 'notes'];
+    const currentFieldIndex = fields.indexOf(field);
+
     if (e.key === 'Enter') {
       e.preventDefault();
-      // If on the last row and in notes or qty, automatically add next row!
-      if (index === countUpRows.length - 1 && (field === 'notes' || field === 'qty')) {
+      if (index === countUpRows.length - 1) {
         handleAddRow();
+        setTimeout(() => {
+          const nextRowInput = document.querySelector(`[data-row-index="${index + 1}"][data-field="${field}"]`);
+          if (nextRowInput) {
+            nextRowInput.focus();
+            if (nextRowInput.select) nextRowInput.select();
+          }
+        }, 50);
       } else {
-        // Focus the next row's same field or tag
         const nextInput = document.querySelector(`[data-row-index="${index + 1}"][data-field="${field}"]`);
-        if (nextInput) nextInput.focus();
+        if (nextInput) {
+          nextInput.focus();
+          if (nextInput.select) nextInput.select();
+        }
+      }
+    } else if (e.key === 'ArrowDown') {
+      if (index < countUpRows.length - 1) {
+        e.preventDefault();
+        const nextInput = document.querySelector(`[data-row-index="${index + 1}"][data-field="${field}"]`);
+        if (nextInput) {
+          nextInput.focus();
+          if (nextInput.select) nextInput.select();
+        }
+      }
+    } else if (e.key === 'ArrowUp') {
+      if (index > 0) {
+        e.preventDefault();
+        const prevInput = document.querySelector(`[data-row-index="${index - 1}"][data-field="${field}"]`);
+        if (prevInput) {
+          prevInput.focus();
+          if (prevInput.select) prevInput.select();
+        }
+      }
+    } else if (e.key === 'ArrowRight' && e.target.selectionStart === e.target.value.length) {
+      if (currentFieldIndex < fields.length - 1) {
+        e.preventDefault();
+        const nextField = fields[currentFieldIndex + 1];
+        const nextInput = document.querySelector(`[data-row-index="${index}"][data-field="${nextField}"]`);
+        if (nextInput) {
+          nextInput.focus();
+          if (nextInput.select) nextInput.select();
+        }
+      }
+    } else if (e.key === 'ArrowLeft' && e.target.selectionStart === 0) {
+      if (currentFieldIndex > 0) {
+        e.preventDefault();
+        const prevField = fields[currentFieldIndex - 1];
+        const prevInput = document.querySelector(`[data-row-index="${index}"][data-field="${prevField}"]`);
+        if (prevInput) {
+          prevInput.focus();
+          if (prevInput.select) prevInput.select();
+        }
       }
     }
   };
@@ -728,26 +1028,99 @@ export default function TakeoffSpecEngine({
     const lines = pasteRawText.trim().split(/\r?\n/);
     const parsedRows = [];
     
+    // Header detection & index mapping
+    let colMap = null; // { floor, area, tag, type, firstFix, qty, notes }
+
     lines.forEach((line, idx) => {
       if (!line.trim()) return;
       let parts = line.split('\t');
       if (parts.length < 2) parts = line.split(',');
       if (parts.length < 2) parts = line.split(';');
 
+      parts = parts.map(p => p.trim());
+
       // Auto-detect header row
       const lineLower = line.toLowerCase();
-      if (idx === 0 && (lineLower.includes('tag') || lineLower.includes('floor') || lineLower.includes('qty'))) {
-        return;
+      if (idx === 0 && (lineLower.includes('floor') || lineLower.includes('room') || lineLower.includes('area') || lineLower.includes('tag') || lineLower.includes('qty'))) {
+        colMap = {};
+        parts.forEach((col, cIdx) => {
+          const c = col.toLowerCase();
+          if (c.includes('floor')) colMap.floor = cIdx;
+          else if (c.includes('room') || c.includes('area')) colMap.area = cIdx;
+          else if (c.includes('tag') || c.includes('code')) colMap.tag = cIdx;
+          else if (c.includes('type')) colMap.type = cIdx;
+          else if (c.includes('fix') || c === 'ff') colMap.firstFix = cIdx;
+          else if (c.includes('qty') || c.includes('length') || c.includes('count')) colMap.qty = cIdx;
+          else if (c.includes('note') || c.includes('mount') || c.includes('desc')) colMap.notes = cIdx;
+        });
+        return; // skip header row
       }
 
-      const tag = (parts[0] || '').trim().toUpperCase();
-      const floor = (parts[1] || 'Ground').trim();
-      const area = (parts[2] || 'Area ' + (idx + 1)).trim();
-      const qty = parseFloat(parts[3] || '1') || 1;
-      const notes = (parts[4] || '').trim();
-      const rawType = (parts[5] || '').trim().toLowerCase();
+      let floor = 'Ground';
+      let area = 'General';
+      let tag = '';
+      let rawType = '';
+      let rawFirstFix = 'No';
+      let rawQty = '1';
+      let notes = '';
 
-      // Determine itemType: explicit column 6, or inferred from tag, notes, or unit
+      if (colMap && colMap.tag !== undefined) {
+        // Mapped via explicit header row
+        if (colMap.floor !== undefined) floor = parts[colMap.floor] || floor;
+        if (colMap.area !== undefined) area = parts[colMap.area] || area;
+        tag = (parts[colMap.tag] || '').toUpperCase();
+        if (colMap.type !== undefined) rawType = (parts[colMap.type] || '').toLowerCase();
+        if (colMap.firstFix !== undefined) rawFirstFix = parts[colMap.firstFix] || 'No';
+        if (colMap.qty !== undefined) rawQty = parts[colMap.qty] || '1';
+        if (colMap.notes !== undefined) notes = parts[colMap.notes] || '';
+      } else {
+        // Fallback: Check if parts[0] looks like a Floor or a Tag
+        // Natural layout: Floor (0), Room (1), Tag (2), Type (3), FirstFix (4), Qty (5), Notes (6)
+        // Legacy layout: Tag (0), Floor (1), Room (2), Qty (3), Notes (4), Type (5)
+        const p0Upper = (parts[0] || '').toUpperCase();
+        const p2Upper = (parts[2] || '').toUpperCase();
+        const isNaturalLayout = parts.length >= 3 && (
+          ['GROUND', 'BASEMENT', 'FIRST', 'SECOND', 'LEVEL', 'ROOF', 'EXTERIOR'].some(f => p0Upper.includes(f)) ||
+          p2Upper.match(/^[A-Z]{1,4}[0-9]{0,3}$/)
+        );
+
+        if (isNaturalLayout) {
+          floor = parts[0] || 'Ground';
+          area = parts[1] || 'General';
+          tag = (parts[2] || '').toUpperCase();
+          rawType = (parts[3] || '').toLowerCase();
+          rawFirstFix = parts[4] || 'No';
+          rawQty = parts[5] || '1';
+          notes = parts.slice(6).join(' ').trim();
+        } else {
+          // Legacy Tag-first
+          tag = (parts[0] || '').toUpperCase();
+          floor = parts[1] || 'Ground';
+          area = parts[2] || 'Area ' + (idx + 1);
+          rawQty = parts[3] || '1';
+          notes = parts[4] || '';
+          rawType = (parts[5] || '').toLowerCase();
+        }
+      }
+
+      // Parse multi-run math or float
+      let parsedQty = 1;
+      let extraNotes = '';
+      if (typeof rawQty === 'string' && rawQty.includes('+')) {
+        const cuts = rawQty.split('+').map(p => parseFloat(p.trim())).filter(n => !isNaN(n) && n > 0);
+        if (cuts.length > 1) {
+          parsedQty = Math.round(cuts.reduce((a, b) => a + b, 0) * 100) / 100;
+          extraNotes = `${cuts.length} runs (${cuts.map(c => `${c.toFixed(2)}m`).join(' + ')})`;
+        }
+      } else {
+        parsedQty = Math.max(0.01, parseFloat(rawQty) || 1);
+      }
+
+      // Parse First Fix
+      const ffLower = (rawFirstFix || '').toLowerCase();
+      const firstFix = (ffLower === 'yes' || ffLower === 'y' || ffLower === 'ff' || ffLower.includes('first')) ? 'Yes' : 'No';
+
+      // Inferred or explicit itemType
       let itemType = 'fixture';
       if (rawType.includes('led') || rawType.includes('linear') || rawType.includes('strip')) {
         itemType = 'linear_led';
@@ -756,15 +1129,16 @@ export default function TakeoffSpecEngine({
       } else if (rawType.includes('fit') || rawType.includes('downlight') || rawType.includes('spot')) {
         itemType = 'fixture';
       } else {
-        // Inferred from tag or notes
         const u = tag.toUpperCase();
         const n = notes.toLowerCase();
-        if (u.startsWith('LC') || u.startsWith('LJ') || u.startsWith('L-') || u.startsWith('LED') || u.startsWith('LF') || u.startsWith('LIN') || n.includes('strip') || n.includes('extrusion') || n.includes('profile') || n.includes('linear') || n.includes('cove')) {
+        if (u.startsWith('LC') || u.startsWith('LJ') || u.startsWith('L-') || u.startsWith('LED') || u.startsWith('LF') || u.startsWith('LIN') || n.includes('strip') || n.includes('extrusion') || n.includes('linear') || extraNotes) {
           itemType = 'linear_led';
         } else if (u.startsWith('TRK') || u.startsWith('TRACK') || n.includes('track')) {
           itemType = 'track_system';
         }
       }
+
+      const finalNotes = notes ? (extraNotes ? `${notes} | ${extraNotes}` : notes) : extraNotes;
 
       if (tag) {
         parsedRows.push({
@@ -772,10 +1146,11 @@ export default function TakeoffSpecEngine({
           tag,
           itemType,
           unit: itemType === 'fixture' ? 'pcs' : 'm',
+          firstFix,
           floor,
           area,
-          qty: Math.max(0.01, qty),
-          notes
+          qty: parsedQty,
+          notes: finalNotes
         });
       }
     });
@@ -784,13 +1159,13 @@ export default function TakeoffSpecEngine({
       setCountUpRows(prev => [...prev, ...parsedRows]);
       alert(`Successfully imported ${parsedRows.length} count-up lines from clipboard!`);
     } else {
-      alert("Could not parse rows. Please ensure columns are: Tag, Floor, Area, Quantity, Notes, (optional Type).");
+      alert("Could not parse rows. Please ensure columns include Floor, Room, Tag, and Quantity.");
     }
     setPasteRawText('');
     setShowPasteModal(false);
   };
 
-  // CAD Import Handler (Append or Replace)
+    // CAD Import Handler (Append or Replace)
   const handleCadImport = (items, mode) => {
     if (!items || !items.length) return;
     const newRows = items.map((item, idx) => ({
@@ -828,13 +1203,13 @@ export default function TakeoffSpecEngine({
     setCatalogModalOpen(true);
   };
 
-  const handleSelectCatalogItem = async (product, targetTag = null) => {
+  const handleSelectCatalogItem = async (product, targetTag = null, skipSwapCheck = false) => {
     const activeTag = targetTag || catalogTargetTag;
     if (!activeTag) return;
 
     if (catalogTargetMode === 'product') {
       // Log variation audit if triggered from swap flow
-      if (takeoffSwapTarget && orderId) {
+      if (!skipSwapCheck && takeoffSwapTarget && orderId) {
         try {
           const prevProduct = takeoffSwapTarget.currentProduct;
           const origCode = prevProduct?.sku || prevProduct?.one_to_one_code || takeoffSwapTarget.tag;
@@ -859,18 +1234,52 @@ export default function TakeoffSpecEngine({
         }
       }
 
-      // If scope was ROW_ONLY, create sub-tag for that row
-      if (takeoffSwapTarget && takeoffSwapTarget.mode === 'row' && takeoffSwapScope === 'ROW_ONLY' && takeoffSwapTarget.row) {
-        let altIdx = 1;
-        let newAltTag = `${takeoffSwapTarget.tag}.${altIdx}`;
-        while (countUpRows.some(r => (r.tag || '').toUpperCase() === newAltTag)) {
-          altIdx++;
-          newAltTag = `${takeoffSwapTarget.tag}.${altIdx}`;
+      // If scope was ROW_ONLY, keep original row untouched and insert Minus (-) and Plus (+) rows!
+      if (!skipSwapCheck && takeoffSwapTarget && takeoffSwapTarget.mode === 'row' && takeoffSwapScope === 'ROW_ONLY' && takeoffSwapTarget.row) {
+        const origRow = takeoffSwapTarget.row;
+        const origTag = takeoffSwapTarget.tag;
+        const swapQty = Math.min(Math.max(1, Number(takeoffSwapQty) || 1), Math.max(1, Number(origRow.qty) || 1));
+        const customTag = (takeoffSwapNewTag || '').trim().toUpperCase();
+        let finalNewTag = customTag || origTag;
+        if (!customTag) {
+          let altIdx = 1;
+          finalNewTag = `${origTag}.${altIdx}`;
+          while (countUpRows.some(r => (r.tag || '').toUpperCase() === finalNewTag)) {
+            altIdx++;
+            finalNewTag = `${origTag}.${altIdx}`;
+          }
         }
-        handleUpdateRow(takeoffSwapTarget.row.id, 'tag', newAltTag);
+        const targetArea = (takeoffSwapNewArea || '').trim() || origRow.area;
+        const repCode = product.sku || product.one_to_one_code || product.name;
+
+        const minusRow = {
+          ...origRow,
+          id: `tu-crd-${Date.now()}`,
+          qty: -swapQty,
+          isSwapMinus: true,
+          notes: `MINUS (-${swapQty}): Swapped out for ${repCode} (${finalNewTag}). ${takeoffSwapReason || ''}`.trim()
+        };
+        const plusRow = {
+          ...origRow,
+          id: `tu-add-${Date.now() + 1}`,
+          tag: finalNewTag,
+          area: targetArea,
+          qty: swapQty,
+          isSwapPlus: true,
+          notes: `PLUS (+${swapQty}): Variation from ${origTag} (${origRow.area || 'Room'}). ${takeoffSwapReason || ''}`.trim()
+        };
+
+        setCountUpRows(prev => {
+          const idx = prev.findIndex(r => r.id === origRow.id);
+          if (idx === -1) return [...prev, minusRow, plusRow];
+          const copy = [...prev];
+          copy.splice(idx + 1, 0, minusRow, plusRow);
+          return copy;
+        });
+        setHasUnsavedChanges(true);
         setTakeoffSwapTarget(null);
-        // Continue setting specification for newAltTag
-        return handleSelectCatalogItem(product, newAltTag);
+        // Configure specification for the new Plus tag (skipSwapCheck=true to prevent recursion!)
+        return handleSelectCatalogItem(product, finalNewTag, true);
       }
 
       setTakeoffSwapTarget(null);
@@ -1541,6 +1950,7 @@ export default function TakeoffSpecEngine({
   // Data Persistence (Cloud SQL & Parent Order)
   // -------------------------------------------------------------
   const handleSaveTakeoff = async () => {
+    try { localStorage.removeItem(draftKey); } catch (e) {}
     setIsSaving(true);
     const takeoffPayload = {
       countUpRows,
@@ -1964,7 +2374,9 @@ export default function TakeoffSpecEngine({
     // Helper to generate point fixture item
     const buildPointFixtureItem = (row, spec, product, idSuffix) => {
       const tag = (row.tag || '').trim().toUpperCase();
-      const qty = Math.max(1, Number(row.qty) || 1);
+      const rawQty = Number(row.qty);
+      const isMinus = Boolean(row.isSwapMinus) || rawQty < 0;
+      const qty = isMinus ? -Math.max(1, Math.abs(rawQty) || 1) : Math.max(1, rawQty || 1);
       const fixtureId = 'I-' + Date.now() + '-' + idSuffix + '-' + Math.random().toString(36).substr(2, 4);
       const costPrice = spec.customCost !== undefined ? Number(spec.customCost) : (product.cost_price || 0);
       const tradePrice = spec.customTrade !== undefined ? Number(spec.customTrade) : (product.trade_price || 0);
@@ -1973,6 +2385,8 @@ export default function TakeoffSpecEngine({
       return {
         id: fixtureId,
         qty,
+        revision_status: isMinus ? 'SwappedCredit' : (row.isSwapPlus ? 'Added' : 'Active'),
+        revisionStatus: isMinus ? 'SwappedCredit' : (row.isSwapPlus ? 'Added' : 'Active'),
         type: tag, // Type column holds Plan Code / Tag (e.g. A1, DL1)
         itemType: 'Hardware',
         oneOneCode: product.one_to_one_code || '',
@@ -2067,11 +2481,15 @@ export default function TakeoffSpecEngine({
 
     // Helper to generate unassigned placeholder item
     const buildUnassignedItem = (row, tag, idSuffix) => {
-      const qty = Math.max(1, Number(row.qty) || 1);
+      const rawQty = Number(row.qty);
+      const isMinus = Boolean(row.isSwapMinus) || rawQty < 0;
+      const qty = isMinus ? -Math.max(1, Math.abs(rawQty) || 1) : Math.max(1, rawQty || 1);
       const fixtureId = 'I-' + Date.now() + '-' + idSuffix + '-' + Math.random().toString(36).substr(2, 4);
       return {
         id: fixtureId,
         qty,
+        revision_status: isMinus ? 'SwappedCredit' : (row.isSwapPlus ? 'Added' : 'Active'),
+        revisionStatus: isMinus ? 'SwappedCredit' : (row.isSwapPlus ? 'Added' : 'Active'),
         type: tag,
         itemType: 'Hardware',
         oneOneCode: '',
@@ -2157,7 +2575,8 @@ export default function TakeoffSpecEngine({
           // 1. Output all room location rows
           let totalTagQty = 0;
           rows.forEach((row, rIdx) => {
-            const qty = Math.max(1, Number(row.qty) || 1);
+            const rawQ = Number(row.qty);
+            const qty = (Boolean(row.isSwapMinus) || rawQ < 0) ? -Math.max(1, Math.abs(rawQ) || 1) : Math.max(1, rawQ || 1);
             totalTagQty += qty;
             generatedItems.push(buildPointFixtureItem(row, spec, product, `tag-${tagIdx}-r-${rIdx}`));
           });
@@ -2211,7 +2630,8 @@ export default function TakeoffSpecEngine({
         const spec = specifications[tag];
         const itemType = spec?.itemType || row.itemType || 'fixture';
         const product = spec ? spec.product : null;
-        const qty = Math.max(1, Number(row.qty) || 1);
+        const rawQ = Number(row.qty);
+        const qty = (Boolean(row.isSwapMinus) || rawQ < 0) ? -Math.max(1, Math.abs(rawQ) || 1) : Math.max(1, rawQ || 1);
 
         if (itemType === 'linear_led') {
           generatedItems.push(...buildLinearLedItems(row, spec, rowIdx));
@@ -2391,6 +2811,7 @@ export default function TakeoffSpecEngine({
     let mapped = 0;
     let leds = 0;
     let tracks = 0;
+    let firstFixCount = 0;
     countUpRows.forEach(r => {
       const tag = (r.tag || '').trim().toUpperCase();
       const spec = specifications[tag];
@@ -2399,8 +2820,9 @@ export default function TakeoffSpecEngine({
       const currentType = spec?.itemType || r.itemType || 'fixture';
       if (currentType === 'linear_led') leds++;
       if (currentType === 'track_system') tracks++;
+      if (r.firstFix === 'Yes') firstFixCount++;
     });
-    return { pending, mapped, leds, tracks, total: countUpRows.length };
+    return { pending, mapped, leds, tracks, firstFix: firstFixCount, total: countUpRows.length };
   }, [countUpRows, specifications]);
 
   // Filtered Count-Up rows
@@ -2416,6 +2838,7 @@ export default function TakeoffSpecEngine({
       if (countUpStatusFilter === 'MAPPED' && !isConfigured) return false;
       if (countUpStatusFilter === 'LED' && currentType !== 'linear_led') return false;
       if (countUpStatusFilter === 'TRACK' && currentType !== 'track_system') return false;
+      if (countUpStatusFilter === 'FIRST_FIX' && r.firstFix !== 'Yes') return false;
 
       if (countUpSearch.trim()) {
         const q = countUpSearch.toLowerCase();
@@ -2506,11 +2929,11 @@ export default function TakeoffSpecEngine({
 
         return {
           'Line #': idx + 1,
+          'Floor Level': row.floor || 'Ground Floor',
+          'Room / Area': row.area || 'General',
           'Plan Tag / Code': tag,
           'Type': typeLabel,
           'First Fix': row.firstFix === 'Yes' ? 'Yes (FF)' : 'No',
-          'Floor Level': row.floor || 'Ground Floor',
-          'Room / Area': row.area || 'General',
           'Qty / Length': qtyNum,
           'Unit': unit,
           'Mounting & Notes': row.notes || '',
@@ -2523,11 +2946,11 @@ export default function TakeoffSpecEngine({
       const wsSchedule = XLSX.utils.json_to_sheet(scheduleData);
       wsSchedule['!cols'] = [
         { wch: 8 },  // Line #
+        { wch: 16 }, // Floor Level
+        { wch: 24 }, // Room / Area
         { wch: 16 }, // Plan Tag
         { wch: 14 }, // Type
         { wch: 12 }, // First Fix
-        { wch: 16 }, // Floor Level
-        { wch: 24 }, // Room / Area
         { wch: 12 }, // Qty / Length
         { wch: 8 },  // Unit
         { wch: 32 }, // Mounting & Notes
@@ -2746,11 +3169,11 @@ export default function TakeoffSpecEngine({
       return `
         <tr style="background:${bg};border-bottom:1px solid #e2e8f0;">
           <td style="padding:6px 8px;text-align:center;color:#64748b;font-size:8pt;">${idx + 1}</td>
+          <td style="padding:6px 8px;font-size:8.5pt;">${r.floor || '-'}</td>
+          <td style="padding:6px 8px;font-size:8.5pt;font-weight:600;color:#0f172a;">${r.area || '-'}</td>
           <td style="padding:6px 8px;font-family:monospace;font-weight:700;color:#1d4ed8;font-size:9pt;">${tag}</td>
           <td style="padding:6px 8px;font-size:8.5pt;">${typeBadge}</td>
           <td style="padding:6px 8px;text-align:center;font-size:8pt;">${ffBadge}</td>
-          <td style="padding:6px 8px;font-size:8.5pt;">${r.floor || '-'}</td>
-          <td style="padding:6px 8px;font-size:8.5pt;font-weight:600;color:#0f172a;">${r.area || '-'}</td>
           <td style="padding:6px 8px;text-align:center;font-weight:700;font-size:9pt;">${qtyStr}</td>
           <td style="padding:6px 8px;font-size:8pt;color:#334155;">${notes}</td>
           <td style="padding:6px 8px;font-size:8pt;color:#475569;">${mapping}</td>
@@ -2812,11 +3235,11 @@ export default function TakeoffSpecEngine({
           <thead>
             <tr>
               <th style="width:4%;text-align:center;">#</th>
+              <th style="width:13%;">Floor</th>
+              <th style="width:18%;">Room / Area</th>
               <th style="width:9%;">Tag</th>
               <th style="width:11%;">Type</th>
               <th style="width:8%;text-align:center;">First Fix</th>
-              <th style="width:13%;">Floor</th>
-              <th style="width:18%;">Room / Area</th>
               <th style="width:10%;text-align:center;">Qty / Length</th>
               <th style="width:16%;">Mounting & Notes</th>
               <th style="width:11%;">Catalog Mapping</th>
@@ -2901,44 +3324,46 @@ export default function TakeoffSpecEngine({
       {/* TOP HEADER CONTROLS BAR */}
       {/* ------------------------------------------------------------- */}
       <div style={{ 
-        background: 'var(--bg-secondary)', 
-        border: '1px solid var(--border)', 
-        borderRadius: '10px', 
-        padding: 'clamp(10px, 1.2vw, 16px) clamp(12px, 1.5vw, 20px)',
+        background: '#ffffff', 
+        border: '1px solid #e2e8f0', 
+        borderRadius: '12px', 
+        padding: 'clamp(12px, 1.2vw, 16px) clamp(14px, 1.5vw, 20px)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
         flexWrap: 'wrap',
         gap: 'clamp(10px, 1vw, 16px)',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         width: '100%'
       }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
             <span style={{ 
-              background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', 
-              color: '#fff', 
-              padding: '2px 8px', 
+              background: '#f1f5f9', 
+              color: '#475569', 
+              padding: '3px 8px', 
               borderRadius: '4px', 
               fontSize: '10px', 
               fontWeight: 700,
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              letterSpacing: '0.4px'
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              border: '1px solid #e2e8f0'
             }}>
-              <Sparkles size={12} /> UPSTREAM ACCELERATOR
+              <Sparkles size={12} /> TAKEOFF ENGINE
             </span>
-            <h2 style={{ margin: 0, fontSize: 'clamp(15px, 1.3vw, 18px)', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <h2 style={{ margin: 0, fontSize: 'clamp(16px, 1.3vw, 19px)', fontWeight: 700, color: '#0f172a' }}>
               Takeoff & Specification Engine
             </h2>
             {hasUnsavedChanges && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--text-warning)', background: 'rgba(245, 158, 11, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#d97706', background: 'rgba(245, 158, 11, 0.1)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
                 • Unsaved Edits
               </span>
             )}
           </div>
-          <p style={{ margin: 0, fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+          <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>
             Enter fixture counts by room, assign master catalog items with editable pricing, pair dynamic accessories, and compile into your BOQ spreadsheet.
           </p>
         </div>
@@ -2946,11 +3371,35 @@ export default function TakeoffSpecEngine({
         {/* METRICS & QUICK ACTIONS */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '5px 10px', textAlign: 'center', minWidth: '75px' }}>
-              <div style={{ fontSize: '9px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Total Fixtures</div>
-              <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-info)' }}>{typeof stats.totalQty === 'number' ? Number(stats.totalQty.toFixed(2)) : stats.totalQty}</div>
+            <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '5px 10px', textAlign: 'center', minWidth: '75px' }} title="Point fittings and fixtures counted">
+              <div style={{ fontSize: '9px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Fittings</div>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-info)' }}>
+                {stats.totalFittingUnits || 0} <span style={{ fontSize: '10px', fontWeight: 500, color: 'var(--text-secondary)' }}>pcs</span>
+              </div>
             </div>
-            <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '6px 12px', textAlign: 'center', minWidth: '90px' }}>
+
+            <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '5px 10px', textAlign: 'center', minWidth: '80px' }} title="Total continuous Linear LED extrusion runs">
+              <div style={{ fontSize: '9px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Linear LED</div>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: '#7c3aed' }}>
+                {stats.totalLinearMeters || 0} <span style={{ fontSize: '10px', fontWeight: 500, color: 'var(--text-secondary)' }}>m</span>
+              </div>
+            </div>
+
+            <div style={{
+              background: (stats.totalFirstFixCount || 0) > 0 ? 'rgba(217, 119, 6, 0.08)' : 'var(--bg-primary)',
+              border: (stats.totalFirstFixCount || 0) > 0 ? '1px solid rgba(217, 119, 6, 0.35)' : '1px solid var(--border)',
+              borderRadius: '6px',
+              padding: '5px 10px',
+              textAlign: 'center',
+              minWidth: '75px'
+            }} title="Items marked First Fix for rough-in site delivery">
+              <div style={{ fontSize: '9px', color: (stats.totalFirstFixCount || 0) > 0 ? '#d97706' : 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>First Fix</div>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: (stats.totalFirstFixCount || 0) > 0 ? '#d97706' : 'var(--text-secondary)' }}>
+                {stats.totalFirstFixCount || 0}
+              </div>
+            </div>
+
+            <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '5px 12px', textAlign: 'center', minWidth: '90px' }}>
               <div style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Plan Tags</div>
               <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
                 {stats.configuredTags} / {stats.uniqueTagsCount}
@@ -2990,28 +3439,91 @@ export default function TakeoffSpecEngine({
         </div>
       </div>
 
+      {/* RECOVERED LOCAL DRAFT ALERT BANNER */}
+      {recoveredDraft && (
+        <div style={{
+          background: 'rgba(245, 158, 11, 0.1)',
+          border: '1px solid rgba(245, 158, 11, 0.4)',
+          borderRadius: '8px',
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          fontSize: '12px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#d97706' }}>
+            <Info size={16} />
+            <span>
+              <strong>Unsaved Local Draft Found:</strong> We recovered an unsaved takeoff session with <strong>{recoveredDraft.countUpRows?.length || 0} rows</strong> from this device.
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button type="button" className="btn btn-primary btn-xs" onClick={handleApplyDraft} style={{ fontWeight: 600 }}>
+              Restore Draft
+            </button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={handleDiscardDraft} style={{ color: 'var(--text-secondary)' }}>
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ------------------------------------------------------------- */}
-      {/* INNER NAVIGATION TABS */}
+      {/* INNER NAVIGATION TABS (STUDIO PILL CONTROL) */}
       {/* ------------------------------------------------------------- */}
-      <div style={{ display: 'flex', gap: '6px', borderBottom: '1px solid var(--border)', paddingBottom: '4px' }}>
+      <div style={{ display: 'flex', gap: '4px', background: '#f8fafc', padding: '4px', borderRadius: '10px', border: '1px solid #e2e8f0', width: 'fit-content' }}>
         <button
-          className={`btn btn-sm ${activeTab === 'countup' ? 'btn-primary' : 'btn-ghost'}`}
+          className="btn btn-sm"
           onClick={() => setActiveTab('countup')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '6px 6px 0 0', fontWeight: 600 }}
+          style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '6px', 
+            borderRadius: '6px', 
+            fontWeight: activeTab === 'countup' ? 600 : 500,
+            fontSize: '12px',
+            border: 'none',
+            background: activeTab === 'countup' ? '#0f172a' : 'transparent',
+            color: activeTab === 'countup' ? '#ffffff' : '#64748b',
+            padding: '6px 12px'
+          }}
         >
           <List size={14} /> 1. Room-by-Room Count-Up ({countUpRows.length})
         </button>
         <button
-          className={`btn btn-sm ${activeTab === 'spec' ? 'btn-primary' : 'btn-ghost'}`}
+          className="btn btn-sm"
           onClick={() => setActiveTab('spec')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '6px 6px 0 0', fontWeight: 600 }}
+          style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '6px', 
+            borderRadius: '6px', 
+            fontWeight: activeTab === 'spec' ? 600 : 500,
+            fontSize: '12px',
+            border: 'none',
+            background: activeTab === 'spec' ? '#0f172a' : 'transparent',
+            color: activeTab === 'spec' ? '#ffffff' : '#64748b',
+            padding: '6px 12px'
+          }}
         >
           <Sliders size={14} /> 2. Tag Specification & Accessories ({uniqueTags.length})
         </button>
         <button
-          className={`btn btn-sm ${activeTab === 'summary' ? 'btn-primary' : 'btn-ghost'}`}
+          className="btn btn-sm"
           onClick={() => setActiveTab('summary')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '6px 6px 0 0', fontWeight: 600 }}
+          style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '6px', 
+            borderRadius: '6px', 
+            fontWeight: activeTab === 'summary' ? 600 : 500,
+            fontSize: '12px',
+            border: 'none',
+            background: activeTab === 'summary' ? '#0f172a' : 'transparent',
+            color: activeTab === 'summary' ? '#ffffff' : '#64748b',
+            padding: '6px 12px'
+          }}
         >
           <Grid size={14} /> 3. Summary & Takeoff Matrix
         </button>
@@ -3220,7 +3732,123 @@ export default function TakeoffSpecEngine({
             >
               Tracks ({countUpStatusFilterStats.tracks})
             </button>
+            <button
+              type="button"
+              className="btn btn-xs"
+              onClick={() => setCountUpStatusFilter('FIRST_FIX')}
+              style={{
+                borderRadius: '14px',
+                fontSize: '11px',
+                fontWeight: 600,
+                padding: '2px 9px',
+                background: countUpStatusFilter === 'FIRST_FIX' ? '#f59e0b' : 'rgba(245, 158, 11, 0.1)',
+                color: countUpStatusFilter === 'FIRST_FIX' ? '#ffffff' : '#d97706',
+                border: '1px solid rgba(245, 158, 11, 0.35)'
+              }}
+            >
+              First Fix ({countUpStatusFilterStats.firstFix})
+            </button>
           </div>
+
+          {/* BULK ACTIONS BAR (Visible when rows are selected) */}
+          {selectedRowIds.size > 0 && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '8px 12px',
+              background: 'rgba(59, 130, 246, 0.08)',
+              border: '1px solid rgba(59, 130, 246, 0.25)',
+              borderRadius: '8px',
+              gap: '10px',
+              flexWrap: 'wrap'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="badge b-primary" style={{ fontWeight: 700, fontSize: '11px', padding: '3px 8px' }}>
+                  {selectedRowIds.size} row{selectedRowIds.size > 1 ? 's' : ''} selected
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => setSelectedRowIds(new Set())}
+                  style={{ fontSize: '11px', color: 'var(--text-secondary)' }}
+                >
+                  Deselect All
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {/* Batch Change Floor */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Floor:</span>
+                  <select
+                    className="select select-xs"
+                    onChange={e => {
+                      if (!e.target.value) return;
+                      handleBatchUpdate('floor', e.target.value);
+                      e.target.value = '';
+                    }}
+                    style={{ fontSize: '11px', height: '26px' }}
+                  >
+                    <option value="">Move to Floor...</option>
+                    {dynamicFloorSuggestions.map(fl => <option key={fl} value={fl}>{fl}</option>)}
+                  </select>
+                </div>
+
+                {/* Batch Change Room */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Room:</span>
+                  <input
+                    type="text"
+                    placeholder="Move to Room..."
+                    list="common-rooms-list"
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && e.target.value.trim()) {
+                        handleBatchUpdate('area', e.target.value.trim());
+                        e.target.value = '';
+                      }
+                    }}
+                    style={{
+                      fontSize: '11px',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      width: '130px'
+                    }}
+                  />
+                </div>
+
+                {/* Batch Set First Fix */}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  onClick={() => handleBatchUpdate('firstFix', 'Yes')}
+                  style={{ color: '#d97706', borderColor: 'rgba(217, 119, 6, 0.35)', background: 'rgba(217, 119, 6, 0.08)', fontWeight: 600 }}
+                >
+                  Set First Fix: Yes
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  onClick={() => handleBatchUpdate('firstFix', 'No')}
+                >
+                  Set First Fix: No
+                </button>
+
+                {/* Batch Delete */}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  onClick={handleBatchDelete}
+                  style={{ color: 'var(--text-danger)', borderColor: 'rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.06)' }}
+                >
+                  <Trash2 size={12} /> Delete ({selectedRowIds.size})
+                </button>
+              </div>
+            </div>
+          )}
 
           <datalist id="plan-tags-list">
             {dynamicTagSuggestions.map(t => <option key={t} value={t} />)}
@@ -3246,11 +3874,20 @@ export default function TakeoffSpecEngine({
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left', tableLayout: 'auto' }}>
                 <thead>
                   <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1.5px solid var(--border)', color: 'var(--text-secondary)', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                    <th style={{ padding: '8px 10px', width: '36px', textAlign: 'center' }}>#</th>
+                    <th style={{ padding: '8px 10px', width: '48px', textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredCountUpRows.length > 0 && filteredCountUpRows.every(r => selectedRowIds.has(r.id))}
+                        onChange={() => toggleSelectAllFiltered(filteredCountUpRows)}
+                        title="Select All / Deselect All Filtered Rows"
+                        style={{ cursor: 'pointer' }}
+                      />
+                    </th>
                     <th style={{ padding: '8px 10px', width: '130px' }}>Floor Level</th>
                     <th style={{ padding: '8px 10px', width: '190px' }}>Room / Area</th>
                     <th style={{ padding: '8px 10px', width: '110px' }}>Plan Tag</th>
-                    <th style={{ padding: '8px 10px', width: '110px' }}>Type</th>
+                    <th style={{ padding: '8px 10px', width: '100px' }}>Type</th>
+                    <th style={{ padding: '8px 10px', width: '90px', textAlign: 'center' }}>First Fix</th>
                     <th style={{ padding: '8px 10px', width: '110px', textAlign: 'center' }}>Qty / Length</th>
                     <th style={{ padding: '8px 10px' }}>Mounting & Notes</th>
                     <th style={{ padding: '8px 10px', width: '170px' }}>Catalog Mapping</th>
@@ -3260,7 +3897,7 @@ export default function TakeoffSpecEngine({
                 <tbody>
                   {filteredCountUpRows.length === 0 ? (
                     <tr>
-                      <td colSpan={9} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                      <td colSpan={10} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
                         No count-up lines match active filters. Click <strong>+ Add Row</strong> or adjust search.
                       </td>
                     </tr>
@@ -3281,9 +3918,17 @@ export default function TakeoffSpecEngine({
                           onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-secondary)'}
                           onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                         >
-                          {/* 1. INDEX */}
-                          <td style={{ padding: '6px 8px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '11px' }}>
-                            {index + 1}
+                          {/* 1. CHECKBOX & INDEX */}
+                          <td style={{ padding: '6px 8px', textAlign: 'center' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
+                              <input
+                                type="checkbox"
+                                checked={selectedRowIds.has(row.id)}
+                                onChange={() => toggleSelectRow(row.id)}
+                                style={{ cursor: 'pointer' }}
+                              />
+                              <span style={{ color: 'var(--text-tertiary)', fontSize: '10.5px' }}>{index + 1}</span>
+                            </div>
                           </td>
 
                           {/* 2. FLOOR INPUT */}
@@ -3401,7 +4046,31 @@ export default function TakeoffSpecEngine({
                             </select>
                           </td>
 
-                          {/* 6. QUANTITY / LENGTH INPUT (WITH MULTI-RUN MATH) */}
+                          {/* 6. FIRST FIX SELECTOR */}
+                          <td style={{ padding: '4px 6px', textAlign: 'center' }}>
+                            <select
+                              value={row.firstFix === 'Yes' ? 'Yes' : 'No'}
+                              onChange={e => handleUpdateRow(row.id, 'firstFix', e.target.value)}
+                              style={{
+                                width: '100%',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                padding: '3px 4px',
+                                borderRadius: '4px',
+                                border: '1px solid var(--border)',
+                                background: row.firstFix === 'Yes' ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
+                                color: row.firstFix === 'Yes' ? '#f59e0b' : 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                outline: 'none'
+                              }}
+                              title="Specify whether this item is First Fix (rough-in / pre-install)"
+                            >
+                              <option value="No">No</option>
+                              <option value="Yes">Yes (FF)</option>
+                            </select>
+                          </td>
+
+                          {/* 7. QUANTITY / LENGTH INPUT (WITH MULTI-RUN MATH) */}
                           <td style={{ padding: '4px 8px', textAlign: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
                               <input
@@ -3486,15 +4155,26 @@ export default function TakeoffSpecEngine({
                                   <CheckCircle size={12} /> {spec?.product?.sku || spec?.ledConfig?.profileSku || spec?.trackConfig?.railSku || 'Mapped'}
                                 </span>
                                 {(spec?.product || spec?.ledConfig?.profileProduct || spec?.trackConfig?.railProduct) && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-xs"
-                                    onClick={() => handleInspectItem(spec.product || spec.ledConfig?.profileProduct || spec.trackConfig?.railProduct)}
-                                    title="View full specification sheet"
-                                    style={{ padding: '2px 4px', color: 'var(--text-info)' }}
-                                  >
-                                    <Eye size={12} />
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-xs"
+                                      onClick={() => handleInspectItem(spec.product || spec.ledConfig?.profileProduct || spec.trackConfig?.railProduct)}
+                                      title="View full specification sheet"
+                                      style={{ padding: '2px 4px', color: 'var(--text-info)' }}
+                                    >
+                                      <Eye size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-xs"
+                                      onClick={() => handleInitiateRowSwap(row)}
+                                      title="Swap / Replace fitting for this row or tag"
+                                      style={{ padding: '2px 4px', color: '#f59e0b' }}
+                                    >
+                                      <RotateCcw size={12} />
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             ) : (
@@ -3523,6 +4203,15 @@ export default function TakeoffSpecEngine({
                           {/* 9. ACTIONS */}
                           <td style={{ padding: '4px 6px', textAlign: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                onClick={() => handleInitiateRowSwap(row)}
+                                title="Swap / Replace fitting for this row (or across all rooms)"
+                                style={{ padding: '2px 4px', color: '#f59e0b' }}
+                              >
+                                <RotateCcw size={12} />
+                              </button>
                               <button
                                 type="button"
                                 className="btn btn-ghost btn-xs"
@@ -3555,6 +4244,55 @@ export default function TakeoffSpecEngine({
             /* VIEW 2: GROUPED BY ROOM & FLOOR HIERARCHICAL VIEW             */
             /* ------------------------------------------------------------- */
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* BY ROOM TOOLBAR: QUICK ADD ROOM PRESETS */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border)',
+                borderRadius: '8px',
+                gap: '8px',
+                flexWrap: 'wrap'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)' }}>
+                    Quick Add Room:
+                  </span>
+                  {['Kitchen', 'Living', 'Master Bedroom', 'Master Ensuite', 'Dining', 'Entrance', 'Covered Patio', 'Garage', 'Scullery', 'Passage'].map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => handleCreateNewRoom(preset)}
+                      style={{
+                        fontSize: '11px',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border)',
+                        borderRadius: '4px',
+                        padding: '2px 8px'
+                      }}
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs"
+                  onClick={async () => {
+                    const customName = await window.otoPrompt("Enter Room / Area Name (e.g. Roof Terrace, Wine Cellar):", "");
+                    if (customName && customName.trim()) {
+                      handleCreateNewRoom(customName.trim());
+                    }
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
+                >
+                  <Plus size={12} /> Custom Room...
+                </button>
+              </div>
+
               {groupedRoomsData.length === 0 ? (
                 <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border)' }}>
                   No rooms match active filters. Click <strong>+ Add Row</strong> to begin takeoff.
@@ -3610,6 +4348,15 @@ export default function TakeoffSpecEngine({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} onClick={e => e.stopPropagation()}>
                           <button
                             type="button"
+                            className="btn btn-ghost btn-xs"
+                            onClick={() => toggleSelectAllFiltered(roomGroup.rows)}
+                            style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}
+                            title="Select / deselect all items in this room"
+                          >
+                            {roomGroup.rows.every(r => selectedRowIds.has(r.id)) ? 'Deselect Room' : 'Select Room'}
+                          </button>
+                          <button
+                            type="button"
                             className="btn btn-secondary btn-xs"
                             onClick={() => handleAddRow({ floor: roomGroup.floor, area: roomGroup.area })}
                             style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: 600 }}
@@ -3627,7 +4374,8 @@ export default function TakeoffSpecEngine({
                               <tr style={{ background: 'var(--bg-primary)', borderBottom: '1px solid var(--border)', color: 'var(--text-secondary)', fontSize: '10.5px', textTransform: 'uppercase' }}>
                                 <th style={{ padding: '6px 10px', width: '32px', textAlign: 'center' }}>#</th>
                                 <th style={{ padding: '6px 10px', width: '120px' }}>Plan Tag</th>
-                                <th style={{ padding: '6px 10px', width: '110px' }}>Type</th>
+                                <th style={{ padding: '6px 10px', width: '100px' }}>Type</th>
+                                <th style={{ padding: '6px 10px', width: '85px', textAlign: 'center' }}>First Fix</th>
                                 <th style={{ padding: '6px 10px', width: '110px', textAlign: 'center' }}>Qty / Length</th>
                                 <th style={{ padding: '6px 10px' }}>Mounting & Notes</th>
                                 <th style={{ padding: '6px 10px', width: '170px' }}>Catalog Mapping</th>
@@ -3648,8 +4396,16 @@ export default function TakeoffSpecEngine({
                                     onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-secondary)'}
                                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                                   >
-                                    <td style={{ padding: '5px 8px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '11px' }}>
-                                      {rIdx + 1}
+                                    <td style={{ padding: '4px 6px', textAlign: 'center' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedRowIds.has(row.id)}
+                                          onChange={() => toggleSelectRow(row.id)}
+                                          style={{ cursor: 'pointer' }}
+                                        />
+                                        <span style={{ color: 'var(--text-tertiary)', fontSize: '10px' }}>{rIdx + 1}</span>
+                                      </div>
                                     </td>
                                     <td style={{ padding: '4px 8px' }}>
                                       <input
@@ -3694,6 +4450,28 @@ export default function TakeoffSpecEngine({
                                         <option value="fixture">Fitting</option>
                                         <option value="linear_led">Linear LED</option>
                                         <option value="track_system">Track</option>
+                                      </select>
+                                    </td>
+                                    <td style={{ padding: '4px 6px', textAlign: 'center' }}>
+                                      <select
+                                        value={row.firstFix === 'Yes' ? 'Yes' : 'No'}
+                                        onChange={e => handleUpdateRow(row.id, 'firstFix', e.target.value)}
+                                        style={{
+                                          width: '100%',
+                                          fontSize: '11px',
+                                          fontWeight: 600,
+                                          padding: '2px 4px',
+                                          borderRadius: '4px',
+                                          border: '1px solid var(--border)',
+                                          background: row.firstFix === 'Yes' ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
+                                          color: row.firstFix === 'Yes' ? '#f59e0b' : 'var(--text-secondary)',
+                                          cursor: 'pointer',
+                                          outline: 'none'
+                                        }}
+                                        title="Specify whether this item is First Fix (rough-in / pre-install)"
+                                      >
+                                        <option value="No">No</option>
+                                        <option value="Yes">Yes (FF)</option>
                                       </select>
                                     </td>
                                     <td style={{ padding: '4px 8px', textAlign: 'center' }}>
@@ -3785,6 +4563,15 @@ export default function TakeoffSpecEngine({
                                     </td>
                                     <td style={{ padding: '4px 6px', textAlign: 'center' }}>
                                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
+                                        <button
+                                          type="button"
+                                          className="btn btn-ghost btn-xs"
+                                          onClick={() => handleInitiateRowSwap(row)}
+                                          title="Swap / Replace fitting"
+                                          style={{ padding: '2px', color: '#f59e0b' }}
+                                        >
+                                          <RotateCcw size={11} />
+                                        </button>
                                         <button
                                           type="button"
                                           className="btn btn-ghost btn-xs"
@@ -3991,6 +4778,35 @@ export default function TakeoffSpecEngine({
                                 <option value="fixture">💡 Point Fixture</option>
                                 <option value="linear_led">〰️ Linear LED</option>
                                 <option value="track_system">🛤️ Track System</option>
+                              </select>
+
+                              {/* Quick Copy Spec from another configured tag */}
+                              <select
+                                className="select select-xs"
+                                onChange={e => {
+                                  const src = e.target.value;
+                                  if (!src) return;
+                                  handleCopySpecification(src, tag);
+                                  e.target.value = '';
+                                }}
+                                style={{
+                                  fontSize: '11px',
+                                  height: '24px',
+                                  padding: '2px 6px',
+                                  background: 'var(--bg-primary)',
+                                  color: 'var(--text-secondary)',
+                                  border: '1px solid var(--border)'
+                                }}
+                                title="Copy product SKU, pricing, and specs from an already mapped tag"
+                              >
+                                <option value="">📋 Copy Spec from...</option>
+                                {uniqueTags
+                                  .filter(t => t.tag !== tag && specifications[t.tag]?.product)
+                                  .map(t => (
+                                    <option key={t.tag} value={t.tag}>
+                                      From {t.tag} ({specifications[t.tag]?.product?.sku || 'Mapped'})
+                                    </option>
+                                  ))}
                               </select>
 
                               {product && (
@@ -6503,17 +7319,50 @@ export default function TakeoffSpecEngine({
                           const isLed = (specifications[ut.tag]?.itemType || ut.itemType) === 'linear_led';
                           const displayVal = q > 0 ? (isFixture ? Math.round(q) : `${Math.round(q * 100) / 100}m`) : null;
                           return (
-                            <td key={ut.tag} style={{ padding: '8px 10px', textAlign: 'center' }}>
-                              {displayVal ? (
-                                <span style={{ 
-                                  fontWeight: 700, 
-                                  color: isFixture ? 'var(--text-primary)' : isLed ? '#7c3aed' : '#d97706' 
-                                }}>
-                                  {displayVal}
-                                </span>
-                              ) : (
-                                <span style={{ color: 'var(--border)' }}>—</span>
-                              )}
+                            <td key={ut.tag} style={{ padding: '4px 6px', textAlign: 'center' }}>
+                              <input
+                                type="text"
+                                defaultValue={q > 0 ? q : ''}
+                                key={`${row.floor}__${row.area}__${ut.tag}__${q}`}
+                                placeholder="—"
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.target.blur();
+                                  }
+                                }}
+                                onBlur={e => handleMatrixCellChange(row.floor, row.area, ut.tag, e.target.value)}
+                                title={`Click to edit ${row.area} (${row.floor}) - Tag ${ut.tag}`}
+                                style={{
+                                  width: '56px',
+                                  textAlign: 'center',
+                                  fontSize: '12px',
+                                  fontWeight: q > 0 ? 700 : 400,
+                                  color: q > 0 ? (isFixture ? 'var(--text-primary)' : isLed ? '#7c3aed' : '#d97706') : 'var(--text-tertiary)',
+                                  background: q > 0
+                                    ? (isFixture ? 'rgba(59, 130, 246, 0.08)' : isLed ? 'rgba(124, 58, 237, 0.08)' : 'rgba(217, 119, 6, 0.08)')
+                                    : 'transparent',
+                                  border: '1px solid transparent',
+                                  borderRadius: '4px',
+                                  padding: '3px 4px',
+                                  outline: 'none',
+                                  transition: 'all 0.15s ease'
+                                }}
+                                onFocus={e => {
+                                  e.target.style.border = '1px solid var(--text-info)';
+                                  e.target.style.background = 'var(--bg-primary)';
+                                  e.target.select();
+                                }}
+                                onMouseOver={e => {
+                                  if (document.activeElement !== e.target) {
+                                    e.target.style.border = '1px solid var(--border)';
+                                  }
+                                }}
+                                onMouseOut={e => {
+                                  if (document.activeElement !== e.target) {
+                                    e.target.style.border = '1px solid transparent';
+                                  }
+                                }}
+                              />
                             </td>
                           );
                         })}
@@ -6681,14 +7530,59 @@ export default function TakeoffSpecEngine({
                       />
                       <div>
                         <strong style={{ fontSize: '12.5px', color: 'var(--text-primary)' }}>
-                          Replace for THIS ROW ONLY ({takeoffSwapTarget.row?.area || 'Selected Room'})
+                          3-Row Minus / Plus Swap for THIS ROW ({takeoffSwapTarget.row?.area || 'Selected Room'})
                         </strong>
                         <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                          Splits this row into an alternate tag (e.g. {takeoffSwapTarget.tag}.1) and leaves the other rooms unchanged.
+                          Keeps the original row, inserts a Minus (-qty) credit row and a Plus (+qty) replacement row with your exact Plan Code &amp; Target Area.
                         </div>
                       </div>
                     </label>
                   </div>
+
+                  {takeoffSwapScope === 'ROW_ONLY' && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '10px', padding: '10px', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                      <div>
+                        <label style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-danger)', display: 'block', marginBottom: '3px' }}>
+                          Swap Qty (Max {Number(takeoffSwapTarget.row?.qty) || 1})
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max={Math.max(1, Number(takeoffSwapTarget.row?.qty) || 1)}
+                          className="form-control"
+                          style={{ height: '30px', fontSize: '12px', fontWeight: 700 }}
+                          value={takeoffSwapQty}
+                          onChange={e => setTakeoffSwapQty(Math.min(Math.max(1, parseInt(e.target.value, 10) || 1), Math.max(1, Number(takeoffSwapTarget.row?.qty) || 1)))}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                          Exact New Plan Code
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          style={{ height: '30px', fontSize: '12px', fontFamily: 'monospace', fontWeight: 700 }}
+                          placeholder="e.g. A4 (or blank)"
+                          value={takeoffSwapNewTag}
+                          onChange={e => setTakeoffSwapNewTag(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                          New Room / Area
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          style={{ height: '30px', fontSize: '12px' }}
+                          placeholder={`Keep ${takeoffSwapTarget.row?.area || 'same'}`}
+                          value={takeoffSwapNewArea}
+                          onChange={e => setTakeoffSwapNewArea(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

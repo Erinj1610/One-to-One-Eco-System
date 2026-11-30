@@ -2,6 +2,7 @@ import EmptyStateBanner from '../components/common/EmptyStateBanner';
 import OneToOneLoader from '../components/common/OneToOneLoader';
 import React, { useState, useMemo, useEffect } from 'react';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import TableViewOptions from '../components/common/TableViewOptions';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -126,6 +127,41 @@ export default function CrmPage() {
     }
   }, [location.state, combinedContacts]);
 
+  // Table View Options (Density & Column Toggles)
+  const [tableDensity, setTableDensity] = useState(() => {
+    return localStorage.getItem('crm_table_density') || 'comfortable';
+  });
+  const [visibleColumns, setVisibleColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem('crm_visible_columns');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleToggleColumn = (colId, isVisible) => {
+    setVisibleColumns(prev => {
+      const updated = { ...prev, [colId]: isVisible };
+      localStorage.setItem('crm_visible_columns', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleChangeDensity = (newDensity) => {
+    setTableDensity(newDensity);
+    localStorage.setItem('crm_table_density', newDensity);
+  };
+
+  const CRM_TABLE_COLUMNS = useMemo(() => [
+    { id: 'clientName', label: 'Client Name', locked: true },
+    { id: 'projects', label: 'Projects (Lifetime)' },
+    { id: 'revenue', label: 'Lifetime Revenue' },
+    { id: 'status', label: 'Status' },
+    { id: 'currentProject', label: 'Current Project' },
+    { id: 'lastProject', label: 'Last Completed Project' },
+    { id: 'lastDate', label: 'Last Completed Date' }
+  ], []);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -811,8 +847,8 @@ export default function CrmPage() {
     }
 
     return (
-      <div className="animation-fade-in" style={{ width: '100%' }}>
-        <div style={{ width: '100%', position: 'relative' }}>
+      <div className="animation-fade-in" style={{ display: 'grid', gridTemplateColumns: isSidebarCollapsed ? '1fr 50px' : '1fr 340px', gap: '24px', alignItems: 'start' }}>
+        <div style={{ minWidth: 0, position: 'relative' }}>
         {/* Success Toasts container */}
         <div style={{ position: 'fixed', top: '20px', right: '20px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {toasts.map(t => (
@@ -824,199 +860,245 @@ export default function CrmPage() {
         </div>
 
         {/* Title & Filter Bar Header */}
-        <div className="card" style={{ marginBottom: '16px', background: 'var(--bg-primary)' }}>
-          <div className="card-body" style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
-            
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div className="av-md" style={{ background: 'rgba(24, 95, 165, 0.1)', color: 'var(--text-info)' }}>
-                <Users size={18} />
-              </div>
+          {/* Title & Filter Bar Header */}
+          <div style={{ background: 'transparent', marginBottom: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>Global {getModuleName('crm', 'CRM')} Dashboard</h2>
-                <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Client directory, retention analytics, and behavioral triggers.</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+                  <span style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    padding: '3px 8px', 
+                    borderRadius: '4px', 
+                    fontSize: '11px', 
+                    fontWeight: 700, 
+                    letterSpacing: '0.08em', 
+                    textTransform: 'uppercase', 
+                    background: '#f1f5f9', 
+                    color: '#475569', 
+                    border: '1px solid #e2e8f0' 
+                  }}>
+                    CRM SUITE
+                  </span>
+                  <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                    Client directory, retention analytics, and relationship management
+                  </span>
+                </div>
+                <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
+                  {getModuleName('crm', 'CRM')} Directory Hub
+                </h1>
+              </div>
+
+              {/* Date Filters & Custom Range */}
+              <div style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: '10px', 
+                flexWrap: 'wrap',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '10px',
+                padding: '6px 10px',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
+              }}>
+                <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0', gap: '3px' }}>
+                  {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => {
+                    const isActive = datePreset === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        style={{ 
+                          border: 'none', 
+                          background: isActive ? '#0f172a' : 'transparent', 
+                          color: isActive ? '#ffffff' : '#64748b', 
+                          fontSize: '11.5px', 
+                          padding: '4px 10px',
+                          borderRadius: '4px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease'
+                        }}
+                        onClick={() => setDatePreset(preset)}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="date"
+                    className="form-control"
+                    style={{ width: '125px', height: '28px', padding: '2px 8px', fontSize: '11px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#0f172a' }}
+                    value={customStart}
+                    onChange={e => { setCustomStart(e.target.value); setDatePreset('Custom'); }}
+                  />
+                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>to</span>
+                  <input
+                    type="date"
+                    className="form-control"
+                    style={{ width: '125px', height: '28px', padding: '2px 8px', fontSize: '11px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#0f172a' }}
+                    value={customEnd}
+                    onChange={e => { setCustomEnd(e.target.value); setDatePreset('Custom'); }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>        {/* Clickable Intelligent KPI Funnel Cards (FLUID PROPORTIONAL) */}
+          {/* Clickable Intelligent KPI Funnel Cards (Modern Architectural Grid) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px', marginBottom: '20px' }}>
+            {/* Total Clients */}
+            <div
+              className="clickable"
+              onClick={() => setActiveKpiFilter(activeKpiFilter === 'total' ? null : 'total')}
+              style={{
+                background: '#ffffff',
+                padding: '16px 18px',
+                borderRadius: '12px',
+                border: activeKpiFilter === 'total' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                boxShadow: activeKpiFilter === 'total' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                  TOTAL DIRECTORY
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Building2 size={14} color="#0f172a" />
+                </div>
+              </div>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {funnels.totalCount} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>clients</span>
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                {funnels.activeClients.length} active · {funnels.inactiveClients.length} dormant
               </div>
             </div>
 
-            {/* Date presets & Toggle buttons */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              
-              {/* Date Filters */}
-              <div style={{ display: 'flex', background: 'var(--bg-secondary)', borderRadius: '6px', padding: '2px', border: '0.5px solid var(--border)' }}>
-                {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
-                  <button 
-                    key={preset} 
-                    className={`btn btn-sm ${datePreset === preset ? 'btn-primary' : 'btn-ghost'}`} 
-                    style={{ border: 'none', background: datePreset === preset ? 'var(--text-info)' : 'none', color: datePreset === preset ? 'white' : 'var(--text-secondary)' }}
-                    onClick={() => setDatePreset(preset)}
-                  >
-                    {preset}
-                  </button>
-                ))}
+            {/* Active in Pipeline */}
+            <div
+              className="clickable"
+              onClick={() => setActiveKpiFilter(activeKpiFilter === 'active' ? null : 'active')}
+              style={{
+                background: '#ffffff',
+                padding: '16px 18px',
+                borderRadius: '12px',
+                border: activeKpiFilter === 'active' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                boxShadow: activeKpiFilter === 'active' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                  ACTIVE CLIENTS
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <TrendingUp size={14} color="#2563eb" />
+                </div>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', borderLeft: '1px solid var(--border)', paddingLeft: '8px' }}>
-                <Calendar size={13} color="var(--text-tertiary)" />
-                <input 
-                  type="date" 
-                  className="form-control" 
-                  style={{ width: '125px', padding: '3px 8px', fontSize: '11px' }} 
-                  value={customStart} 
-                  onChange={e => { setCustomStart(e.target.value); setDatePreset('Custom'); }}
-                />
-                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>to</span>
-                <input 
-                  type="date" 
-                  className="form-control" 
-                  style={{ width: '125px', padding: '3px 8px', fontSize: '11px' }} 
-                  value={customEnd} 
-                  onChange={e => { setCustomEnd(e.target.value); setDatePreset('Custom'); }}
-                />
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {funnels.activeClients.length} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>accounts</span>
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                R {Math.round(funnels.activeClients.reduce((a,c)=>a+(c.totalValue||0),0)).toLocaleString()} aggregate LTV
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Clickable Intelligent KPI Funnel Cards (FLUID PROPORTIONAL) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '12px', marginBottom: '20px' }}>
-          
-          <div 
-            className={`clickable hover-scale ${activeKpiFilter === 'total' ? 'active-filter' : ''}`} 
-            onClick={() => setActiveKpiFilter(activeKpiFilter === 'total' ? null : 'total')} 
-            style={{ 
-              background: 'var(--bg-primary)', 
-              padding: '16px', 
-              borderRadius: '12px', 
-              border: activeKpiFilter === 'total' ? '2px solid var(--text-info)' : '1px solid var(--border)',
-              cursor: 'pointer'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Clients</span>
-              <Users size={16} color="var(--text-info)" />
+            {/* VIP Tier */}
+            <div
+              className="clickable"
+              onClick={() => setActiveKpiFilter(activeKpiFilter === 'vip' ? null : 'vip')}
+              style={{
+                background: '#ffffff',
+                padding: '16px 18px',
+                borderRadius: '12px',
+                border: activeKpiFilter === 'vip' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                boxShadow: activeKpiFilter === 'vip' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                  VIP KEY ACCOUNTS
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Award size={14} color="#d97706" />
+                </div>
+              </div>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {funnels.vipClients.length} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>partners</span>
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Premier architectural accounts
+              </div>
             </div>
-            <div className="stat-value" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-              {funnels.totalCount} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Clients</span>
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column' }}>
-              <span>Active: <strong>{funnels.activeClients.length}</strong></span>
-              <span>Inactive: <strong>{funnels.inactiveClients.length}</strong></span>
-              <span>Lost: <strong>{funnels.lostClients.length}</strong></span>
-            </div>
-            <div style={{ marginTop: '10px', paddingTop: '6px', borderTop: '0.5px solid var(--border)', fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <Users size={11} /> All-Time directory
-            </div>
-          </div>
 
-          <div 
-            className={`clickable hover-scale ${activeKpiFilter === 'active' ? 'active-filter' : ''}`} 
-            onClick={() => setActiveKpiFilter(activeKpiFilter === 'active' ? null : 'active')} 
-            style={{ 
-              background: 'var(--bg-primary)', 
-              padding: '16px', 
-              borderRadius: '12px', 
-              border: activeKpiFilter === 'active' ? '2px solid #22c55e' : '1px solid var(--border)',
-              cursor: 'pointer'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#22c55e', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Active Clients</span>
-              <Activity size={16} color="#22c55e" />
+            {/* Inactive Clients */}
+            <div
+              className="clickable"
+              onClick={() => setActiveKpiFilter(activeKpiFilter === 'inactive' ? null : 'inactive')}
+              style={{
+                background: '#ffffff',
+                padding: '16px 18px',
+                borderRadius: '12px',
+                border: activeKpiFilter === 'inactive' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                boxShadow: activeKpiFilter === 'inactive' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                  INACTIVE ACCOUNTS
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Clock size={14} color="#64748b" />
+                </div>
+              </div>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {funnels.inactiveClients.length} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>dormant</span>
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Clients without active projects
+              </div>
             </div>
-            <div className="stat-value" style={{ fontSize: '20px', fontWeight: 700, color: '#22c55e' }}>
-              {funnels.activeClients.length} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Engaged</span>
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column' }}>
-              <span>All Time: <strong>R {(funnels.activeClients.reduce((a,c)=>a+(c.totalValue||0),0)/1000).toFixed(0)}k</strong></span>
-              <span>Year to Date: <strong>R {(funnels.activeClients.reduce((a,c)=>a+(c.annualRevenue||0),0)/1000).toFixed(0)}k</strong></span>
-            </div>
-            <div style={{ marginTop: '10px', paddingTop: '6px', borderTop: '0.5px solid var(--border)', fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <Activity size={11} /> Active in pipeline
-            </div>
-          </div>
 
-          <div 
-            className={`clickable hover-scale ${activeKpiFilter === 'vip' ? 'active-filter' : ''}`} 
-            onClick={() => setActiveKpiFilter(activeKpiFilter === 'vip' ? null : 'vip')} 
-            style={{ 
-              background: 'var(--bg-primary)', 
-              padding: '16px', 
-              borderRadius: '12px', 
-              border: activeKpiFilter === 'vip' ? '2px solid #eab308' : '1px solid var(--border)',
-              cursor: 'pointer'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#eab308', textTransform: 'uppercase', letterSpacing: '0.5px' }}>VIP Clients</span>
-              <Star size={16} color="#eab308" />
+            {/* Lost Clients */}
+            <div
+              className="clickable"
+              onClick={() => setActiveKpiFilter(activeKpiFilter === 'lost' ? null : 'lost')}
+              style={{
+                background: '#ffffff',
+                padding: '16px 18px',
+                borderRadius: '12px',
+                border: activeKpiFilter === 'lost' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                boxShadow: activeKpiFilter === 'lost' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                  LOST OPPORTUNITIES
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <AlertTriangle size={14} color="#dc2626" />
+                </div>
+              </div>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#dc2626', fontFamily: 'monospace' }}>
+                {funnels.lostClients.length} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>lost</span>
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Lost quote portfolio opportunities
+              </div>
             </div>
-            <div className="stat-value" style={{ fontSize: '20px', fontWeight: 700, color: '#eab308' }}>
-              {funnels.vipClients.length} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Core</span>
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column' }}>
-              <span>All Time: <strong>R {(funnels.vipClients.reduce((a,c)=>a+(c.totalValue||0),0)/1000).toFixed(0)}k</strong></span>
-              <span>Year to Date: <strong>R {(funnels.vipClients.reduce((a,c)=>a+(c.annualRevenue||0),0)/1000).toFixed(0)}k</strong></span>
-            </div>
-            <div style={{ marginTop: '10px', paddingTop: '6px', borderTop: '0.5px solid var(--border)', fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <Star size={11} /> &gt;3 projects, Active
-            </div>
-          </div>
-
-          <div 
-            className={`clickable hover-scale ${activeKpiFilter === 'inactive' ? 'active-filter' : ''}`} 
-            onClick={() => setActiveKpiFilter(activeKpiFilter === 'inactive' ? null : 'inactive')} 
-            style={{ 
-              background: 'var(--bg-primary)', 
-              padding: '16px', 
-              borderRadius: '12px', 
-              border: activeKpiFilter === 'inactive' ? '2px solid #64748b' : '1px solid var(--border)',
-              cursor: 'pointer'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Inactive Clients</span>
-              <User size={16} color="#64748b" />
-            </div>
-            <div className="stat-value" style={{ fontSize: '20px', fontWeight: 700, color: '#64748b' }}>
-              {funnels.inactiveClients.length} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Dormant</span>
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column' }}>
-              <span>All Time: <strong>R {(funnels.inactiveClients.reduce((a,c)=>a+(c.totalValue||0),0)/1000).toFixed(0)}k</strong></span>
-              <span>Year to Date: <strong>R {(funnels.inactiveClients.reduce((a,c)=>a+(c.annualRevenue||0),0)/1000).toFixed(0)}k</strong></span>
-            </div>
-            <div style={{ marginTop: '10px', paddingTop: '6px', borderTop: '0.5px solid var(--border)', fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <User size={11} /> No active project currently
-            </div>
-          </div>
-
-          <div 
-            className={`clickable hover-scale ${activeKpiFilter === 'lost' ? 'active-filter' : ''}`} 
-            onClick={() => setActiveKpiFilter(activeKpiFilter === 'lost' ? null : 'lost')} 
-            style={{ 
-              background: 'var(--bg-primary)', 
-              padding: '16px', 
-              borderRadius: '12px', 
-              border: activeKpiFilter === 'lost' ? '2px solid #ef4444' : '1px solid var(--border)',
-              cursor: 'pointer'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Lost Clients</span>
-              <TrendingDown size={16} color="#ef4444" />
-            </div>
-            <div className="stat-value" style={{ fontSize: '20px', fontWeight: 700, color: '#ef4444' }}>
-              {funnels.lostClients.length} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Churned</span>
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column' }}>
-              <span>All Time Lost: <strong>R {(funnels.lostClients.reduce((a,c)=>a+(c.totalValue||0),0)/1000).toFixed(0)}k</strong></span>
-              <span>Year to Date: <strong>R {(funnels.lostClients.reduce((a,c)=>a+(c.annualRevenue||0),0)/1000).toFixed(0)}k</strong></span>
-            </div>
-            <div style={{ marginTop: '10px', paddingTop: '6px', borderTop: '0.5px solid var(--border)', fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <TrendingDown size={11} /> Quoted but lost sales
-            </div>
-          </div>
-        </div>
-
-        <div className="crm-grid" style={{ marginTop: '20px' }}>
+          </div>        <div className="crm-grid" style={{ marginTop: '20px' }}>
           {/* Main List */}
           <div>
             <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
@@ -1047,25 +1129,44 @@ export default function CrmPage() {
                     <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
                     <input type="search" className="form-control" style={{ width: '220px', paddingLeft: '32px' }} placeholder="Search clients or projects..." value={search} onChange={e => setSearch(e.target.value)} />
                   </div>
-                  <button className="btn btn-primary" onClick={() => setShowModal(true)}><Plus size={14} /> New Contact</button>
+                  <TableViewOptions 
+                    storageKey="crm"
+                    columns={CRM_TABLE_COLUMNS}
+                    visibleColumns={visibleColumns}
+                    onToggleColumn={handleToggleColumn}
+                    density={tableDensity}
+                    onChangeDensity={handleChangeDensity}
+                  />
+                  <button className="btn btn-sm" style={{ background: "#0f172a", color: "#ffffff", border: "1px solid #0f172a", height: "32px", padding: "0 16px", borderRadius: "8px", fontWeight: 600, fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" }} onClick={() => setShowModal(true)}><Plus size={14} /> New Contact</button>
                 </div>
               </div>
 
               {/* TIER 2: FULL-BLEED LEDGER TABLE */}
               <div style={{ overflowX: 'auto', maxHeight: '68vh', position: 'relative' }}>
-                <table className="table" style={{ margin: 0, width: '100%', fontSize: '12.5px', borderCollapse: 'collapse' }}>
-                  <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
-                    <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>Client Name</th>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', textAlign: 'center' }}>Projects (Lifetime)</th>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>Lifetime Revenue</th>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>Status</th>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>Current Project</th>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>Last Completed Project</th>
-                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>Last Completed Date</th>
+                <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, width: '100%', fontSize: tableDensity === 'compact' ? '11.5px' : '12.5px', borderCollapse: 'collapse' }}>
+                  <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f8fafc' }}>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                      <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap' }}>Client Name</th>
+                      {visibleColumns.projects !== false && (
+                        <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap', textAlign: 'center' }}>Projects (Lifetime)</th>
+                      )}
+                      {visibleColumns.revenue !== false && (
+                        <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap' }}>Lifetime Revenue</th>
+                      )}
+                      {visibleColumns.status !== false && (
+                        <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap' }}>Status</th>
+                      )}
+                      {visibleColumns.currentProject !== false && (
+                        <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap' }}>Current Project</th>
+                      )}
+                      {visibleColumns.lastProject !== false && (
+                        <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap' }}>Last Completed Project</th>
+                      )}
+                      {visibleColumns.lastDate !== false && (
+                        <th style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b', whiteSpace: 'nowrap' }}>Last Completed Date</th>
+                      )}
                     </tr>
-                  </thead>
-                <tbody>
+                  </thead>                <tbody>
                   {directoryDisplayList.map(c => (
                     <tr key={c.id} className="clickable hover-row" onClick={() => setSelectedClient(c)}>
                       <td>

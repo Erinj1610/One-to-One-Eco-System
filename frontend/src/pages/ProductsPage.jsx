@@ -1,4 +1,5 @@
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import TableViewOptions from '../components/common/TableViewOptions';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
@@ -1102,6 +1103,44 @@ export default function ProductsPage() {
 
   // Filters State — changes trigger a new server fetch
   const [activeFilterTab, setActiveFilterTab] = useState('all'); // 'all' | 'pending_palladium' | 'low_stock' | 'out_of_stock'
+  // Table View Options (Density & Column Toggles)
+  const [tableDensity, setTableDensity] = useState(() => {
+    return localStorage.getItem('products_table_density') || 'comfortable';
+  });
+  const [visibleColumns, setVisibleColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem('products_visible_columns');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleToggleColumn = (colId, isVisible) => {
+    setVisibleColumns(prev => {
+      const updated = { ...prev, [colId]: isVisible };
+      localStorage.setItem('products_visible_columns', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleChangeDensity = (newDensity) => {
+    setTableDensity(newDensity);
+    localStorage.setItem('products_table_density', newDensity);
+  };
+
+  const PRODUCTS_TABLE_COLUMNS = useMemo(() => [
+    { id: 'image', label: 'Image' },
+    { id: 'sku', label: 'SKU', locked: true },
+    { id: 'name', label: 'Description / Product', locked: true },
+    { id: 'category', label: 'Category' },
+    { id: 'family', label: 'Family' },
+    { id: 'brand', label: 'Brand' },
+    { id: 'supplier', label: 'Supplier' },
+    { id: 'cost', label: 'Cost Price' },
+    { id: 'retail', label: 'RRP Price' },
+    { id: 'stock', label: 'Stock Qty' }
+  ], []);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
   const [supplierFilter, setSupplierFilter] = useState('All Suppliers');
@@ -1925,8 +1964,8 @@ export default function ProductsPage() {
                     )
                   )}
                 </div>
-                <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  📦 {getModuleName('products', 'Products')} Master Database
+                <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
+                  {getModuleName('products', 'Products')} Catalog Hub
                 </h1>
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -2066,111 +2105,98 @@ export default function ProductsPage() {
           </div>
 
           {/* 5-KPI SUMMARY CARD GRID */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '20px' }}>
+            {/* Card 1: Total SKUs */}
             <div 
+              className="clickable"
               onClick={() => { setActiveFilterTab('all'); setCurrentPage(1); }}
               style={{ 
                 background: '#ffffff', 
-                border: activeFilterTab === 'all' ? '2px solid #0f172a' : '1px solid #e2e8f0', 
+                border: activeFilterTab === 'all' ? '1.5px solid #0f172a' : '1px solid #e2e8f0', 
                 borderRadius: '12px', 
                 padding: '16px 18px', 
                 cursor: 'pointer', 
                 transition: 'all 0.15s ease',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+                boxShadow: activeFilterTab === 'all' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Total Products SKU</span>
-                <Package size={15} color="#64748b" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}>
+                  TOTAL CATALOG SKUS
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Package size={14} color="#0f172a" />
+                </div>
               </div>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-                {kpis.totalSku.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>SKUs</span>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {kpis.totalSku.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>SKUs</span>
               </div>
-              <div style={{ borderTop: '1px solid #f1f5f9', marginTop: '10px', paddingTop: '8px', fontSize: '11px', color: '#64748b', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Value: <strong style={{ color: '#0f172a' }}>R {kpis.totalVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-                <span>Units: <strong style={{ color: '#0f172a' }}>{kpis.totalUnits.toLocaleString()}</strong></span>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                R {Math.round(kpis.totalVal).toLocaleString()} inventory value · {kpis.totalUnits.toLocaleString()} units
               </div>
             </div>
 
+            {/* Card 2: Pending ERP */}
             <div 
+              className="clickable"
               onClick={() => { setActiveFilterTab('pending_palladium'); setCurrentPage(1); }}
               style={{ 
                 background: '#ffffff', 
-                border: activeFilterTab === 'pending_palladium' ? '2px solid #0f172a' : '1px solid #e2e8f0', 
+                border: activeFilterTab === 'pending_palladium' ? '1.5px solid #0f172a' : '1px solid #e2e8f0', 
                 borderRadius: '12px', 
                 padding: '16px 18px', 
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+                boxShadow: activeFilterTab === 'pending_palladium' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', color: kpis.pendingPalladium > 0 ? '#b91c1c' : '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>
-                  Pending ERP Verification
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}>
+                  ERP VERIFICATION
                 </span>
-                <ShieldAlert size={15} color={kpis.pendingPalladium > 0 ? '#dc2626' : '#64748b'} />
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <ShieldAlert size={14} color={kpis.pendingPalladium > 0 ? '#dc2626' : '#16a34a'} />
+                </div>
               </div>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: kpis.pendingPalladium > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>
-                {kpis.pendingPalladium.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>Items</span>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: kpis.pendingPalladium > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>
+                {kpis.pendingPalladium.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>Items</span>
               </div>
-              <div style={{ borderTop: '1px solid #f1f5f9', marginTop: '10px', paddingTop: '8px', fontSize: '11px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '9px', padding: '1px 6px', borderRadius: '4px', fontWeight: 700, background: kpis.pendingPalladium > 0 ? 'rgba(239, 68, 68, 0.1)' : '#f1f5f9', color: kpis.pendingPalladium > 0 ? '#dc2626' : '#64748b' }}>
-                  {kpis.pendingPalladium > 0 ? 'Action Required' : 'All Clear'}
-                </span>
-                <span>{kpis.pendingPalladium > 0 ? 'Click to review & verify' : 'All SKUs verified in ERP'}</span>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                {kpis.pendingPalladium > 0 ? 'Pending ERP mapping verification' : 'All items verified in ERP'}
               </div>
             </div>
 
+            {/* Card 3: Low Stock */}
             <div
+              className="clickable"
               onClick={() => { setActiveFilterTab(activeFilterTab === 'low_stock' ? 'all' : 'low_stock'); setCurrentPage(1); }}
               style={{
                 background: '#ffffff',
-                border: activeFilterTab === 'low_stock' ? '2px solid #0f172a' : '1px solid #e2e8f0',
+                border: activeFilterTab === 'low_stock' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
                 borderRadius: '12px',
                 padding: '16px 18px',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+                boxShadow: activeFilterTab === 'low_stock' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Low Stock Items</span>
-                <AlertTriangle size={15} color="#d97706" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}>
+                  LOW STOCK ITEMS
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <AlertTriangle size={14} color="#d97706" />
+                </div>
               </div>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-                {kpis.lowStock.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>Count</span>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {kpis.lowStock.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>SKUs</span>
               </div>
-              <div style={{ borderTop: '1px solid #f1f5f9', marginTop: '10px', paddingTop: '8px', fontSize: '11px', color: '#64748b' }}>
-                <span style={{ fontSize: '9px', padding: '1px 6px', borderRadius: '4px', fontWeight: 700, background: '#fef3c7', color: '#b45309', marginRight: '6px' }}>Threshold</span>
-                reorder limit reached
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Inventory below reorder threshold
               </div>
             </div>
 
-            <div
-              onClick={() => { setActiveFilterTab(activeFilterTab === 'out_of_stock' ? 'all' : 'out_of_stock'); setCurrentPage(1); }}
-              style={{
-                background: '#ffffff',
-                border: activeFilterTab === 'out_of_stock' ? '2px solid #0f172a' : '1px solid #e2e8f0',
-                borderRadius: '12px',
-                padding: '16px 18px',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Out of Stock Items</span>
-                <AlertTriangle size={15} color="#dc2626" />
-              </div>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-                {kpis.outStock.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>Count</span>
-              </div>
-              <div style={{ borderTop: '1px solid #f1f5f9', marginTop: '10px', paddingTop: '8px', fontSize: '11px', color: '#64748b' }}>
-                <span style={{ fontSize: '9px', padding: '1px 6px', borderRadius: '4px', fontWeight: 700, background: 'rgba(239, 68, 68, 0.1)', color: '#dc2626', marginRight: '6px' }}>Zero Units</span>
-                zero inventory balance
-              </div>
-            </div>
-
+            {/* Card 4: Profit Margin */}
             <div style={{ 
               background: '#ffffff', 
               border: '1px solid #e2e8f0', 
@@ -2178,15 +2204,19 @@ export default function ProductsPage() {
               padding: '16px 18px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Stock Margin Potential</span>
-                <Percent size={15} color="#059669" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}>
+                  AVERAGE CATALOG MARGIN
+                </span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Percent size={14} color="#16a34a" />
+                </div>
               </div>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-                {kpis.avgMargin}% <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>Avg Margin</span>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#16a34a', fontFamily: 'monospace' }}>
+                {kpis.avgMargin}%
               </div>
-              <div style={{ borderTop: '1px solid #f1f5f9', marginTop: '10px', paddingTop: '8px', fontSize: '11px', color: '#64748b' }}>
-                Profit Potential: <strong style={{ color: '#059669' }}>R {kpis.totalMargin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                R {Math.round(kpis.totalMargin).toLocaleString()} total gross profit potential
               </div>
             </div>
           </div>
@@ -2340,6 +2370,14 @@ export default function ProductsPage() {
                       Showing <strong>{totalCount > 0 ? (currentPage - 1) * PAGE_SIZE + 1 : 0}</strong>–<strong>{Math.min(currentPage * PAGE_SIZE, totalCount)}</strong> of <strong>{totalCount}</strong> products
                     </span>
                   )}
+                  <TableViewOptions 
+                    storageKey="products"
+                    columns={PRODUCTS_TABLE_COLUMNS}
+                    visibleColumns={visibleColumns}
+                    onToggleColumn={handleToggleColumn}
+                    density={tableDensity}
+                    onChangeDensity={handleChangeDensity}
+                  />
                 </div>
               </div>
             </div>
@@ -2348,7 +2386,7 @@ export default function ProductsPage() {
 
             {/* TIER 2: PRODUCT LEDGER FULL-BLEED TABLE */}
             <div style={{ overflowX: 'auto', maxHeight: '68vh', position: 'relative' }}>
-              <table className="table" style={{ margin: 0, fontSize: '12.5px', width: '100%', borderCollapse: 'collapse' }}>
+              <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, fontSize: tableDensity === 'compact' ? '11.5px' : '12.5px', width: '100%', borderCollapse: 'collapse' }}>
                 <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
                   <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b' }}>
                     <th style={{ width: '38px', textAlign: 'center' }}>
@@ -2358,14 +2396,16 @@ export default function ProductsPage() {
                         checked={products.length > 0 && selectedProductIds.length === products.length} 
                       />
                     </th>
-                    <th 
-                      onClick={() => handleSort('image')} 
-                      style={{ width: '56px', textAlign: 'center', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
-                        IMAGE {renderSortIcon('image')}
-                      </div>
-                    </th>
+                    {visibleColumns.image !== false && (
+                      <th 
+                        onClick={() => handleSort('image')} 
+                        style={{ width: '56px', textAlign: 'center', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
+                          IMAGE {renderSortIcon('image')}
+                        </div>
+                      </th>
+                    )}
                     <th 
                       onClick={() => handleSort('sku')} 
                       style={{ width: '140px', cursor: 'pointer', userSelect: 'none' }}
@@ -2382,38 +2422,46 @@ export default function ProductsPage() {
                         DESCRIPTION / PRODUCT {renderSortIcon('name')}
                       </div>
                     </th>
-                    <th 
-                      onClick={() => handleSort('category')} 
-                      style={{ width: '120px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        CATEGORY {renderSortIcon('category')}
-                      </div>
-                    </th>
-                    <th 
-                      onClick={() => handleSort('family')} 
-                      style={{ width: '120px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        FAMILY {renderSortIcon('family')}
-                      </div>
-                    </th>
-                    <th 
-                      onClick={() => handleSort('brand')} 
-                      style={{ width: '110px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        BRAND {renderSortIcon('brand')}
-                      </div>
-                    </th>
-                    <th 
-                      onClick={() => handleSort('supplier')} 
-                      style={{ width: '120px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        SUPPLIER {renderSortIcon('supplier')}
-                      </div>
-                    </th>
+                    {visibleColumns.category !== false && (
+                      <th 
+                        onClick={() => handleSort('category')} 
+                        style={{ width: '120px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          CATEGORY {renderSortIcon('category')}
+                        </div>
+                      </th>
+                    )}
+                    {visibleColumns.family !== false && (
+                      <th 
+                        onClick={() => handleSort('family')} 
+                        style={{ width: '120px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          FAMILY {renderSortIcon('family')}
+                        </div>
+                      </th>
+                    )}
+                    {visibleColumns.brand !== false && (
+                      <th 
+                        onClick={() => handleSort('brand')} 
+                        style={{ width: '110px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          BRAND {renderSortIcon('brand')}
+                        </div>
+                      </th>
+                    )}
+                    {visibleColumns.supplier !== false && (
+                      <th 
+                        onClick={() => handleSort('supplier')} 
+                        style={{ width: '120px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          SUPPLIER {renderSortIcon('supplier')}
+                        </div>
+                      </th>
+                    )}
                     {isAdmin && showSupplierCost && (
                       <th 
                         onClick={() => handleSort('supplier_cost')} 
@@ -2424,30 +2472,36 @@ export default function ProductsPage() {
                         </div>
                       </th>
                     )}
-                    <th 
-                      onClick={() => handleSort('unit_cost')} 
-                      style={{ textAlign: 'right', width: '110px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px', width: '100%' }}>
-                        COST {renderSortIcon('unit_cost')}
-                      </div>
-                    </th>
-                    <th 
-                      onClick={() => handleSort('retail_price')} 
-                      style={{ textAlign: 'right', width: '110px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px', width: '100%' }}>
-                        RRP PRICE {renderSortIcon('retail_price')}
-                      </div>
-                    </th>
-                    <th 
-                      onClick={() => handleSort('stock')} 
-                      style={{ textAlign: 'center', width: '95px', cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', width: '100%' }}>
-                        STOCK QTY {renderSortIcon('stock')}
-                      </div>
-                    </th>
+                    {visibleColumns.cost !== false && (
+                      <th 
+                        onClick={() => handleSort('unit_cost')} 
+                        style={{ textAlign: 'right', width: '110px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px', width: '100%' }}>
+                          COST {renderSortIcon('unit_cost')}
+                        </div>
+                      </th>
+                    )}
+                    {visibleColumns.retail !== false && (
+                      <th 
+                        onClick={() => handleSort('retail_price')} 
+                        style={{ textAlign: 'right', width: '110px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px', width: '100%' }}>
+                          RRP PRICE {renderSortIcon('retail_price')}
+                        </div>
+                      </th>
+                    )}
+                    {visibleColumns.stock !== false && (
+                      <th 
+                        onClick={() => handleSort('stock')} 
+                        style={{ textAlign: 'center', width: '95px', cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', width: '100%' }}>
+                          STOCK QTY {renderSortIcon('stock')}
+                        </div>
+                      </th>
+                    )}
                     {activeFilterTab === 'pending_palladium' && (
                       <th style={{ textAlign: 'center', width: '220px' }}>
                         PALLADIUM VERIFICATION
@@ -2474,20 +2528,22 @@ export default function ProductsPage() {
                           onChange={e => handleToggleSelect(p.id, e)} 
                         />
                       </td>
-                      <td style={{ verticalAlign: 'middle', padding: '6px', textAlign: 'center' }}>
-                        {p.image_url ? (
-                          <div style={{ width: '40px', height: '40px', position: 'relative', margin: '0 auto', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <img
-                              src={p.image_url.startsWith('http') ? p.image_url : `${API_BASE}${p.image_url}`}
-                              alt={p.name}
-                              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                              onError={e => { e.target.style.display = 'none'; }}
-                            />
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}>—</span>
-                        )}
-                      </td>
+                      {visibleColumns.image !== false && (
+                        <td style={{ verticalAlign: 'middle', padding: '6px', textAlign: 'center' }}>
+                          {p.image_url ? (
+                            <div style={{ width: '40px', height: '40px', position: 'relative', margin: '0 auto', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <img
+                                src={p.image_url.startsWith('http') ? p.image_url : `${API_BASE}${p.image_url}`}
+                                alt={p.name}
+                                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                                onError={e => { e.target.style.display = 'none'; }}
+                              />
+                            </div>
+                          ) : (
+                            <span style={{ color: 'var(--text-tertiary)', fontSize: '13px' }}>—</span>
+                          )}
+                        </td>
+                      )}
                       <td style={{ verticalAlign: 'middle', fontFamily: 'monospace', fontWeight: 600 }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                           <span>{p.sku}</span>
@@ -2522,19 +2578,27 @@ export default function ProductsPage() {
                       </td>
 
                       {/* CATEGORY */}
-                      <td style={{ verticalAlign: 'middle' }}>
-                        {p.category ? (
-                          <span className="badge b-secondary" style={{ fontSize: '11px', padding: '2px 8px', fontWeight: 600 }}>
-                            {p.category}
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                        )}
-                      </td>
+                      {visibleColumns.category !== false && (
+                        <td style={{ verticalAlign: 'middle' }}>
+                          {p.category ? (
+                            <span className="badge b-secondary" style={{ fontSize: '11px', padding: '2px 8px', fontWeight: 600 }}>
+                              {p.category}
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                          )}
+                        </td>
+                      )}
 
-                      <td style={{ verticalAlign: 'middle' }}>{p.family || '—'}</td>
-                      <td style={{ verticalAlign: 'middle' }}>{p.brand || '—'}</td>
-                      <td style={{ verticalAlign: 'middle' }}>{p.supplier_name || p.supplier || '—'}</td>
+                      {visibleColumns.family !== false && (
+                        <td style={{ verticalAlign: 'middle' }}>{p.family || '—'}</td>
+                      )}
+                      {visibleColumns.brand !== false && (
+                        <td style={{ verticalAlign: 'middle' }}>{p.brand || '—'}</td>
+                      )}
+                      {visibleColumns.supplier !== false && (
+                        <td style={{ verticalAlign: 'middle' }}>{p.supplier_name || p.supplier || '—'}</td>
+                      )}
                       
                       {/* CONFIDENTIAL FACTORY COST (ADMIN ONLY) */}
                       {isAdmin && showSupplierCost && (
@@ -2544,21 +2608,27 @@ export default function ProductsPage() {
                       )}
 
                       {/* PM COST PRICE (INTERNAL COST) */}
-                      <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600 }}>
-                        {`R ${(p.unitCost || p.cost_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                      </td>
+                      {visibleColumns.cost !== false && (
+                        <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600 }}>
+                          {`R ${(p.unitCost || p.cost_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        </td>
+                      )}
 
                       {/* RRP RETAIL PRICE */}
-                      <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600 }}>
-                        {`R ${(p.retailPrice || p.retail_price || p.recommended_retail_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                      </td>
+                      {visibleColumns.retail !== false && (
+                        <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600 }}>
+                          {`R ${(p.retailPrice || p.retail_price || p.recommended_retail_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        </td>
+                      )}
 
                       {/* STOCK LEVEL (CLEAN NUMERIC DISPLAY) */}
-                      <td style={{ verticalAlign: 'middle', textAlign: 'center', fontWeight: 600 }}>
-                        <span className={`badge ${(p.stock || p.stock_level || 0) > 0 ? 'b-success' : 'b-secondary'}`} style={{ fontSize: '11px', padding: '2px 8px' }}>
-                          {p.stock || p.stock_level || 0}
-                        </span>
-                      </td>
+                      {visibleColumns.stock !== false && (
+                        <td style={{ verticalAlign: 'middle', textAlign: 'center', fontWeight: 600 }}>
+                          <span className={`badge ${(p.stock || p.stock_level || 0) > 0 ? 'b-success' : 'b-secondary'}`} style={{ fontSize: '11px', padding: '2px 8px' }}>
+                            {p.stock || p.stock_level || 0}
+                          </span>
+                        </td>
+                      )}
 
                       {/* PALLADIUM VERIFICATION ACTIONS */}
                       {activeFilterTab === 'pending_palladium' && (

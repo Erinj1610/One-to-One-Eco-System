@@ -1,4 +1,5 @@
 import EmptyStateBanner from '../components/common/EmptyStateBanner';
+import ClientPeekCard from '../components/common/ClientPeekCard';
 import OneToOneLoader from '../components/common/OneToOneLoader';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
@@ -12,6 +13,7 @@ import DriveFileExplorer from '../components/common/DriveFileExplorer';
 import TechnicalPackModal from '../components/orders/TechnicalPackModal';
 import SubOrderModal from '../components/orders/SubOrderModal';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import TableViewOptions from '../components/common/TableViewOptions';
 import ItemSwapModal from '../components/orders/ItemSwapModal';
 import AuditHistoryTab from '../components/orders/AuditHistoryTab';
 import ClientVariationDocument from '../components/orders/ClientVariationDocument';
@@ -62,8 +64,7 @@ import {
   Check,
   Loader2,
   RefreshCw,
-  BookOpen
-} from 'lucide-react';
+  BookOpen, X } from 'lucide-react';
 
 const PHI_ADVISORIES = {
   orders: {
@@ -397,6 +398,31 @@ function SearchableCodeSelect({ value, onChange, onSelect, onOpenCreateProduct, 
 }
 
 
+const formatCompactOrderId = (rawId, poNumber = null) => {
+  if (poNumber && String(poNumber).trim()) {
+    const poStr = String(poNumber).trim();
+    if (poStr.toUpperCase().startsWith('PO') || poStr.toUpperCase().startsWith('Q-')) {
+      return poStr;
+    }
+    return `PO #${poStr}`;
+  }
+  if (!rawId) return '—';
+  const raw = String(rawId).trim();
+  // Standard formatted codes (e.g. Q-2026-0667, Q-2026-0667-01, PO-001) stay intact
+  if (/^[A-Za-z0-9]+-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/.test(raw) && raw.length <= 18) {
+    return raw;
+  }
+  // Slugified IDs (e.g. 'wynand-wilsenacht-architects--...')
+  const cleaned = raw.replace(/[-_]+/g, ' ').trim();
+  const words = cleaned.split(/\s+/);
+  if (words.length >= 2) {
+    const shortSlug = `${words[0]}-${words[1]}`;
+    return shortSlug.length > 13 ? shortSlug.slice(0, 12) + '…' : shortSlug + '…';
+  }
+  if (raw.length > 14) return raw.slice(0, 13) + '…';
+  return raw;
+};
+
 export default function OrdersPage() {
   const { 
     isStoreLoading, projects, setProjects, updateProject, contacts, setContacts, logAttrition, moveOrder, getModuleName, projectManagers, logActivity,
@@ -558,6 +584,7 @@ export default function OrdersPage() {
   const [swapTargetItem, setSwapTargetItem] = useState(null);
   const [scopeFilter, setScopeFilter] = useState('ALL');
   const [revisionStatusFilter, setRevisionStatusFilter] = useState('ACTIVE');
+  const [boqSearchQuery, setBoqSearchQuery] = useState('');
 
   // Currently open order in spreadsheet workspace
   const currentOrderObj = useMemo(() => {
@@ -808,6 +835,45 @@ export default function OrdersPage() {
   const [activeItemNoteModal, setActiveItemNoteModal] = useState(null);
 
   // Search & Filter state for the ledger list
+  // Custom Table View Options (Density & Column Toggles)
+  const [tableDensity, setTableDensity] = useState(() => {
+    return localStorage.getItem('orders_table_density') || 'comfortable';
+  });
+  const [visibleColumns, setVisibleColumns] = useState(() => {
+    try {
+      const saved = localStorage.getItem('orders_visible_columns');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleToggleColumn = (colId, isVisible) => {
+    setVisibleColumns(prev => {
+      const updated = { ...prev, [colId]: isVisible };
+      localStorage.setItem('orders_visible_columns', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleChangeDensity = (newDensity) => {
+    setTableDensity(newDensity);
+    localStorage.setItem('orders_table_density', newDensity);
+  };
+
+  const ORDERS_TABLE_COLUMNS = useMemo(() => [
+    { id: 'id', label: 'Order ID', locked: true },
+    { id: 'quote_name', label: 'Order Name', locked: true },
+    { id: 'project', label: 'Linked Project' },
+    { id: 'client', label: 'Client' },
+    { id: 'pm', label: 'Project Manager' },
+    { id: 'margin', label: 'Order Margin' },
+    { id: 'value', label: 'Order Value' },
+    { id: 'paid', label: 'Amount Paid' },
+    { id: 'outstanding', label: 'Balance Outstanding' },
+    { id: 'status', label: 'Order Status' },
+    { id: 'paymentStatus', label: 'Payment Status' }
+  ], []);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
 
@@ -885,6 +951,8 @@ export default function OrdersPage() {
   });
   const [selectedDocType, setSelectedDocType] = useState('quote'); // 'quote' | 'boq_doc' | 'invoice' | 'schedule' | 'statement'
   const [checkedDocTypes, setCheckedDocTypes] = useState(['quote']);
+  const [docViewMode, setDocViewMode] = useState('sheet'); // 'sheet' | 'pdf'
+  const [operationsSubSection, setOperationsSubSection] = useState('all'); // 'all' | 'payments' | 'purchasing' | 'invoices' | 'logistics' | 'credits'
   const [showRegForm, setShowRegForm] = useState(true);
   
   // Product Catalogue Tab & Filter States
@@ -1418,12 +1486,12 @@ export default function OrdersPage() {
   }, [workspaceSubTab, selectedDocType, selectedOrderId, activeOrderItems.length]);
 
   useEffect(() => {
-    if (workspaceSubTab === 'doc_gen' && selectedDocType) {
+    if (workspaceSubTab === 'doc_gen' && docViewMode === 'pdf' && selectedDocType) {
       triggerLivePreviewCompile(selectedDocType, previewPage);
-    } else {
+    } else if (workspaceSubTab !== 'doc_gen') {
       setLivePreviewUrl(null);
     }
-  }, [workspaceSubTab, selectedDocType, selectedOrderId, activeOrderItems.length, previewPage]);
+  }, [workspaceSubTab, docViewMode, selectedDocType, selectedOrderId, activeOrderItems.length, previewPage]);
 
   const handleExportDocxTemplate = async () => {
     let docType = '';
@@ -1638,14 +1706,22 @@ export default function OrdersPage() {
     if (location.state?.projectKey) {
       setProjectFilterKey(location.state.projectKey);
     }
-    if (location.state?.openOrderId && handledOpenOrderRef.current !== location.state.openOrderId) {
+    const requestedOrderId = location.state?.openOrderId || location.state?.selectedOrderId;
+    if (requestedOrderId && handledOpenOrderRef.current !== requestedOrderId) {
       // Find the specific quotation
-      const targetOrder = allOrders.find(o => o.id === location.state.openOrderId);
+      const targetOrder = allOrders.find(o => o.id === requestedOrderId);
       if (targetOrder) {
-        handledOpenOrderRef.current = location.state.openOrderId;
+        handledOpenOrderRef.current = requestedOrderId;
         handleOpenWorkspace(targetOrder);
         if (location.state?.initialSubTab) {
           setWorkspaceSubTab(location.state.initialSubTab);
+        }
+      } else if (allOrders.length > 0) {
+        // Fallback: order object might still be resolving; set selectedOrderId directly
+        handledOpenOrderRef.current = requestedOrderId;
+        setSelectedOrderId(requestedOrderId);
+        if (location.state?.selectedProjectKey) {
+          setSelectedProjectKey(location.state.selectedProjectKey);
         }
       }
     }
@@ -2027,13 +2103,13 @@ export default function OrdersPage() {
           }
         }
 
-        // Parse numbers safely for real-time recalculations
+        // Parse numbers safely for real-time recalculations (supporting 2-decimal precision for linear LED/runs)
         if (field === 'qty') {
           if (item.is_credit || item.isCredit) {
-            const numVal = parseInt(val) || 0;
+            const numVal = parseFloat(val) || 0;
             updated.qty = numVal > 0 ? -numVal : numVal;
           } else {
-            updated.qty = Math.max(0, parseInt(val) || 0);
+            updated.qty = Math.max(0, parseFloat(val) || 0);
           }
         }
         if (field === 'unitCost') updated.unitCost = Math.max(0, parseFloat(val) || 0);
@@ -2740,7 +2816,7 @@ export default function OrdersPage() {
     // 2. Direct Cloud SQL items batch upsert (single high-performance request)
     const itemsPayload = orderedItemsWithIndex.map(item => ({
       id: String(item.id),
-      qty: Math.round(Number(item.qty) || 0),
+      qty: Math.round((Number(item.qty) || 0) * 100) / 100,
       type: item.type || null,
       one_one_code: item.oneOneCode || item.one_one_code || null,
       code: item.code || null,
@@ -2862,12 +2938,14 @@ export default function OrdersPage() {
 
   // Compiler callback: receives generated items from Takeoff engine and performs Smart Sync / Diff
   const handleGenerateBOQFromTakeoff = async (generatedItems, mode = 'sync') => {
-    // Composite key generator: [floor]__[area]__[tag/code]
+    // Composite key generator: [floor]__[area]__[tag/code]__[revBucket]
     const makeKey = (item) => {
       const f = (item.floor || 'Ground').trim().toLowerCase();
       const a = (item.area || 'General Area').trim().toLowerCase();
       const t = (item.tag || item.code || '').trim().toUpperCase();
-      return `${f}__${a}__${t}`;
+      const rev = item.revision_status || item.revisionStatus || (Number(item.qty) < 0 ? 'SwappedCredit' : 'Active');
+      const revBucket = rev === 'SwappedCredit' ? 'MINUS' : (rev === 'Added' ? 'PLUS' : 'BASE');
+      return `${f}__${a}__${t}__${revBucket}`;
     };
 
     let updatedList = [];
@@ -2928,6 +3006,8 @@ export default function OrdersPage() {
             tag: incoming.tag || existing.tag,
             source: 'takeoff',
             isTakeoffItem: true,
+            firstFix: incoming.firstFix || incoming.first_fix || existing.firstFix || existing.first_fix || 'No',
+            first_fix: incoming.firstFix || incoming.first_fix || existing.firstFix || existing.first_fix || 'No',
             // Retain operational tracking links
             po_ref: existing.po_ref || existing.poRef,
             po_qty_ordered: existing.po_qty_ordered,
@@ -2964,6 +3044,15 @@ export default function OrdersPage() {
 
     setActiveOrderItems(updatedList);
     setWorkspaceSubTab('boq');
+
+    // Auto-persist compiled BOQ lines directly to Cloud SQL backend
+    setTimeout(() => {
+      try {
+        handleSaveOrderSpreadsheet(false, true);
+      } catch (err) {
+        console.warn("Auto-save BOQ after takeoff error:", err);
+      }
+    }, 200);
 
     // Display non-blocking luxury status banner
     const toastMsg = mode === 'replace'
@@ -3198,26 +3287,35 @@ export default function OrdersPage() {
           <MobileOrdersViewer orders={allOrders} onRefresh={refreshProjects} />
         ) : (
         <div style={{ width: '100%' }}>
-          <div className="card" style={{ marginBottom: '16px', background: 'var(--bg-primary)' }}>
-            <div className="card-body" style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div className="av-md" style={{ background: 'rgba(24, 95, 165, 0.1)', color: 'var(--text-info)' }}>
-                  <ClipboardList size={18} />
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px 20px', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: '#f1f5f9', color: '#475569', padding: '3px 8px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
+                    ORDERS SUITE
+                  </span>
+                  <span style={{ fontSize: '11.5px', color: '#64748b' }}>Central Quotations & Area-by-Area BOQ Builder</span>
                 </div>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>Orders Module</h2>
-                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Central Quotations & Area-by-Area BOQ Builder</div>
-                </div>
+                <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
+                  Orders & Quotations Hub
+                </h1>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 {/* Date Filters */}
-                <div style={{ display: 'flex', background: 'var(--bg-secondary)', borderRadius: '6px', padding: '2px', border: '0.5px solid var(--border)' }}>
+                <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '8px', padding: '3px', border: '1px solid #e2e8f0' }}>
                   {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
                     <button 
                       key={preset} 
-                      className={`btn btn-sm ${datePreset === preset ? 'btn-primary' : 'btn-ghost'}`} 
-                      style={{ border: 'none', background: datePreset === preset ? 'var(--text-info)' : 'none', color: datePreset === preset ? 'white' : 'var(--text-secondary)' }}
+                      className="btn btn-sm"
+                      style={{ 
+                        border: 'none', 
+                        background: datePreset === preset ? '#0f172a' : 'transparent', 
+                        color: datePreset === preset ? '#ffffff' : '#64748b',
+                        fontWeight: datePreset === preset ? 600 : 500,
+                        fontSize: '11.5px',
+                        borderRadius: '6px',
+                        padding: '4px 10px'
+                      }}
                       onClick={() => applyPreset(preset)}
                     >
                       {preset}
@@ -3226,23 +3324,23 @@ export default function OrdersPage() {
                 </div>
 
                 {/* Custom Date Inputs */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', borderLeft: '1px solid var(--border)', paddingLeft: '8px' }}>
-                  <Calendar size={13} color="var(--text-tertiary)" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', borderLeft: '1px solid #e2e8f0', paddingLeft: '10px' }}>
+                  <Calendar size={13} color="#94a3b8" />
                   <input 
                     type="date" 
                     className="form-control" 
-                    style={{ width: '125px', padding: '3px 8px', fontSize: '11px' }}
+                    style={{ width: '125px', padding: '4px 8px', fontSize: '11px', border: '1px solid #e2e8f0', borderRadius: '6px' }}
                     value={startDate}
                     onChange={e => {
                       setStartDate(e.target.value);
                       setDatePreset('Custom');
                     }}
                   />
-                  <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>to</span>
+                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>to</span>
                   <input 
                     type="date" 
                     className="form-control" 
-                    style={{ width: '125px', padding: '3px 8px', fontSize: '11px' }}
+                    style={{ width: '125px', padding: '4px 8px', fontSize: '11px', border: '1px solid #e2e8f0', borderRadius: '6px' }}
                     value={endDate}
                     onChange={e => {
                       setEndDate(e.target.value);
@@ -3256,7 +3354,7 @@ export default function OrdersPage() {
                     <button 
                       className="btn btn-ghost" 
                       onClick={() => setProjectFilterKey('All')}
-                      style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', border: '1px solid var(--border)', height: '28px' }}
+                      style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', border: '1px solid #e2e8f0', height: '32px', borderRadius: '8px', color: '#64748b' }}
                     >
                       Clear Project Filter ×
                     </button>
@@ -3265,102 +3363,109 @@ export default function OrdersPage() {
                   <button 
                     className="btn btn-primary" 
                     onClick={() => setShowCreatePoModal(true)}
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '28px', fontSize: '12px' }}
+                    style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '32px', fontSize: '12px', background: '#0f172a', borderColor: '#0f172a', color: '#ffffff', borderRadius: '8px', fontWeight: 600 }}
                   >
-                    <Plus size={16} /> Create Quotation BOQ
+                    <Plus size={15} /> Create Quotation BOQ
                   </button>
                 </div>
               </div>
-            </div>
           </div>
 
-          {/* 4-COLUMN HIGH-FIDELITY KPI METRICS GRID (FLUID PROPORTIONAL) */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '12px', marginBottom: '20px' }}>
+          {/* 4-COLUMN HIGH-FIDELITY KPI METRICS GRID (ARCHITECTURAL STUDIO STYLING) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '14px', marginBottom: '20px' }}>
             {/* Card 1 */}
             <div 
-              className="stat-card hover-scale"
               style={{ 
-                background: 'var(--bg-primary)', 
-                padding: '16px', 
+                background: '#ffffff', 
+                padding: '16px 18px', 
                 borderRadius: '12px', 
-                border: '1px solid var(--border)'
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>TOTAL ACTIVE QUOTATIONS</span>
-                <ClipboardList size={16} color="var(--text-info)" />
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>TOTAL ACTIVE QUOTATIONS</span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <ClipboardList size={14} color="#0f172a" />
+                </div>
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {masterOrdersCount} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Active Qty</span>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                {masterOrdersCount} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>BOQs</span>
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-                Total quotations in system.
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Total active quotations in system
               </div>
             </div>
 
             {/* Card 2 */}
             <div 
-              className="stat-card hover-scale"
               style={{ 
-                background: 'var(--bg-primary)', 
-                padding: '16px', 
+                background: '#ffffff', 
+                padding: '16px 18px', 
                 borderRadius: '12px', 
-                border: '1px solid var(--border)'
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>AGGREGATE COST BASIS</span>
-                <DollarSign size={16} color="var(--text-warning)" />
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>AGGREGATE COST BASIS</span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <DollarSign size={14} color="#d97706" />
+                </div>
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
                 R {Math.round(totalCostCompany).toLocaleString()}
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-                Aggregate supplier cost.
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Supplier cost basis across portfolio
               </div>
             </div>
 
             {/* Card 3 */}
             <div 
-              className="stat-card hover-scale"
               style={{ 
-                background: 'var(--bg-primary)', 
-                padding: '16px', 
+                background: '#ffffff', 
+                padding: '16px 18px', 
                 borderRadius: '12px', 
-                border: '1px solid var(--border)'
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>TOTAL QUOTATION VALUE</span>
-                <TrendingUp size={16} color="var(--text-success)" />
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>TOTAL QUOTATION VALUE</span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <TrendingUp size={14} color="#16a34a" />
+                </div>
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
                 R {Math.round(totalValueCompany).toLocaleString()}
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-                Aggregate retail value.
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Aggregate retail quotation value
               </div>
             </div>
 
             {/* Card 4 */}
             <div 
-              className="stat-card hover-scale"
               style={{ 
-                background: 'var(--bg-primary)', 
-                padding: '16px', 
+                background: '#ffffff', 
+                padding: '16px 18px', 
                 borderRadius: '12px', 
-                border: '1px solid var(--border)'
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>BLENDED RETAIL MARGIN</span>
-                <Layers size={16} color="var(--text-info)" />
+                <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>BLENDED RETAIL MARGIN</span>
+                <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Layers size={14} color="#0f172a" />
+                </div>
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: blendedMarginCompany < 39 ? 'var(--text-danger)' : 'var(--text-success)' }}>
+              <div style={{ fontSize: '22px', fontWeight: 700, color: blendedMarginCompany < 39 ? '#dc2626' : '#16a34a', fontFamily: 'monospace' }}>
                 {blendedMarginCompany}%
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-                Average margin across filtered.
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+                Average margin across filtered quotes
               </div>
             </div>
           </div>
@@ -3437,6 +3542,14 @@ export default function OrdersPage() {
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                   Showing <strong>{filteredOrders.length}</strong> active BOQs
                 </div>
+                <TableViewOptions 
+                  storageKey="orders"
+                  columns={ORDERS_TABLE_COLUMNS}
+                  visibleColumns={visibleColumns}
+                  onToggleColumn={handleToggleColumn}
+                  density={tableDensity}
+                  onChangeDensity={handleChangeDensity}
+                />
               </div>
             </div>
 
@@ -3493,9 +3606,9 @@ export default function OrdersPage() {
 
             {/* TIER 2: ORDERS LEDGER FULL-BLEED TABLE */}
             <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '68vh', position: 'relative' }}>
-              <table className="table" style={{ margin: 0, width: '100%', fontSize: '12.5px', borderCollapse: 'collapse' }}>
+              <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, width: '100%', fontSize: tableDensity === 'compact' ? '11.5px' : '12.5px', borderCollapse: 'collapse' }}>
                 <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
-                  <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                     <th style={{ width: '40px', textAlign: 'center', padding: '10px 8px', verticalAlign: 'middle' }}>
                       <input 
                         type="checkbox" 
@@ -3510,33 +3623,51 @@ export default function OrdersPage() {
                     <th onClick={() => handleSort('quote_name')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Name {renderSortIcon('quote_name')}</div>
                     </th>
-                    <th onClick={() => handleSort('project')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Linked Project {renderSortIcon('project')}</div>
-                    </th>
-                    <th onClick={() => handleSort('client')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Client {renderSortIcon('client')}</div>
-                    </th>
-                    <th onClick={() => handleSort('pm')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Project Manager {renderSortIcon('pm')}</div>
-                    </th>
-                    <th onClick={() => handleSort('margin')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Margin {renderSortIcon('margin')}</div>
-                    </th>
-                    <th onClick={() => handleSort('value')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Value {renderSortIcon('value')}</div>
-                    </th>
-                    <th onClick={() => handleSort('paid')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Amount Paid {renderSortIcon('paid')}</div>
-                    </th>
-                    <th onClick={() => handleSort('outstanding')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Balance Outstanding {renderSortIcon('outstanding')}</div>
-                    </th>
-                    <th onClick={() => handleSort('status')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Status {renderSortIcon('status')}</div>
-                    </th>
-                    <th onClick={() => handleSort('paymentStatus')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Payment Status {renderSortIcon('paymentStatus')}</div>
-                    </th>
+                    {visibleColumns.project !== false && (
+                      <th onClick={() => handleSort('project')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Linked Project {renderSortIcon('project')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.client !== false && (
+                      <th onClick={() => handleSort('client')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Client {renderSortIcon('client')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.pm !== false && (
+                      <th onClick={() => handleSort('pm')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Project Manager {renderSortIcon('pm')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.margin !== false && (
+                      <th onClick={() => handleSort('margin')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Margin {renderSortIcon('margin')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.value !== false && (
+                      <th onClick={() => handleSort('value')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Value {renderSortIcon('value')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.paid !== false && (
+                      <th onClick={() => handleSort('paid')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Amount Paid {renderSortIcon('paid')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.outstanding !== false && (
+                      <th onClick={() => handleSort('outstanding')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Balance Outstanding {renderSortIcon('outstanding')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.status !== false && (
+                      <th onClick={() => handleSort('status')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Order Status {renderSortIcon('status')}</div>
+                      </th>
+                    )}
+                    {visibleColumns.paymentStatus !== false && (
+                      <th onClick={() => handleSort('paymentStatus')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Payment Status {renderSortIcon('paymentStatus')}</div>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -3569,23 +3700,22 @@ export default function OrdersPage() {
                               style={{ cursor: 'pointer' }}
                             />
                           </td>
-                          <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--text-info)' }} onClick={e => e.stopPropagation()}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600 }} onClick={e => e.stopPropagation()}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
                               {hasChildSubs && (
                                 <button
                                   type="button"
-                                  className="btn-ghost"
                                   style={{
                                     padding: 0,
-                                    height: '18px',
-                                    width: '18px',
+                                    height: '20px',
+                                    width: '20px',
                                     borderRadius: '4px',
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    color: isExpanded ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                                    background: isExpanded ? 'rgba(255, 255, 255, 0.06)' : 'transparent',
-                                    border: 'none',
+                                    color: isExpanded ? '#0f172a' : '#94a3b8',
+                                    background: isExpanded ? '#f1f5f9' : 'transparent',
+                                    border: '1px solid #e2e8f0',
                                     cursor: 'pointer',
                                     transition: 'all 0.15s ease'
                                   }}
@@ -3602,49 +3732,78 @@ export default function OrdersPage() {
                                 </button>
                               )}
                               <span 
-                                className="btn-link" 
-                                style={{ cursor: 'pointer', textDecoration: 'none', color: 'var(--text-info)' }} 
+                                style={{ 
+                                  cursor: 'pointer', 
+                                  textDecoration: 'none', 
+                                  color: '#0f172a',
+                                  fontSize: '11.5px',
+                                  fontWeight: 600,
+                                  padding: '2px 7px',
+                                  borderRadius: '5px',
+                                  background: '#f8fafc',
+                                  border: '1px solid #e2e8f0',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  maxWidth: '125px',
+                                  display: 'inline-block'
+                                }} 
                                 onClick={() => handleOpenWorkspace(o)}
+                                title={o.id}
                               >
-                                {o.id}
+                                {formatCompactOrderId(o.id, o.po_number || o.poNumber)}
                               </span>
                               {hasChildSubs && (
                                 <span 
                                   style={{ 
                                     fontSize: '9.5px', 
-                                    padding: '1px 6px', 
-                                    borderRadius: '3px', 
-                                    border: '1px solid var(--border)', 
-                                    background: 'var(--bg-secondary)', 
-                                    color: 'var(--text-secondary)', 
-                                    fontWeight: 600,
-                                    letterSpacing: '0.02em' 
+                                    padding: '2px 6px', 
+                                    borderRadius: '4px', 
+                                    border: '1px solid #e2e8f0', 
+                                    background: '#f1f5f9', 
+                                    color: '#475569', 
+                                    fontWeight: 700,
+                                    letterSpacing: '0.04em',
+                                    textTransform: 'uppercase',
+                                    whiteSpace: 'nowrap'
                                   }}
                                 >
-                                  Master · {childSubs.length} {childSubs.length === 1 ? 'Phase' : 'Phases'}
+                                  {childSubs.length}P
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td style={{ fontWeight: 600 }}>{o.quote_name || 'Standard Quotation'}</td>
-                          <td style={{ fontWeight: 600, color: 'var(--text-info)', cursor: 'pointer', textDecoration: 'none' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${o.projectKey}`); }}>{o.projectName}</td>
-                          <td style={{ color: 'var(--text-info)', cursor: 'pointer', textDecoration: 'none' }} onClick={(e) => { e.stopPropagation(); navigate('/crm', { state: { selectedClientName: o.projectClient } }); }}>{o.projectClient || '—'}</td>
-                          <td style={{ color: 'var(--text-secondary)' }}>{o.projectPm || '—'}</td>
-                          <td style={{ fontWeight: 700, color: isLowMargin ? 'var(--text-danger)' : 'var(--text-success)' }}>
-                            {margin}% {isLowMargin && <AlertTriangle size={12} style={{ display: 'inline', marginLeft: '3px' }} />}
+                          <td style={{ fontWeight: 600, color: '#0f172a' }}>{o.quote_name || 'Standard Quotation'}</td>
+                          <td style={{ fontWeight: 600, color: '#334155', cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${o.projectKey}`); }}>
+                            <span style={{ borderBottom: '1px dotted #cbd5e1' }}>{o.projectName}</span>
                           </td>
-                          <td style={{ fontWeight: 600 }}>R {retail.toLocaleString()}</td>
-                          <td style={{ color: 'var(--text-success)' }}>R {(o.paid || 0).toLocaleString()}</td>
-                          <td style={{ fontWeight: 600, color: o.outstanding > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                            R {(o.outstanding || 0).toLocaleString()}
+                          <td onClick={e => e.stopPropagation()}>
+                            <ClientPeekCard clientName={o.projectClient} />
+                          </td>
+                          <td style={{ color: '#64748b' }}>{o.projectPm || '—'}</td>
+                          <td style={{ fontWeight: 700, color: isLowMargin ? '#dc2626' : '#16a34a', fontFamily: 'monospace' }}>
+                            {margin}%
+                          </td>
+                          <td style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>R {Math.round(retail).toLocaleString()}</td>
+                          <td style={{ color: '#16a34a', fontFamily: 'monospace' }}>R {Math.round(o.paid || 0).toLocaleString()}</td>
+                          <td style={{ fontWeight: 600, color: o.outstanding > 0 ? '#d97706' : '#94a3b8', fontFamily: 'monospace' }}>
+                            R {Math.round(o.outstanding || 0).toLocaleString()}
                           </td>
                           <td>
-                            <span className={`badge ${statusColor[o.status] || 'b-default'}`}>{o.status || 'Draft'}</span>
+                            <span className={`status-pill ${
+                              o.status === 'Complete' ? 'complete' : o.status === 'Ongoing' ? 'ongoing' : o.status === 'Pending' ? 'pending' : 'draft'
+                            }`}>
+                              <span className="status-pill-dot" />
+                              {o.status || 'Draft'}
+                            </span>
                           </td>
                           <td>
-                            <span className={`badge ${
-                              o.paymentStatus === 'Fully Paid' ? 'b-success' : o.paymentStatus === 'Partially Paid' ? 'b-warning' : 'b-danger'
-                            }`}>{o.paymentStatus || 'Unpaid'}</span>
+                            <span className={`status-pill ${
+                              o.paymentStatus === 'Fully Paid' ? 'complete' : o.paymentStatus === 'Partially Paid' ? 'partial' : 'draft'
+                            }`}>
+                              <span className="status-pill-dot" />
+                              {o.paymentStatus || 'Unpaid'}
+                            </span>
                           </td>
                         </tr>
 
@@ -3676,49 +3835,76 @@ export default function OrdersPage() {
                                 />
                               </td>
                               <td style={{ fontFamily: 'monospace', fontWeight: 600, paddingLeft: '32px' }} onClick={e => e.stopPropagation()}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                  <span style={{ color: 'var(--text-tertiary)', fontSize: '11px', userSelect: 'none' }}>↳</span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
+                                  <span style={{ color: '#94a3b8', fontSize: '11px', userSelect: 'none' }}>↳</span>
                                   <span 
-                                    className="btn-link" 
-                                    style={{ cursor: 'pointer', color: 'var(--text-secondary)', textDecoration: 'none' }} 
+                                    style={{ 
+                                      cursor: 'pointer', 
+                                      color: '#475569', 
+                                      textDecoration: 'none',
+                                      fontSize: '11px',
+                                      fontWeight: 600,
+                                      padding: '1px 6px',
+                                      borderRadius: '4px',
+                                      background: '#f8fafc',
+                                      border: '1px solid #e2e8f0',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      maxWidth: '120px'
+                                    }} 
                                     onClick={() => handleOpenWorkspace(sub)}
+                                    title={sub.id}
                                   >
-                                    {sub.id}
+                                    {formatCompactOrderId(sub.id, sub.po_number || sub.poNumber)}
                                   </span>
                                   <span 
                                     style={{ 
                                       fontSize: '9.5px', 
-                                      padding: '1px 6px', 
-                                      borderRadius: '3px', 
-                                      border: '1px solid var(--border)', 
-                                      background: 'var(--bg-secondary)', 
-                                      color: 'var(--text-secondary)', 
-                                      fontWeight: 600 
+                                      padding: '1px 5px', 
+                                      borderRadius: '4px', 
+                                      border: '1px solid #e2e8f0', 
+                                      background: '#f1f5f9', 
+                                      color: '#64748b', 
+                                      fontWeight: 600,
+                                      whiteSpace: 'nowrap'
                                     }}
                                   >
                                     {sub.phase_name || sub.phaseName || `Phase ${sub.sub_order_index || 1}`}
                                   </span>
                                 </div>
                               </td>
-                              <td style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>{sub.quote_name || 'Phase Scope'}</td>
-                              <td style={{ fontWeight: 500, color: 'var(--text-secondary)', cursor: 'pointer', textDecoration: 'none' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${sub.projectKey || o.projectKey}`); }}>{sub.projectName || o.projectName}</td>
-                              <td style={{ color: 'var(--text-secondary)', cursor: 'pointer', textDecoration: 'none' }} onClick={(e) => { e.stopPropagation(); navigate('/crm', { state: { selectedClientName: sub.projectClient || o.projectClient } }); }}>{(sub.projectClient || o.projectClient) || '—'}</td>
-                              <td style={{ color: 'var(--text-tertiary)' }}>{sub.projectPm || o.projectPm || '—'}</td>
-                              <td style={{ fontWeight: 600, color: subMargin < 39 ? 'var(--text-danger)' : 'var(--text-success)' }}>
-                                {subMargin}% {subMargin < 39 && <AlertTriangle size={12} style={{ display: 'inline', marginLeft: '3px' }} />}
+                              <td style={{ fontWeight: 500, color: '#475569' }}>{sub.quote_name || 'Phase Scope'}</td>
+                              <td style={{ fontWeight: 500, color: '#475569', cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${sub.projectKey || o.projectKey}`); }}>
+                                <span style={{ borderBottom: '1px dotted #cbd5e1' }}>{sub.projectName || o.projectName}</span>
                               </td>
-                              <td style={{ fontWeight: 600 }}>R {subRetail.toLocaleString()}</td>
-                              <td style={{ color: 'var(--text-success)' }}>R {subPaid.toLocaleString()}</td>
-                              <td style={{ fontWeight: 600, color: subOut > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                                R {subOut.toLocaleString()}
+                              <td onClick={e => e.stopPropagation()}>
+                                <ClientPeekCard clientName={sub.projectClient || o.projectClient} />
+                              </td>
+                              <td style={{ color: '#94a3b8' }}>{sub.projectPm || o.projectPm || '—'}</td>
+                              <td style={{ fontWeight: 600, color: subMargin < 39 ? '#dc2626' : '#16a34a', fontFamily: 'monospace' }}>
+                                {subMargin}%
+                              </td>
+                              <td style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>R {Math.round(subRetail).toLocaleString()}</td>
+                              <td style={{ color: '#16a34a', fontFamily: 'monospace' }}>R {Math.round(subPaid).toLocaleString()}</td>
+                              <td style={{ fontWeight: 600, color: subOut > 0 ? '#d97706' : '#94a3b8', fontFamily: 'monospace' }}>
+                                R {Math.round(subOut).toLocaleString()}
                               </td>
                               <td>
-                                <span className={`badge ${statusColor[sub.status] || 'b-default'}`}>{sub.status || 'Draft'}</span>
+                                <span className={`status-pill ${
+                                  sub.status === 'Complete' ? 'complete' : sub.status === 'Ongoing' ? 'ongoing' : sub.status === 'Pending' ? 'pending' : 'draft'
+                                }`}>
+                                  <span className="status-pill-dot" />
+                                  {sub.status || 'Draft'}
+                                </span>
                               </td>
                               <td>
-                                <span className={`badge ${
-                                  sub.paymentStatus === 'Fully Paid' ? 'b-success' : sub.paymentStatus === 'Partially Paid' ? 'b-warning' : 'b-danger'
-                                }`}>{sub.paymentStatus || 'Unpaid'}</span>
+                                <span className={`status-pill ${
+                                  sub.paymentStatus === 'Fully Paid' ? 'complete' : sub.paymentStatus === 'Partially Paid' ? 'partial' : 'draft'
+                                }`}>
+                                  <span className="status-pill-dot" />
+                                  {sub.paymentStatus || 'Unpaid'}
+                                </span>
                               </td>
                             </tr>
                           );
@@ -3869,31 +4055,31 @@ export default function OrdersPage() {
       ) : (
         
         /* THE STANDALONE SPECIFICATION SPREADSHEET ENGINE WORKSPACE */
-        <div className="card" style={{ border: '1.5px solid var(--border)', width: '100%', minWidth: 0 }}>
-          <div className="card-body" style={{ padding: 'clamp(14px, 1.4vw, 24px)' }}>
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', width: '100%', minWidth: 0, boxShadow: '0 1px 3px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
+          <div style={{ padding: 'clamp(14px, 1.4vw, 24px)' }}>
             
             {/* WORKSPACE TOP NAV HEADER: 2-TIER FLUID PROPORTIONAL FLOW */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderBottom: '1px solid var(--border)', paddingBottom: '14px', marginBottom: '16px', width: '100%' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '16px', marginBottom: '16px', width: '100%' }}>
               
               {/* TIER 1: ORDER TITLE & NAV (LEFT) + ACTIONS (RIGHT) */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', width: '100%' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
                     <button 
                       className="btn btn-ghost btn-sm" 
-                      style={{ padding: '3px 8px', height: 'auto', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--text-secondary)' }}
+                      style={{ padding: '4px 10px', height: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: '#64748b', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px' }}
                       onClick={() => {
                         if (confirm('Exit Workspace? Ensure you have saved your revisions.')) setSelectedOrderId(null);
                       }}
                     >
-                      <ArrowLeft size={12} /> Back to Ledger
+                      <ArrowLeft size={13} /> Back to Ledger
                     </button>
-                    <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', background: 'rgba(59,130,246,0.12)', color: 'var(--text-info)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
-                      Order & BOQ Workspace Engine
+                    <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', background: '#f1f5f9', color: '#475569', padding: '3px 8px', borderRadius: '4px', fontWeight: 700, border: '1px solid #e2e8f0' }}>
+                      ORDER & BOQ WORKSPACE
                     </span>
                   </div>
-                  <h2 style={{ margin: '2px 0 0 0', fontSize: 'clamp(17px, 1.5vw, 22px)', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span>{quoteName}</span> — <span style={{ color: 'var(--text-info)', fontFamily: 'monospace' }}>{selectedOrderId}</span>
+                  <h2 style={{ margin: '2px 0 0 0', fontSize: 'clamp(18px, 1.5vw, 22px)', color: '#0f172a', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span>{quoteName}</span> — <span style={{ color: '#475569', fontFamily: 'monospace' }}>{selectedOrderId}</span>
                   </h2>
                 </div>
 
@@ -4202,77 +4388,127 @@ export default function OrdersPage() {
               }
             `}</style>
 
-            {/* DYNAMIC SEGMENTED WORKSPACE TAB CONTROL (FLUID PROPORTIONAL) */}
-            <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: '16px', gap: 'clamp(2px, 0.4vw, 6px)', overflowX: 'auto', scrollbarWidth: 'thin', width: '100%' }}>
+            {/* DYNAMIC SEGMENTED WORKSPACE TAB CONTROL (ARCHITECTURAL STUDIO PILL CONTROL) */}
+            <div style={{ display: 'flex', background: '#f8fafc', padding: '4px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px', gap: '4px', overflowX: 'auto', scrollbarWidth: 'thin', width: '100%' }}>
               <button 
-                className={`btn btn-sm ${workspaceSubTab === 'takeoff' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
+                  background: workspaceSubTab === 'takeoff' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'takeoff' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'takeoff' ? 600 : 500
+                }}
                 onClick={() => setWorkspaceSubTab('takeoff')}
               >
                 <Sparkles size={13} /> ⚡ Takeoff & Spec
               </button>
               <button 
-                className={`btn btn-sm ${workspaceSubTab === 'boq' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
+                  background: workspaceSubTab === 'boq' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'boq' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'boq' ? 600 : 500
+                }}
                 onClick={() => setWorkspaceSubTab('boq')}
               >
                 <FileSpreadsheet size={13} /> 📊 BOQ Spreadsheet
               </button>
               <button 
-                className={`btn btn-sm ${workspaceSubTab === 'doc_gen' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
+                  background: workspaceSubTab === 'doc_gen' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'doc_gen' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'doc_gen' ? 600 : 500
+                }}
                 onClick={() => setWorkspaceSubTab('doc_gen')}
               >
                 <FileText size={13} /> 📄 Docs & Generator
               </button>
               <button 
-                className={`btn btn-sm ${workspaceSubTab === 'files' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
+                  background: workspaceSubTab === 'files' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'files' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'files' ? 600 : 500
+                }}
                 onClick={() => setWorkspaceSubTab('files')}
               >
                 <Folder size={13} /> 📁 Drive & Files
               </button>
               <button 
-                className={`btn btn-sm ${workspaceSubTab === 'payments' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onClick={() => setWorkspaceSubTab('payments')}
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
+                  background: workspaceSubTab === 'operations' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'operations' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'operations' ? 600 : 500
+                }}
+                onClick={() => setWorkspaceSubTab('operations')}
               >
-                <DollarSign size={13} /> 💳 Payments
+                <Truck size={13} /> 🚀 Operations & Fulfillment Hub
               </button>
               <button 
-                className={`btn btn-sm ${workspaceSubTab === 'purchasing' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onClick={() => setWorkspaceSubTab('purchasing')}
-              >
-                <ClipboardList size={13} /> 📋 Purchasing
-              </button>
-              <button 
-                className={`btn btn-sm ${workspaceSubTab === 'invoices' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onClick={() => setWorkspaceSubTab('invoices')}
-              >
-                <FileText size={13} /> 💵 Invoicing
-              </button>
-              <button 
-                className={`btn btn-sm ${workspaceSubTab === 'logistics' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onClick={() => setWorkspaceSubTab('logistics')}
-              >
-                <Truck size={13} /> 📦 Logistics
-              </button>
-              <button 
-                className={`btn btn-sm ${workspaceSubTab === 'credits' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onClick={() => setWorkspaceSubTab('credits')}
-              >
-                <DollarSign size={13} style={{ color: '#ef4444' }} /> 🔴 Credits & Returns
-              </button>
-              <button 
-                className={`btn btn-sm ${workspaceSubTab === 'audits' ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ borderRadius: '4px 4px 0 0', display: 'flex', alignItems: 'center', gap: 'clamp(4px, 0.4vw, 6px)', padding: 'clamp(5px, 0.6vw, 8px) clamp(8px, 0.9vw, 14px)', fontSize: 'clamp(11px, 0.8vw, 12.5px)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
+                  background: workspaceSubTab === 'audits' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'audits' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'audits' ? 600 : 500
+                }}
                 onClick={() => setWorkspaceSubTab('audits')}
               >
-                <History size={13} style={{ color: '#10b981' }} /> 📜 Revisions & Audits
+                <History size={13} /> 📜 Revisions & Audits
               </button>
             </div>
 
@@ -5050,7 +5286,49 @@ export default function OrdersPage() {
                           </button>
                         </div>
 
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {/* QUICK IN-TABLE SEARCH BAR */}
+                          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                            <Search size={13} style={{ position: 'absolute', left: '10px', color: '#64748b', pointerEvents: 'none' }} />
+                            <input
+                              type="text"
+                              placeholder="Filter by tag, room, SKU, description..."
+                              value={boqSearchQuery}
+                              onChange={e => setBoqSearchQuery(e.target.value)}
+                              style={{
+                                padding: '5px 26px 5px 28px',
+                                fontSize: '11.5px',
+                                borderRadius: '6px',
+                                border: '1px solid var(--border)',
+                                background: 'var(--bg-primary)',
+                                color: 'var(--text-primary)',
+                                width: '240px',
+                                height: '28px'
+                              }}
+                            />
+                            {boqSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setBoqSearchQuery('')}
+                                style={{
+                                  position: 'absolute',
+                                  right: '6px',
+                                  background: 'none',
+                                  border: 'none',
+                                  color: '#94a3b8',
+                                  cursor: 'pointer',
+                                  padding: 0,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center'
+                                }}
+                                title="Clear filter"
+                              >
+                                <X size={12} />
+                              </button>
+                            )}
+                          </div>
+
                           <button
                             type="button"
                             className="btn btn-sm btn-ghost"
@@ -5170,13 +5448,27 @@ export default function OrdersPage() {
                               {activeOrderItems.filter(item => {
                                 if (item.is_credit || item.isCredit) return false;
                                 if (revisionStatusFilter === 'ACTIVE' && item.revision_status === 'Swapped') return false;
-                                if (revisionStatusFilter === 'SWAPPED' && item.revision_status !== 'Swapped') return false;
+                                if (revisionStatusFilter === 'SWAPPED' && !['Swapped', 'SwappedCredit'].includes(item.revision_status)) return false;
                                 if (scopeFilter === 'UNASSIGNED') {
                                   return !item.sub_order_ref && !item.subOrderRef;
                                 }
                                 if (scopeFilter !== 'ALL') {
                                   const ref = item.sub_order_ref || item.subOrderRef;
                                   return ref === scopeFilter || (ref && ref.endsWith(scopeFilter));
+                                }
+                                if (boqSearchQuery && boqSearchQuery.trim()) {
+                                  const q = boqSearchQuery.toLowerCase().trim();
+                                  const tag = (item.oneOneCode || item.one_one_code || item.tag || '').toLowerCase();
+                                  const room = (item.area || '').toLowerCase();
+                                  const floor = (item.floor || '').toLowerCase();
+                                  const code = (item.code || '').toLowerCase();
+                                  const desc = (item.description || '').toLowerCase();
+                                  const brand = (item.brand || '').toLowerCase();
+                                  const supplier = (item.supplier || '').toLowerCase();
+                                  const type = (item.type || '').toLowerCase();
+                                  if (!tag.includes(q) && !room.includes(q) && !floor.includes(q) && !code.includes(q) && !desc.includes(q) && !brand.includes(q) && !supplier.includes(q) && !type.includes(q)) {
+                                    return false;
+                                  }
                                 }
                                 return true;
                               }).map((item, index) => {
@@ -5189,7 +5481,9 @@ export default function OrdersPage() {
 
                                 // Google Sheet & Revision Highlighting rules
                                 let rowStyle = {};
-                                if (item.revision_status === 'Swapped') {
+                                if (item.revision_status === 'SwappedCredit') {
+                                  rowStyle = { background: 'rgba(239, 68, 68, 0.06)' };
+                                } else if (item.revision_status === 'Swapped') {
                                   rowStyle = { background: 'rgba(239, 68, 68, 0.08)', opacity: 0.75, textDecoration: 'line-through' };
                                 } else if (item.revision_status === 'Added') {
                                   rowStyle = { background: 'rgba(16, 185, 129, 0.08)' };
@@ -5305,6 +5599,7 @@ export default function OrdersPage() {
                                     <td>
                                       <input 
                                         type="number"
+                                        step="any"
                                         className="boq-cell-input"
                                         style={{ textAlign: 'center' }}
                                         value={item.qty}
@@ -5331,6 +5626,11 @@ export default function OrdersPage() {
                                         {(item.sub_order_ref || item.subOrderRef) && (
                                           <span className="badge" title={`Assigned to ${item.sub_order_ref || item.subOrderRef}`} style={{ fontSize: '9px', padding: '1px 4px', background: 'rgba(139, 92, 246, 0.15)', color: '#8b5cf6', fontWeight: 700, flexShrink: 0, textDecoration: 'none' }}>
                                             {(item.sub_order_ref || item.subOrderRef).slice(-3)}
+                                          </span>
+                                        )}
+                                        {item.revision_status === 'SwappedCredit' && (
+                                          <span className="badge b-danger" title={`${item.stock_status || item.stockStatus || 'Variation Credit'}: ${item.swap_reason || ''}`} style={{ fontSize: '8.5px', padding: '1px 4px', flexShrink: 0, textDecoration: 'none' }}>
+                                            Minus
                                           </span>
                                         )}
                                         {item.revision_status === 'Swapped' && (
@@ -5688,8 +5988,9 @@ export default function OrdersPage() {
                                           type="button"
                                           className="btn btn-ghost"
                                           style={{ padding: '2px', height: 'auto', color: '#f59e0b' }}
-                                          title="On-Site Item Variation & Swap"
-                                          onClick={() => setSwapTargetItem(item)}
+                                          disabled={item.revision_status === 'SwappedCredit'}
+                                          title={item.revision_status === 'SwappedCredit' ? 'Cannot swap a Minus credit row' : 'On-Site Item Variation & Swap'}
+                                          onClick={() => item.revision_status !== 'SwappedCredit' && setSwapTargetItem(item)}
                                         >
                                           <RotateCcw size={12} />
                                         </button>
@@ -6099,258 +6400,532 @@ export default function OrdersPage() {
               </div>
             )}
 
-            {workspaceSubTab === 'doc_gen' && (
-              
-              /* SUB-TAB 2: HIGH-FIDELITY DOCUMENT GENERATOR */
-              <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '20px' }}>
-                
-                {/* DOCUMENT SIDEBAR UTILITIES */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {workspaceSubTab === 'doc_gen' && (() => {
+              const totalCost = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitCost || item.unit_cost) || 0)), 0);
+              const totalRetailGross = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)), 0);
+              const totalCreditedRetail = (erpCreditedItems || []).reduce((s, item) => s + Math.abs(Number(item.totalRetail || 0)), 0);
+              const totalRetail = Math.max(0, totalRetailGross - totalCreditedRetail);
+              const discountedRetail = Math.max(0, totalRetail * (1 - (Number(orderDiscount) || 0) / 100));
+              const effectiveVatPercent = orderVatPercent !== null && orderVatPercent !== undefined ? Number(orderVatPercent) : 15;
+              const vatAmount = discountedRetail * (effectiveVatPercent / 100);
+              const finalTotalInclVat = discountedRetail + vatAmount;
+              const balanceOutstanding = Math.max(0, finalTotalInclVat - Number(orderPaidAmount));
+
+              const groupedItems = {};
+              activeOrderItems.forEach(item => {
+                const areaName = item.area || 'General Spaces';
+                if (!groupedItems[areaName]) groupedItems[areaName] = [];
+                groupedItems[areaName].push(item);
+              });
+
+              const docCategories = [
+                {
+                  category: 'Commercial & Invoicing',
+                  badge: 'Client Facing',
+                  docs: [
+                    { id: 'quote', name: 'Quotation (Summarized)', icon: <FileText size={14} /> },
+                    { id: 'deposit_invoice', name: 'Deposit Invoice (70%)', icon: <DollarSign size={14} /> },
+                    { id: 'balance_invoice', name: 'Balance Invoice', icon: <DollarSign size={14} /> },
+                    { id: 'tax_invoice', name: 'Tax Invoice (Full)', icon: <DollarSign size={14} /> },
+                    { id: 'statement', name: 'Progress Statement', icon: <TrendingUp size={14} /> }
+                  ]
+                },
+                {
+                  category: 'Site Execution & Specs',
+                  badge: 'Contractor Safe',
+                  docs: [
+                    { id: 'schedule', name: 'Lighting Schedule', icon: <ClipboardList size={14} /> },
+                    { id: 'boq_doc', name: 'Detailed BOQ Breakdown', icon: <Layers size={14} /> },
+                    { id: 'technical_pack', name: 'Technical Pack Studio', icon: <BookOpen size={14} /> }
+                  ]
+                },
+                {
+                  category: 'Revisions & Variations',
+                  badge: 'Audit Trail',
+                  docs: [
+                    { id: 'revision_audit', name: 'Revision & Variation Audit', icon: <History size={14} /> }
+                  ]
+                }
+              ];
+
+              const allDocIds = ['quote', 'deposit_invoice', 'balance_invoice', 'tax_invoice', 'statement', 'schedule', 'boq_doc', 'technical_pack', 'revision_audit'];
+
+              const getDocTitle = (id) => {
+                for (const cat of docCategories) {
+                  const found = cat.docs.find(d => d.id === id);
+                  if (found) return found.name;
+                }
+                return (id || '').toUpperCase();
+              };
+
+              return (
+                <div className="animation-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
                   
-                  {/* DOCUMENT SELECTION WITH CHECKBOXES */}
-                  <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-secondary)' }}>Select Documents</span>
-                      <span style={{ fontSize: '11px', color: 'var(--text-info)', fontWeight: 600 }}>{checkedDocTypes.length} Selected</span>
+                  {/* 1. TOP PUBLISHING STUDIO COMMAND BAR */}
+                  <div className="card no-print" style={{
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '10px',
+                    padding: '14px 20px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '14px',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                  }}>
+                    {/* Left: Active doc title & order metadata */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <div style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '8px',
+                        background: 'rgba(23, 100, 230, 0.12)',
+                        color: '#1764e6',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
+                        <FileText size={20} />
+                      </div>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            {getDocTitle(selectedDocType)}
+                          </h3>
+                          <span style={{
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            padding: '2px 8px',
+                            borderRadius: '12px',
+                            background: 'var(--bg-secondary)',
+                            color: 'var(--text-secondary)',
+                            border: '1px solid var(--border)'
+                          }}>
+                            {selectedOrderId}
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                          {clientCompany || 'Client'} • {activeOrderItems.length} active fittings • R {Math.round(finalTotalInclVat).toLocaleString()} Incl VAT
+                        </span>
+                      </div>
                     </div>
 
-                    {(() => {
-                      let docsList = [];
-                      if (liveCustomDocs && Object.keys(liveCustomDocs).length > 0) {
-                        docsList = Object.values(liveCustomDocs).map(cd => ({
-                          id: cd.id.toLowerCase() === 'quotation' ? 'quote' : cd.id.toLowerCase() === 'boq' ? 'boq_doc' : cd.id.toLowerCase(),
-                          name: cd.name || cd.id,
-                          icon: <FileText size={14} />
-                        }));
-                      } else {
-                        docsList = [
-                          { id: 'quote', name: 'Quotation (Summarized)', icon: <FileText size={14} /> },
-                          { id: 'revision_audit', name: 'Revision & Variation Audit', icon: <History size={14} /> },
-                          { id: 'technical_pack', name: 'Technical Pack & Spec Book', icon: <BookOpen size={14} /> },
-                          { id: 'boq_doc', name: 'BOQ (Detailed Breakdown)', icon: <Layers size={14} /> },
-                          { id: 'schedule', name: 'Lighting Schedule', icon: <ClipboardList size={14} /> },
-                          { id: 'deposit_invoice', name: 'Deposit Invoice', icon: <DollarSign size={14} /> },
-                          { id: 'balance_invoice', name: 'Balance Invoice', icon: <DollarSign size={14} /> },
-                          { id: 'tax_invoice', name: 'Tax Invoice (Full)', icon: <DollarSign size={14} /> },
-                          { id: 'statement', name: 'Progress Statement', icon: <TrendingUp size={14} /> }
-                        ];
-                      }
-
-                      return docsList.map(doc => {
-                        const isSelected = selectedDocType === doc.id;
-                        const isChecked = checkedDocTypes.includes(doc.id);
-                        return (
-                          <div
-                            key={doc.id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              width: '100%',
-                              padding: '6px 10px',
-                              borderRadius: '6px',
-                              background: isSelected ? 'rgba(59, 130, 246, 0.08)' : 'transparent',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--border-info)' : 'transparent'
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                e.stopPropagation();
-                                if (e.target.checked) {
-                                  setCheckedDocTypes(prev => [...prev, doc.id]);
-                                } else {
-                                  setCheckedDocTypes(prev => prev.filter(id => id !== doc.id));
-                                }
-                              }}
-                              style={{ cursor: 'pointer', width: '15px', height: '15px', accentColor: 'var(--color-primary)' }}
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-ghost"
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                justifyContent: 'flex-start',
-                                flex: 1,
-                                padding: '4px 6px',
-                                textAlign: 'left',
-                                border: 'none',
-                                background: 'transparent'
-                              }}
-                              onClick={() => setSelectedDocType(doc.id)}
-                            >
-                              {doc.icon}
-                              <span style={{ fontSize: '12.5px', fontWeight: isSelected ? 600 : 500 }}>{doc.name}</span>
-                            </button>
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
-
-                  {/* PRINT / EXPORT ACTIONS (Pure Excel Template System) */}
-                  <button 
-                    className="btn btn-success"
-                    style={{ marginTop: '14px', display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center', background: 'linear-gradient(135deg, #1f9a55 0%, #156b3b 100%)', border: 'none', color: '#fff', width: '100%', fontWeight: 600 }}
-                    onClick={handleExportXlsxTemplate}
-                    disabled={exportingXlsx || checkedDocTypes.length === 0}
-                  >
-                    <FileSpreadsheet size={15} /> {exportingXlsx ? 'Compiling PDF Batch...' : `Download ${checkedDocTypes.length > 1 ? `Selected (${checkedDocTypes.length}) PDFs 📄` : 'PDF 📄'}`}
-                  </button>
-                </div>
-
-                {/* THE HIGH-FIDELITY LIVE DOCUMENT CANVAS PREVIEW */}
-                {selectedDocType === 'revision_audit' ? (
-                  <ClientVariationDocument
-                    poNumber={selectedOrderId}
-                    order={currentOrderObj}
-                    onBackToWorkspace={() => setWorkspaceSubTab('boq')}
-                  />
-                ) : selectedDocType === 'technical_pack' ? (
-                  <div style={{
-                    background: 'var(--bg-primary)',
-                    color: 'var(--text-primary)',
-                    padding: '36px 24px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border)',
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
-                    maxWidth: '800px',
-                    margin: '0 auto',
-                    textAlign: 'center'
-                  }}>
-                    <div style={{ fontSize: '36px', marginBottom: '10px' }}>📘</div>
-                    <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                      One to One Architectural Technical Pack Studio
-                    </h3>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '13px', maxWidth: '540px', margin: '0 auto 20px auto', lineHeight: 1.5 }}>
-                      Compile high-resolution, standardized PDF Technical Packs containing complete photometric specs, wiring diagrams, cutouts, and installation guidelines for <strong>{selectedOrderId}</strong> ({activeOrderItems.length} active fittings).
-                    </p>
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
+                    {/* Middle: Canvas View vs Compiled PDF View toggle */}
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      background: 'var(--bg-secondary)',
+                      padding: '3px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border)'
+                    }}>
                       <button
-                        className="btn btn-primary"
-                        onClick={() => setIsTechPackModalOpen(true)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 22px', fontSize: '13px', fontWeight: 700 }}
+                        type="button"
+                        className="btn btn-xs"
+                        style={{
+                          background: docViewMode === 'sheet' ? 'var(--bg-primary)' : 'transparent',
+                          color: docViewMode === 'sheet' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                          fontWeight: docViewMode === 'sheet' ? 700 : 500,
+                          border: docViewMode === 'sheet' ? '1px solid var(--border)' : 'none',
+                          borderRadius: '6px',
+                          padding: '6px 14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          cursor: 'pointer',
+                          boxShadow: docViewMode === 'sheet' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+                        }}
+                        onClick={() => setDocViewMode('sheet')}
                       >
-                        <BookOpen size={16} /> Launch Technical Pack Studio
+                        <FileText size={13} /> Presentation Sheet
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        style={{
+                          background: docViewMode === 'pdf' ? 'var(--bg-primary)' : 'transparent',
+                          color: docViewMode === 'pdf' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                          fontWeight: docViewMode === 'pdf' ? 700 : 500,
+                          border: docViewMode === 'pdf' ? '1px solid var(--border)' : 'none',
+                          borderRadius: '6px',
+                          padding: '6px 14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          cursor: 'pointer',
+                          boxShadow: docViewMode === 'pdf' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+                        }}
+                        onClick={() => {
+                          setDocViewMode('pdf');
+                          if (!livePreviewUrl) {
+                            triggerLivePreviewCompile(selectedDocType, previewPage);
+                          }
+                        }}
+                      >
+                        <Printer size={13} /> PDF Template File
+                      </button>
+                    </div>
+
+                    {/* Right: Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+                        onClick={() => window.print()}
+                        title="Print Presentation Canvas"
+                      >
+                        <Printer size={14} /> Print Preview
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+                        onClick={handleDownloadExcelFile}
+                        disabled={exportingXlsx}
+                        title="Download Master Excel Spreadsheet (.xlsx)"
+                      >
+                        <FileSpreadsheet size={14} color="#107c41" /> Export Excel (.xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-success"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          background: 'linear-gradient(135deg, #1f9a55 0%, #156b3b 100%)',
+                          color: '#ffffff',
+                          border: 'none',
+                          boxShadow: '0 2px 6px rgba(21, 107, 59, 0.25)'
+                        }}
+                        onClick={handleExportXlsxTemplate}
+                        disabled={exportingXlsx || checkedDocTypes.length === 0}
+                      >
+                        <Download size={14} />
+                        {exportingXlsx
+                          ? 'Compiling PDF Batch...'
+                          : checkedDocTypes.length > 1
+                          ? `Download Batch (${checkedDocTypes.length}) PDFs 📄`
+                          : 'Download Official PDF 📄'}
                       </button>
                     </div>
                   </div>
-                ) : (() => {
-                  const totalCost = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitCost || item.unit_cost) || 0)), 0);
-                  const totalRetailGross = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)), 0);
-                  const totalCreditedRetail = (erpCreditedItems || []).reduce((s, item) => s + Math.abs(Number(item.totalRetail || 0)), 0);
-                  const totalRetail = Math.max(0, totalRetailGross - totalCreditedRetail);
-                  const discountedRetail = Math.max(0, totalRetail * (1 - (Number(orderDiscount) || 0) / 100));
-                  const effectiveVatPercent = orderVatPercent !== null && orderVatPercent !== undefined ? Number(orderVatPercent) : 15;
-                  const vatAmount = discountedRetail * (effectiveVatPercent / 100);
-                  const finalTotalInclVat = discountedRetail + vatAmount;
-                  const balanceOutstanding = Math.max(0, finalTotalInclVat - Number(orderPaidAmount));
 
-                  // Group items by Area for clear section layouts
-                  const groupedItems = {};
-                  activeOrderItems.forEach(item => {
-                    const areaName = item.area || 'General Spaces';
-                    if (!groupedItems[areaName]) groupedItems[areaName] = [];
-                    groupedItems[areaName].push(item);
-                  });
-
-                  return (
-                    <div id="print-document-canvas-container" style={{ display: 'flex', flexDirection: 'column', width: '100%', alignItems: 'center', overflowX: 'auto', padding: '4px' }}>
-                      {loadingLivePreview ? (
-                        <div style={{
-                          width: '100%',
-                          maxWidth: '840px',
-                          height: '600px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: 'transparent',
-                          border: '1px dashed var(--border)',
-                          borderRadius: '8px',
-                          color: 'var(--text-secondary)'
+                  {/* 2. HORIZONTAL CATEGORIZED DOCUMENT SHELF */}
+                  <div className="card no-print" style={{
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '10px',
+                    padding: '14px 18px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>
+                          Document Catalog & Multi-Document Publisher
+                        </span>
+                        <span style={{
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          padding: '2px 8px',
+                          borderRadius: '10px',
+                          background: checkedDocTypes.length > 0 ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-secondary)',
+                          color: checkedDocTypes.length > 0 ? '#10b981' : 'var(--text-secondary)'
                         }}>
-                          <div style={{
-                            width: '40px',
-                            height: '40px',
-                            border: '3px solid rgba(255,255,255,0.1)',
-                            borderTopColor: 'var(--primary, #1764e6)',
-                            borderRadius: '50%',
-                            animation: 'spin 1s linear infinite',
-                            marginBottom: '16px'
-                          }}></div>
-                          <span style={{ fontSize: '14px', fontWeight: 600 }}>Compiling Document Preview...</span>
-                          <span style={{ fontSize: '11px', opacity: 0.7, marginTop: '4px' }}>Generating from Master Excel template</span>
-                        </div>
-                      ) : (
-                        <>
-                              {showIframe && (
-                                <div className="no-print" style={{ width: '100%', maxWidth: '840px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-                                  <div style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: '15px',
-                                    background: 'var(--bg-secondary, #1a1e29)',
-                                    border: '1px solid var(--border)',
-                                    borderRadius: '20px',
-                                    padding: '6px 16px',
-                                    boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
-                                  }}>
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-xs"
-                                      disabled={previewPage <= 1}
-                                      onClick={() => setPreviewPage(p => Math.max(1, p - 1))}
-                                      style={{ fontSize: '14px', padding: '0 8px', minWidth: '32px', color: 'var(--text-primary)' }}
-                                    >
-                                      ◀
-                                    </button>
-                                    <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', minWidth: '90px', textAlign: 'center' }}>
-                                      Page {previewPage}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-xs"
-                                      onClick={() => setPreviewPage(p => p + 1)}
-                                      style={{ fontSize: '14px', padding: '0 8px', minWidth: '32px', color: 'var(--text-primary)' }}
-                                    >
-                                      ▶
-                                    </button>
-                                  </div>
-                                  <iframe
-                                    src={`${livePreviewUrl}#page=${previewPage}&toolbar=0&navpanes=0`}
-                                    style={{
-                                      width: '100%',
-                                      height: '1000px',
-                                      border: 'none',
-                                      borderRadius: '8px',
-                                      boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                                      background: 'white'
-                                    }}
-                                    title="Live Document Preview"
-                                  />
-                                </div>
-                              )}
-                              <div 
-                                id="print-document-canvas" 
-                                className={showIframe ? "print-only-canvas" : ""}
-                                style={{ 
-                            width: '100%', 
-                            maxWidth: '840px', 
-                            background: 'white', 
-                            color: '#1e293b', 
-                            padding: '40px 50px', 
-                            borderRadius: '8px', 
-                            boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                            fontFamily: 'system-ui, -apple-system, sans-serif'
+                          {checkedDocTypes.length} Selected for Batch Export
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        style={{ fontSize: '11px', color: 'var(--text-info)', padding: '2px 8px' }}
+                        onClick={() => {
+                          if (checkedDocTypes.length === allDocIds.length) {
+                            setCheckedDocTypes(['quote']);
+                          } else {
+                            setCheckedDocTypes(allDocIds);
+                          }
+                        }}
+                      >
+                        {checkedDocTypes.length === allDocIds.length ? 'Reset Batch to Quotation' : 'Select All 9 Documents'}
+                      </button>
+                    </div>
+
+                    {/* Three Category Blocks */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                      gap: '14px'
+                    }}>
+                      {docCategories.map((cat) => (
+                        <div
+                          key={cat.category}
+                          style={{
+                            background: 'var(--bg-secondary)',
+                            border: '1px solid var(--border)',
+                            borderRadius: '8px',
+                            padding: '10px 12px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px'
                           }}
                         >
-                        {/* Dynamic Document Header Letterhead */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                              {cat.category}
+                            </span>
+                            <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-primary)', padding: '1px 6px', borderRadius: '4px' }}>
+                              {cat.badge}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                            {cat.docs.map(doc => {
+                              const isSelected = selectedDocType === doc.id;
+                              const isChecked = checkedDocTypes.includes(doc.id);
+                              return (
+                                <div
+                                  key={doc.id}
+                                  onClick={() => setSelectedDocType(doc.id)}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    padding: '6px 10px',
+                                    borderRadius: '6px',
+                                    cursor: 'pointer',
+                                    background: isSelected ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                                    border: '1px solid',
+                                    borderColor: isSelected ? 'var(--border-info, #3b82f6)' : 'var(--border)',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                                    <span style={{ color: isSelected ? 'var(--color-primary, #3b82f6)' : 'var(--text-secondary)' }}>
+                                      {doc.icon}
+                                    </span>
+                                    <span style={{ fontSize: '12px', fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                                      {doc.name}
+                                    </span>
+                                  </div>
+
+                                  {/* Batch Export Checkbox Button */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (isChecked) {
+                                        setCheckedDocTypes(prev => prev.filter(id => id !== doc.id));
+                                      } else {
+                                        setCheckedDocTypes(prev => [...prev, doc.id]);
+                                      }
+                                    }}
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      padding: '2px',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      cursor: 'pointer',
+                                      color: isChecked ? '#10b981' : 'var(--text-secondary)',
+                                      opacity: isChecked ? 1 : 0.6
+                                    }}
+                                    title={isChecked ? "Included in Batch PDF export" : "Click to include in Batch PDF export"}
+                                  >
+                                    {isChecked ? <CheckSquare size={15} /> : <Square size={15} />}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3. DOCUMENT PRESENTATION ARTBOARD / VIEWER */}
+                  {selectedDocType === 'revision_audit' ? (
+                    <ClientVariationDocument
+                      poNumber={selectedOrderId}
+                      order={currentOrderObj}
+                      onBackToWorkspace={() => setWorkspaceSubTab('boq')}
+                    />
+                  ) : selectedDocType === 'technical_pack' ? (
+                    <div style={{
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      padding: '48px 32px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
+                      maxWidth: '880px',
+                      margin: '0 auto',
+                      textAlign: 'center'
+                    }}>
+                      <div style={{ fontSize: '42px', marginBottom: '12px' }}>📘</div>
+                      <h3 style={{ margin: '0 0 8px 0', fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        One to One Architectural Technical Pack Studio
+                      </h3>
+                      <p style={{ color: 'var(--text-secondary)', fontSize: '13.5px', maxWidth: '580px', margin: '0 auto 24px auto', lineHeight: 1.6 }}>
+                        Compile high-resolution, standardized PDF Technical Packs containing complete photometric specs, wiring diagrams, cutouts, and installation guidelines for <strong>{selectedOrderId}</strong> ({activeOrderItems.length} active fittings).
+                      </p>
+                      <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
+                        <button
+                          className="btn btn-primary"
+                          onClick={() => setIsTechPackModalOpen(true)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 26px', fontSize: '13.5px', fontWeight: 700 }}
+                        >
+                          <BookOpen size={16} /> Launch Technical Pack Studio
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div id="print-document-canvas-container" style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      width: '100%',
+                      alignItems: 'center',
+                      overflowX: 'auto',
+                      padding: '24px 12px 48px 12px',
+                      background: 'var(--bg-secondary)',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)'
+                    }}>
+                      {/* IF IN PDF MODE: SHOW PDF IFRAME */}
+                      {docViewMode === 'pdf' && (
+                        loadingLivePreview ? (
+                          <div style={{
+                            width: '100%',
+                            maxWidth: '880px',
+                            height: '600px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: 'var(--bg-primary)',
+                            border: '1px dashed var(--border)',
+                            borderRadius: '8px',
+                            color: 'var(--text-secondary)',
+                            marginBottom: '20px'
+                          }}>
+                            <div style={{
+                              width: '40px',
+                              height: '40px',
+                              border: '3px solid rgba(255,255,255,0.1)',
+                              borderTopColor: 'var(--primary, #1764e6)',
+                              borderRadius: '50%',
+                              animation: 'spin 1s linear infinite',
+                              marginBottom: '16px'
+                            }}></div>
+                            <span style={{ fontSize: '14px', fontWeight: 600 }}>Compiling Document Preview...</span>
+                            <span style={{ fontSize: '11px', opacity: 0.7, marginTop: '4px' }}>Generating from Master Excel template</span>
+                          </div>
+                        ) : livePreviewUrl ? (
+                          <div className="no-print" style={{ width: '100%', maxWidth: '880px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+                            <div style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '15px',
+                              background: 'var(--bg-primary)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '20px',
+                              padding: '6px 16px',
+                              boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
+                            }}>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                disabled={previewPage <= 1}
+                                onClick={() => setPreviewPage(p => Math.max(1, p - 1))}
+                                style={{ fontSize: '14px', padding: '0 8px', minWidth: '32px', color: 'var(--text-primary)' }}
+                              >
+                                ◀
+                              </button>
+                              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', minWidth: '90px', textAlign: 'center' }}>
+                                Page {previewPage}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                onClick={() => setPreviewPage(p => p + 1)}
+                                style={{ fontSize: '14px', padding: '0 8px', minWidth: '32px', color: 'var(--text-primary)' }}
+                              >
+                                ▶
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                onClick={() => triggerLivePreviewCompile(selectedDocType, previewPage)}
+                                style={{ fontSize: '12px', padding: '0 8px', display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-info)' }}
+                                title="Refresh Preview"
+                              >
+                                <RefreshCw size={12} /> Refresh
+                              </button>
+                            </div>
+                            <iframe
+                              src={`${livePreviewUrl}#page=${previewPage}&toolbar=0&navpanes=0`}
+                              style={{
+                                width: '100%',
+                                height: '1000px',
+                                border: 'none',
+                                borderRadius: '8px',
+                                boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
+                                background: 'white'
+                              }}
+                              title="Live Document Preview"
+                            />
+                          </div>
+                        ) : (
+                          <div style={{
+                            width: '100%',
+                            maxWidth: '880px',
+                            padding: '40px',
+                            background: 'var(--bg-primary)',
+                            border: '1px dashed var(--border)',
+                            borderRadius: '8px',
+                            textAlign: 'center',
+                            marginBottom: '20px'
+                          }}>
+                            <Printer size={32} style={{ color: 'var(--text-secondary)', marginBottom: '12px' }} />
+                            <h4 style={{ margin: '0 0 6px 0', fontSize: '15px', fontWeight: 700 }}>Compile Official PDF File</h4>
+                            <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                              Click below to render the official binary PDF template from Cloud Run.
+                            </p>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => triggerLivePreviewCompile(selectedDocType, previewPage)}
+                            >
+                              Compile PDF Preview
+                            </button>
+                          </div>
+                        )
+                      )}
+
+                      {/* THE PRISTINE PRESENTATION ARTBOARD SHEET */}
+                      <div 
+                        id="print-document-canvas" 
+                        className={docViewMode === 'pdf' ? "print-only-canvas" : ""}
+                        style={{ 
+                          width: '100%', 
+                          maxWidth: '880px', 
+                          background: '#ffffff', 
+                          color: '#1e293b', 
+                          padding: '48px 54px', 
+                          borderRadius: '8px', 
+                          boxShadow: '0 14px 44px rgba(0,0,0,0.14), 0 3px 8px rgba(0,0,0,0.06)',
+                          fontFamily: 'system-ui, -apple-system, sans-serif'
+                        }}
+                      >
+{/* Dynamic Document Header Letterhead */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2.5px solid #0f172a', paddingBottom: '20px', marginBottom: '24px' }}>
                           <div>
                             <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a', letterSpacing: '0.5px' }}>
@@ -6929,16 +7504,12 @@ export default function OrdersPage() {
                           <span style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', display: 'block', marginBottom: '4px' }}>Notes & Contractual Terms</span>
                           {customTerms}
                         </div>
-
-                            </div>
-                          </>
-                        )}
+                      </div>
                     </div>
-                  );
-                })()}
-              </div>
-            )}
-
+                  )}
+                </div>
+              );
+            })()}
             {/* SUB-TAB: GOOGLE DRIVE & FILES SCOPED TO THIS ORDER */}
             {workspaceSubTab === 'files' && (
               <div className="animation-fade-in" style={{ padding: '4px 0', minHeight: '620px' }}>
@@ -6951,8 +7522,218 @@ export default function OrdersPage() {
               </div>
             )}
 
-            {workspaceSubTab === 'payments' && (
-              /* SUB-TAB 3: DEDICATED PALLADIUM PAYMENTS LOG WORKSPACE */
+            {workspaceSubTab === 'operations' && (() => {
+              const totalCost = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitCost || item.unit_cost) || 0)), 0);
+              const totalRetailGross = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)), 0);
+              const totalCreditedRetail = (erpCreditedItems || []).reduce((s, item) => s + Math.abs(Number(item.totalRetail || 0)), 0);
+              const totalRetail = Math.max(0, totalRetailGross - totalCreditedRetail);
+              const discountedRetail = Math.max(0, totalRetail * (1 - (Number(orderDiscount) || 0) / 100));
+              const effectiveVatPercent = orderVatPercent !== null && orderVatPercent !== undefined ? Number(orderVatPercent) : 15;
+              const vatAmount = discountedRetail * (effectiveVatPercent / 100);
+              const finalTotalInclVat = discountedRetail + vatAmount;
+              const balanceOutstanding = Math.max(0, finalTotalInclVat - Number(orderPaidAmount));
+              const defaultDepositRate = (finalTotalInclVat < 10000 && finalTotalInclVat > 0) ? 100 : 70;
+              const effectiveDepositPercent = orderDepositPercent !== null && orderDepositPercent !== undefined 
+                ? Number(orderDepositPercent) 
+                : defaultDepositRate;
+              const depositRequired = finalTotalInclVat * (effectiveDepositPercent / 100);
+              const depositCleared = orderPaidAmount >= depositRequired;
+
+              const totalErpCredited = (orderCreditNotes || []).reduce((sum, cn) => sum + Math.abs(Number(cn.totalValue || cn.value || cn.amount || 0)), 0);
+              const grossOrderValue = activeOrderItems.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0), 0) * (1 - (orderDiscount || 0) / 100);
+              const netOrderValue = Math.max(0, grossOrderValue - totalErpCredited);
+
+              const isDocVoided = (doc) => {
+                const s = String(doc?.status || '').toLowerCase();
+                return s === 'cancelled' || s === 'voided' || Boolean(doc?.voided_at);
+              };
+
+              const allPls = activeOrderObject?.packingLists || [];
+              const allDns = activeOrderObject?.deliveryNotes || [];
+              const voidedCount = allPls.filter(isDocVoided).length + allDns.filter(isDocVoided).length;
+              const displayedPackingLists = allPls.filter(pl => showVoidedLogisticsDocs || !isDocVoided(pl));
+              const displayedDeliveryNotes = allDns.filter(dn => showVoidedLogisticsDocs || !isDocVoided(dn));
+              const totalVisible = displayedPackingLists.length + displayedDeliveryNotes.length;
+
+              const poList = activeOrderObject?.purchaseOrders || [];
+              const grnList = activeOrderObject?.goodsReceivedNotes || [];
+              const invoiceList = activeOrderObject?.invoices || [];
+
+              return (
+                <div className="animation-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '18px', width: '100%' }}>
+                  {/* 1. TOP EXECUTIVE OPERATIONS RIBBON (4 KPI CARDS) */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+                    
+                    {/* KPI 1: CASH FLOW & PAYMENTS */}
+                    <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '16px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                          Cash Flow & Balance
+                        </span>
+                        <DollarSign size={16} color="var(--text-info)" />
+                      </div>
+                      <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        R {Math.round(orderPaidAmount).toLocaleString()}
+                        <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-secondary)', marginLeft: '6px' }}>Paid</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '11.5px', color: 'var(--text-secondary)', paddingTop: '6px', borderTop: '1px dashed var(--border)' }}>
+                        <span>Total: <strong>R {Math.round(finalTotalInclVat).toLocaleString()}</strong></span>
+                        <span style={{ color: balanceOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', fontWeight: 600 }}>
+                          Bal: R {Math.round(balanceOutstanding).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* KPI 2: 70% DEPOSIT PROCUREMENT GATE */}
+                    <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '16px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                          {effectiveDepositPercent}% Deposit Gate
+                        </span>
+                        <CheckCircle size={16} color={depositCleared ? '#10b981' : '#f59e0b'} />
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          padding: '3px 10px',
+                          borderRadius: '12px',
+                          background: depositCleared ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                          color: depositCleared ? '#10b981' : '#d97706',
+                          border: '1px solid',
+                          borderColor: depositCleared ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'
+                        }}>
+                          {depositCleared ? 'CLEARED FOR PROCUREMENT ✓' : 'DEPOSIT PENDING'}
+                        </span>
+                      </div>
+                      <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-secondary)', paddingTop: '6px', borderTop: '1px dashed var(--border)' }}>
+                        {depositCleared
+                          ? `Cleared full ${effectiveDepositPercent}% required (R ${Math.round(depositRequired).toLocaleString()})`
+                          : `Requires R ${Math.round(Math.max(0, depositRequired - orderPaidAmount)).toLocaleString()} more before releasing POs`}
+                      </div>
+                    </div>
+
+                    {/* KPI 3: SUPPLIER PURCHASING */}
+                    <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '16px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                          Supplier Procurement
+                        </span>
+                        <ClipboardList size={16} color="var(--text-info)" />
+                      </div>
+                      <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        {poList.length} <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>Purchase Orders</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '11.5px', color: 'var(--text-secondary)', paddingTop: '6px', borderTop: '1px dashed var(--border)' }}>
+                        <span>GRNs: <strong>{grnList.length} Received</strong></span>
+                        <span>Items: <strong>{activeOrderItems.length} Fittings</strong></span>
+                      </div>
+                    </div>
+
+                    {/* KPI 4: LOGISTICS & CREDITS */}
+                    <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '16px', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                          Site Fulfillment & Returns
+                        </span>
+                        <Truck size={16} color="var(--text-info)" />
+                      </div>
+                      <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        {displayedDeliveryNotes.length} <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>Delivery Notes</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '11.5px', color: 'var(--text-secondary)', paddingTop: '6px', borderTop: '1px dashed var(--border)' }}>
+                        <span>Invoices: <strong>{invoiceList.length}</strong></span>
+                        <span style={{ color: orderCreditNotes.length > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>
+                          Credits: <strong>{orderCreditNotes.length}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* 2. OPERATIONS FILTER / DRILL-DOWN SUB-PILL BAR */}
+                  <div style={{
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '10px',
+                    padding: '10px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '8px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      {[
+                        { id: 'all', label: '⚡ All Operations Overview', count: null },
+                        { id: 'payments', label: '💳 Payments & Receipts', count: orderPayments.length },
+                        { id: 'purchasing', label: '📋 Supplier POs & GRNs', count: poList.length + grnList.length },
+                        { id: 'invoices', label: '💵 Client Invoices', count: invoiceList.length },
+                        { id: 'logistics', label: '📦 Logistics & Waybills', count: displayedDeliveryNotes.length },
+                        { id: 'credits', label: '🔴 ERP Credit Notes', count: orderCreditNotes.length }
+                      ].map(tab => {
+                        const isActive = operationsSubSection === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            className="btn btn-xs"
+                            style={{
+                              background: isActive ? 'var(--bg-secondary)' : 'transparent',
+                              color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                              fontWeight: isActive ? 700 : 500,
+                              border: isActive ? '1px solid var(--border)' : '1px solid transparent',
+                              borderRadius: '6px',
+                              padding: '5px 12px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              cursor: 'pointer'
+                            }}
+                            onClick={() => setOperationsSubSection(tab.id)}
+                          >
+                            <span>{tab.label}</span>
+                            {tab.count !== null && (
+                              <span style={{
+                                fontSize: '10px',
+                                padding: '1px 5px',
+                                borderRadius: '8px',
+                                background: isActive ? 'var(--color-primary, #3b82f6)' : 'var(--border)',
+                                color: isActive ? '#fff' : 'var(--text-secondary)'
+                              }}>
+                                {tab.count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                      Order {selectedOrderId} &bull; Operational Health Cockpit
+                    </span>
+                  </div>
+
+                  {/* 3. OPERATIONS CONTENT SECTIONS */}
+                  {/* PAYMENTS SECTION */}
+                  {(operationsSubSection === 'all' || operationsSubSection === 'payments') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {operationsSubSection === 'all' && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                            💳 Section 1: Customer Payments & Receipts ({orderPayments.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            style={{ fontSize: '11px', color: 'var(--text-info)' }}
+                            onClick={() => setOperationsSubSection('payments')}
+                          >
+                            Focus Section ↗
+                          </button>
+                        </div>
+                      )}
+                      /* SUB-TAB 3: DEDICATED PALLADIUM PAYMENTS LOG WORKSPACE */
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '20px' }}>
                 
                 {/* Left Side: Authentic Palladium Allocations Ledger */}
@@ -7123,10 +7904,28 @@ export default function OrdersPage() {
                   })()}
                 </div>
               </div>
-            )}
+                    </div>
+                  )}
 
-            {workspaceSubTab === 'purchasing' && (
-              /* SUB-TAB 5: PURCHASING & RECEIVING REFERENCE VIEW */
+                  {/* PURCHASING SECTION */}
+                  {(operationsSubSection === 'all' || operationsSubSection === 'purchasing') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {operationsSubSection === 'all' && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                            📋 Section 2: Supplier Procurement & Goods Received ({poList.length + grnList.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            style={{ fontSize: '11px', color: 'var(--text-info)' }}
+                            onClick={() => setOperationsSubSection('purchasing')}
+                          >
+                            Focus Section ↗
+                          </button>
+                        </div>
+                      )}
+                      /* SUB-TAB 5: PURCHASING & RECEIVING REFERENCE VIEW */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -7203,10 +8002,28 @@ export default function OrdersPage() {
                   </div>
                 </div>
               </div>
-            )}
+                    </div>
+                  )}
 
-            {workspaceSubTab === 'invoices' && (
-              /* SUB-TAB 6: INVOICING REFERENCE VIEW */
+                  {/* INVOICES SECTION */}
+                  {(operationsSubSection === 'all' || operationsSubSection === 'invoices') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {operationsSubSection === 'all' && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                            💵 Section 3: Client Invoicing ({invoiceList.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            style={{ fontSize: '11px', color: 'var(--text-info)' }}
+                            onClick={() => setOperationsSubSection('invoices')}
+                          >
+                            Focus Section ↗
+                          </button>
+                        </div>
+                      )}
+                      /* SUB-TAB 6: INVOICING REFERENCE VIEW */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -7266,24 +8083,28 @@ export default function OrdersPage() {
                   </div>
                 </div>
               </div>
-            )}
+                    </div>
+                  )}
 
-            {workspaceSubTab === 'logistics' && (() => {
-              /* SUB-TAB 4: DELIVERY LOGISTICS & PACKING LISTS REFERENCE VIEW */
-              const isDocVoided = (doc) => {
-                const s = String(doc?.status || '').toLowerCase();
-                return s === 'cancelled' || s === 'voided' || Boolean(doc?.voided_at);
-              };
-
-              const allPls = activeOrderObject?.packingLists || [];
-              const allDns = activeOrderObject?.deliveryNotes || [];
-              const voidedCount = allPls.filter(isDocVoided).length + allDns.filter(isDocVoided).length;
-              const displayedPackingLists = allPls.filter(pl => showVoidedLogisticsDocs || !isDocVoided(pl));
-              const displayedDeliveryNotes = allDns.filter(dn => showVoidedLogisticsDocs || !isDocVoided(dn));
-              const totalVisible = displayedPackingLists.length + displayedDeliveryNotes.length;
-
-              return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  {/* LOGISTICS SECTION */}
+                  {(operationsSubSection === 'all' || operationsSubSection === 'logistics') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {operationsSubSection === 'all' && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+                            📦 Section 4: Site Logistics & Waybills ({displayedDeliveryNotes.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            style={{ fontSize: '11px', color: 'var(--text-info)' }}
+                            onClick={() => setOperationsSubSection('logistics')}
+                          >
+                            Focus Section ↗
+                          </button>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '20px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
                       <div>
@@ -7426,27 +8247,28 @@ export default function OrdersPage() {
                     </div>
                   </div>
                 </div>
-              );
-            })()}
+                    </div>
+                  )}
 
-            {workspaceSubTab === 'audits' && (
-              <AuditHistoryTab
-                poNumber={selectedOrderId}
-                order={currentOrderObj}
-                onOpenVariationDocument={() => {
-                  setSelectedDocType('revision_audit');
-                  setWorkspaceSubTab('doc_gen');
-                }}
-              />
-            )}
-
-            {workspaceSubTab === 'credits' && (() => {
-              const totalErpCredited = orderCreditNotes.reduce((sum, cn) => sum + Math.abs(Number(cn.totalValue || cn.value || cn.amount || 0)), 0);
-              const grossOrderValue = activeOrderItems.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0), 0) * (1 - (orderDiscount || 0) / 100);
-              const netOrderValue = Math.max(0, grossOrderValue - totalErpCredited);
-
-              return (
-              /* SUB-TAB: CREDITS & RETURNS */
+                  {/* CREDITS SECTION */}
+                  {((operationsSubSection === 'all' && orderCreditNotes.length > 0) || operationsSubSection === 'credits') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {operationsSubSection === 'all' && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-danger)', letterSpacing: '0.4px' }}>
+                            🔴 Section 5: ERP Credit Notes & Returned Items ({orderCreditNotes.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            style={{ fontSize: '11px', color: 'var(--text-danger)' }}
+                            onClick={() => setOperationsSubSection('credits')}
+                          >
+                            Focus Section ↗
+                          </button>
+                        </div>
+                      )}
+                      /* SUB-TAB: CREDITS & RETURNS */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 {/* VITAL METRICS CARD GRID FOR CREDITS */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>
@@ -7647,8 +8469,24 @@ export default function OrdersPage() {
                   </div>
                 )}
               </div>
+                    </div>
+                  )}
+                </div>
               );
             })()}
+
+            {workspaceSubTab === 'audits' && (
+              <AuditHistoryTab
+                poNumber={selectedOrderId}
+                order={currentOrderObj}
+                onOpenVariationDocument={() => {
+                  setSelectedDocType('revision_audit');
+                  setWorkspaceSubTab('doc_gen');
+                }}
+              />
+            )}
+
+            
 
           </div>
         </div>

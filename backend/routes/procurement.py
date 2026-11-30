@@ -32,6 +32,16 @@ def normalize_sku(s: Optional[str]) -> str:
     stripped = strip_sku_prefix(s)
     return re.sub(r'[^A-Za-z0-9]', '', stripped).upper()
 
+def _extract_currency_meta(row) -> Dict[str, Any]:
+    """Extract normalized currency_code, exchange_rate, and is_foreign_currency from a Palladium row."""
+    curr = (getattr(row, "currency_code", None) or "ZAR").strip().upper() or "ZAR"
+    rate = float(getattr(row, "exchange_rate", 1.0) or 1.0)
+    return {
+        "currency_code": curr,
+        "exchange_rate": rate,
+        "is_foreign_currency": curr != "ZAR",
+    }
+
 def find_best_item_match(cand_items: List[OrderItem], target_sku: str) -> Optional[OrderItem]:
     if not target_sku or not cand_items:
         return None
@@ -362,7 +372,7 @@ def get_procurement_documents(
                     "total_qty": target_qty,
                     "unit_cost": float(r.unit_cost or 0.0) if float(r.unit_cost or 0.0) > 0 else (round(float(r.total_value_excl or 0.0) / target_qty, 2) if target_qty > 0 else 0.0),
                     "total_value": float(r.total_value_excl or 0.0),
-                    "currency_code": r.currency_code or "ZAR",
+                    **_extract_currency_meta(r),
                     "transaction_date": r.transaction_date.isoformat() if r.transaction_date else None,
                     "allocated_qty": round(total_allocated, 2),
                     "unallocated_qty": round(rem_qty, 2),
@@ -405,7 +415,7 @@ def get_procurement_documents(
                     "total_qty": target_qty,
                     "unit_cost": float(r.unit_cost or 0.0) if float(r.unit_cost or 0.0) > 0 else (round(float(r.line_total_excl or 0.0) / target_qty, 2) if target_qty > 0 else 0.0),
                     "total_value": float(r.line_total_excl or 0.0),
-                    "currency_code": r.currency_code or "ZAR",
+                    **_extract_currency_meta(r),
                     "transaction_date": r.transaction_date.isoformat() if r.transaction_date else None,
                     "reference": r.reference or None,
                     "allocated_qty": round(total_allocated, 2),
@@ -467,7 +477,7 @@ def get_procurement_documents(
                     "allocated_qty": 0.0,
                     "unallocated_qty": 0.0,
                     "total_value": 0.0,
-                    "currency_code": r.currency_code or "ZAR",
+                    **_extract_currency_meta(r),
                     "allocated_lines_count": 0,
                     "unallocated_lines_count": 0,
                     "partial_lines_count": 0,
@@ -506,9 +516,11 @@ def get_procurement_documents(
                 "shipped_qty": float(r.shipped_qty or 0.0),
                 "unit_cost": float(r.unit_cost or 0.0),
                 "total_value": float(r.total_value_excl or 0.0),
-                "currency_code": r.currency_code or "ZAR",
+                **_extract_currency_meta(r),
                 "transaction_date": r.transaction_date.isoformat() if r.transaction_date else None,
                 "order_required_date": r.order_required_date.isoformat() if r.order_required_date else None,
+                "line_eta": (r.line_eta or "").strip() if getattr(r, 'line_eta', None) else None,
+                "eta": (r.line_eta or "").strip() if getattr(r, 'line_eta', None) else (r.order_required_date.isoformat().split("T")[0] if r.order_required_date else None),
                 "reference": r.reference or None,
                 "erp_status": r.status or "Open",
                 "customer_name": r.customer_name,
@@ -549,7 +561,7 @@ def get_procurement_documents(
                     "allocated_qty": 0.0,
                     "unallocated_qty": 0.0,
                     "total_value": 0.0,
-                    "currency_code": r.currency_code or "ZAR",
+                    **_extract_currency_meta(r),
                     "allocated_lines_count": 0,
                     "unallocated_lines_count": 0,
                     "partial_lines_count": 0,
@@ -590,7 +602,7 @@ def get_procurement_documents(
                 "shipped_qty": target_qty,
                 "unit_cost": float(r.unit_cost or 0.0),
                 "total_value": float(r.line_total_excl or 0.0),
-                "currency_code": r.currency_code or "ZAR",
+                **_extract_currency_meta(r),
                 "transaction_date": r.transaction_date.isoformat() if r.transaction_date else None,
                 "order_required_date": None,
                 "reference": r.reference or None,
@@ -759,9 +771,12 @@ def get_document_details(
         customer_name = None
         erp_status = "Open"
         total_value = 0.0
+        currency_meta = {"currency_code": "ZAR", "exchange_rate": 1.0, "is_foreign_currency": False}
 
         if clean_doc_type == "PO":
             rows = db.query(PalladiumPOLine).filter(PalladiumPOLine.document_no == clean_doc_no).all()
+            if rows:
+                currency_meta = _extract_currency_meta(rows[0])
             for r in rows:
                 vendor_name = r.vendor_name or vendor_name
                 transaction_date = r.transaction_date.isoformat() if r.transaction_date else transaction_date
@@ -783,6 +798,10 @@ def get_document_details(
                 else:
                     l_status = "FULLY_ALLOCATED"
 
+                resolved_line_eta = (r.line_eta or "").strip() if getattr(r, 'line_eta', None) else None
+                if not resolved_line_eta and r.order_required_date:
+                    resolved_line_eta = r.order_required_date.isoformat().split("T")[0]
+
                 lines.append({
                     "id": f"PO_{r.id}",
                     "line_id": r.id,
@@ -795,14 +814,19 @@ def get_document_details(
                     "total_qty": target_qty,
                     "unit_cost": float(r.unit_cost or 0.0) if float(r.unit_cost or 0.0) > 0 else (round(float(r.total_value_excl or 0.0) / target_qty, 2) if target_qty > 0 else 0.0),
                     "total_value": float(r.total_value_excl or 0.0),
+                    **_extract_currency_meta(r),
                     "allocated_qty": round(line_allocated, 2),
                     "unallocated_qty": round(rem_qty, 2),
                     "allocation_status": l_status,
+                    "order_required_date": r.order_required_date.isoformat().split("T")[0] if r.order_required_date else None,
+                    "eta": resolved_line_eta,
                     "reference": r.reference or None,
                     "allocations": active_allocs
                 })
         else:
             rows = db.query(PalladiumGRNLine).filter(PalladiumGRNLine.document_no == clean_doc_no).all()
+            if rows:
+                currency_meta = _extract_currency_meta(rows[0])
             for r in rows:
                 vendor_name = r.vendor_name or vendor_name
                 transaction_date = r.transaction_date.isoformat() if r.transaction_date else transaction_date
@@ -834,9 +858,12 @@ def get_document_details(
                     "total_qty": target_qty,
                     "unit_cost": float(r.unit_cost or 0.0) if float(r.unit_cost or 0.0) > 0 else (round(float(r.line_total_excl or 0.0) / target_qty, 2) if target_qty > 0 else 0.0),
                     "total_value": float(r.line_total_excl or 0.0),
+                    **_extract_currency_meta(r),
                     "allocated_qty": round(line_allocated, 2),
                     "unallocated_qty": round(rem_qty, 2),
                     "allocation_status": l_status,
+                    "order_required_date": r.order_required_date.isoformat().split("T")[0] if r.order_required_date else None,
+                    "eta": r.order_required_date.isoformat().split("T")[0] if r.order_required_date else None,
                     "reference": r.reference or None,
                     "allocations": active_allocs
                 })
@@ -885,6 +912,7 @@ def get_document_details(
             "allocated_lines_count": allocated_lines,
             "unallocated_lines_count": unallocated_lines,
             "total_value": round(total_value, 2),
+            **currency_meta,
             "allocation_status": doc_status,
             "is_internal": is_internal,
             "is_archived": is_archived,
@@ -1472,7 +1500,9 @@ def recalc_order_item_procurement(db: Session, item: OrderItem):
         if a.doc_date:
             po_dates.append(str(a.doc_date).split("T")[0])
         eta_val = None
-        if a.notes and "ETA:" in a.notes:
+        if a.eta:
+            eta_val = str(a.eta).strip().split("T")[0]
+        elif a.notes and "ETA:" in a.notes:
             try:
                 eta_val = a.notes.split("ETA:")[1].strip().split()[0]
             except Exception:
@@ -1530,6 +1560,10 @@ def recalc_order_item_procurement(db: Session, item: OrderItem):
     if grn_refs and hasattr(item, 'grn_ref'):
         item.grn_ref = "; ".join(sorted(grn_refs))
     item.received_date = max(grn_dates) if grn_dates else None
+    if getattr(item, "revision_status", "Active") == "SwappedCredit":
+        settled_dn = sum(abs(float(a.allocated_qty or 0.0)) for a in unique_grn_allocs)
+        if settled_dn >= abs(float(item.qty or 0.0)) > 0:
+            item.stock_status = "Credited (Settled)"
 
 
 def revert_order_item_for_cancelled_allocations(db: Session, item: OrderItem, cancelled_alloc_ids: set, cancelled_docs: set):
@@ -1759,6 +1793,7 @@ def get_auto_match_preview(db: Session = Depends(get_db)):
                     "total_lines": 0,
                     "unallocated_lines_count": 0,
                     "total_value": 0.0,
+                    **_extract_currency_meta(r),
                     "lines": []
                 }
 
@@ -1852,6 +1887,9 @@ def get_auto_match_preview(db: Session = Depends(get_db)):
                 "total_lines": d["total_lines"],
                 "unallocated_lines_count": d["unallocated_lines_count"],
                 "total_value": round(d["total_value"], 2),
+                "currency_code": d.get("currency_code", "ZAR"),
+                "exchange_rate": d.get("exchange_rate", 1.0),
+                "is_foreign_currency": d.get("is_foreign_currency", False),
                 "detected_project_id": detected_proj_id,
                 "detected_project_name": detected_proj_name,
                 "suggested_order_id": suggested_order_id,
@@ -1952,6 +1990,7 @@ def bulk_allocate_approved(
 
                 matched_item = find_best_item_match(proj_items, r.item_code)
 
+                resolved_po_line_eta = str(eta).split("T")[0] if eta else ((r.line_eta or "").strip() if getattr(r, 'line_eta', None) else (str(r.order_required_date).split("T")[0] if r.order_required_date else None))
                 alloc = ProcurementAllocation(
                     allocation_type="PO",
                     source_doc_no=doc_no,
@@ -1965,7 +2004,7 @@ def bulk_allocate_approved(
                     unit_cost=float(r.unit_cost or 0.0),
                     vendor_name=r.vendor_name,
                     doc_date=str(r.transaction_date).split("T")[0] if r.transaction_date else None,
-                    eta=str(eta).split("T")[0] if eta else (str(r.order_required_date).split("T")[0] if r.order_required_date else None),
+                    eta=resolved_po_line_eta,
                     allocated_by_name=allocated_by,
                     allocated_at=datetime.now(timezone.utc),
                     status="Active",
