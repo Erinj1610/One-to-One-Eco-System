@@ -1035,16 +1035,16 @@ export default function ProjectManagement() {
           </div>
           <div style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Value</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(totalProjectValue).toLocaleString()}</span>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(grandContractValue).toLocaleString()}</span>
           </div>
           <div style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Paid</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(totalProjectPaid).toLocaleString()}</span>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(grandPaidValue).toLocaleString()}</span>
           </div>
           <div style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Balance</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: totalProjectOutstanding > 0 ? '#b45309' : '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>
-              R {Math.round(totalProjectOutstanding).toLocaleString()}
+            <span style={{ fontSize: '13px', fontWeight: 700, color: grandOutstandingValue > 0 ? '#b45309' : '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>
+              R {Math.round(grandOutstandingValue).toLocaleString()}
             </span>
           </div>
           <div style={{ textAlign: 'center' }}>
