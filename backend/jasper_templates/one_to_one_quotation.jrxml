@@ -1,5 +1,5 @@
 <!-- Created with Jaspersoft Studio version 7.0.8.final using JasperReports Library version 7.0.8-6f896111  -->
-<jasperReport name="one_to_one_quotation" language="java" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="25" bottomMargin="25" uuid="d4c84a6b-c741-477a-a63e-b816a19f20e3">
+<jasperReport name="one_to_one_quotation" language="java" columnCount="1" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="25" bottomMargin="25" uuid="d4c84a6b-c741-477a-a63e-b816a19f20e3">
 	<parameter name="OrderName" class="java.lang.String">
 		<defaultValueExpression><![CDATA["551 House Botha"]]></defaultValueExpression>
 	</parameter>
@@ -46,8 +46,9 @@
 	<group name="FloorGroup">
 		<expression><![CDATA[$F{floor}]]></expression>
 		<groupHeader>
-			<band height="91">
-				<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-0e1f2a3b4c5d" x="0" y="50" width="555" height="16" fontName="SansSerif" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<band height="82">
+				<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-0e1f2a3b4c5d" x="0" y="0" width="555" height="21" fontName="SansSerif" fontSize="9.0" bold="true" vTextAlign="Middle">
+					<property name="com.jaspersoft.studio.unit.height" value="px"/>
 					<expression><![CDATA[$F{floor}]]></expression>
 				</element>
 				<element kind="rectangle" uuid="2b3c4d5e-6f7a-8b9c-0d1e-1f2a3b4c5d6e" x="0" y="66" width="555" height="16" backcolor="#000000" mode="Opaque">
@@ -58,15 +59,6 @@
 				</element>
 				<element kind="staticText" uuid="4d5e6f7a-8b9c-0d1e-2f3a-3a4b5c6d7e8f" x="400" y="66" width="145" height="16" forecolor="#FFFFFF" fontName="SansSerif" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
 					<text><![CDATA[Total]]></text>
-				</element>
-				<element kind="textField" uuid="4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a" x="0" y="0" width="555" height="21" forecolor="#000000" fontName="TT Norms Medium" fontSize="15.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
-					<property name="com.jaspersoft.studio.unit.height" value="px"/>
-					<box>
-						<pen lineWidth="0.25"/>
-						<topPen lineWidth="1.0"/>
-						<bottomPen lineWidth="1.0"/>
-					</box>
-					<expression><![CDATA["One to One Rep : " + $P{OneOneRep} + "             Mobile : " + $P{PmPhone} + "               Email : " + $P{PmEmail}]]></expression>
 				</element>
 			</band>
 		</groupHeader>
@@ -82,22 +74,33 @@
 			</band>
 		</groupFooter>
 	</group>
-	<title height="128" splitType="Stretch">
-		<element kind="textField" uuid="3c4d5e6f-7a8b-9c0d-1e2f-3a4b5c6d7e8f" x="0" y="0" width="380" height="42" forecolor="#000000" stretchType="NoStretch" printWhenGroupChanges="FloorGroup" fontName="TT Norms Medium" fontSize="24.0" textAdjust="StretchHeight" bold="true" vTextAlign="Middle">
+	<title height="105" splitType="Stretch">
+		<element kind="textField" uuid="3c4d5e6f-7a8b-9c0d-1e2f-3a4b5c6d7e8f" x="0" y="0" width="380" height="21" forecolor="#000000" stretchType="NoStretch" printWhenGroupChanges="FloorGroup" fontName="TT Norms Medium" fontSize="14.0" textAdjust="StretchHeight" bold="true" vTextAlign="Middle">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
 			<expression><![CDATA["Quotation"]]></expression>
 		</element>
-		<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d" x="0" y="42" width="380" height="42" forecolor="#000000" fontName="TT Norms Regular" fontSize="18.0" bold="false" vTextAlign="Middle">
+		<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d" x="0" y="21" width="380" height="42" forecolor="#000000" fontName="TT Norms Regular" fontSize="10.0" bold="false" vTextAlign="Top">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
 			<expression><![CDATA["Project - " + $P{OrderName}]]></expression>
 		</element>
-		<element kind="image" uuid="3a595667-dffa-4666-b8aa-a0063a7c5bcd" x="450" y="0" width="105" height="84" stretchType="NoStretch" hImageAlign="Right" vImageAlign="Middle">
+		<element kind="image" uuid="3a595667-dffa-4666-b8aa-a0063a7c5bcd" x="450" y="0" width="105" height="63" stretchType="NoStretch" hImageAlign="Right" vImageAlign="Middle">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
 			<expression><![CDATA[$P{LogoPath}]]></expression>
 		</element>
-		<element kind="textField" uuid="576d57d9-52b6-4b05-9812-76cdcf350b75" x="0" y="105" width="380" height="21" forecolor="#000000" fontName="TT Norms Medium" fontSize="12.0" bold="true" vTextAlign="Middle">
+		<element kind="textField" uuid="576d57d9-52b6-4b05-9812-76cdcf350b75" x="0" y="63" width="380" height="21" forecolor="#000000" fontName="TT Norms Medium" fontSize="8.0" bold="true" vTextAlign="Middle">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
 			<expression><![CDATA["Date: " + $P{ReportDate}]]></expression>
+		</element>
+		<element kind="textField" uuid="4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a" x="0" y="84" width="555" height="21" forecolor="#000000" fontName="TT Norms Medium" fontSize="8.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<property name="com.jaspersoft.studio.unit.height" value="px"/>
+			<box>
+				<pen lineWidth="0.25"/>
+				<topPen lineWidth="1.0"/>
+				<leftPen lineWidth="0.0"/>
+				<bottomPen lineWidth="1.0"/>
+				<rightPen lineWidth="0.0"/>
+			</box>
+			<expression><![CDATA["One to One Rep : " + $P{OneOneRep} + "             Mobile : " + $P{PmPhone} + "               Email : " + $P{PmEmail}]]></expression>
 		</element>
 	</title>
 	<detail>
