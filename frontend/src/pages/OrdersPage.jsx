@@ -1,4 +1,5 @@
 import EmptyStateBanner from '../components/common/EmptyStateBanner';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import ClientPeekCard from '../components/common/ClientPeekCard';
 import OneToOneLoader from '../components/common/OneToOneLoader';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -696,7 +697,7 @@ export default function OrdersPage() {
       supplier_name: boqCustomSupplier || 'ELDC',
       cost_price: costVal,
       retail_price: retailVal,
-      trade_price: Math.round(retailVal * 0.9),
+      trade_price: roundCents(retailVal * 0.9),
       stock_level: 0,
       reorder_level: 10,
       lead_time: '4-6 Weeks',
@@ -1111,8 +1112,8 @@ export default function OrdersPage() {
 
       const displayCode = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : (item.oneOneCode || item.one_one_code || item.code || ''));
       const displayDesc = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : rawDesc);
-      const displayRetail = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : `R ${(Number(item.unitRetail || item.unit_retail) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-      const displayTotalRetail = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : `R ${((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+      const displayRetail = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : `R ${formatNum2((Number(item.unitRetail || item.unit_retail) || 0))}`);
+      const displayTotalRetail = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : `R ${formatNum2(((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)))}`);
       const displayEta = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : (item.eta || '4 weeks'));
 
       return {
@@ -1169,11 +1170,11 @@ export default function OrdersPage() {
 
     const depositVal = finalTotalInclVat * (effectiveDepositPercent / 100);
     const balanceVal = Math.max(0, finalTotalInclVat - depositVal);
-    const depositFormatted = `R ${depositVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const balanceFormatted = `R ${balanceVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const depositFormatted50 = `R ${(finalTotalInclVat * 0.50).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const depositFormatted70 = `R ${(finalTotalInclVat * 0.70).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const depositFormatted100 = `R ${(finalTotalInclVat * 1.00).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const depositFormatted = `R ${formatNum2(depositVal)}`;
+    const balanceFormatted = `R ${formatNum2(balanceVal)}`;
+    const depositFormatted50 = `R ${formatNum2((finalTotalInclVat * 0.50))}`;
+    const depositFormatted70 = `R ${formatNum2((finalTotalInclVat * 0.70))}`;
+    const depositFormatted100 = `R ${formatNum2((finalTotalInclVat * 1.00))}`;
 
     const currentOrderObj = Object.values(projects || {}).flatMap(p => Array.isArray(p.orders) ? p.orders : Object.values(p.orders || {})).find(o => String(o.id) === String(selectedOrderId) || String(o.po_number || o.poNumber) === String(selectedOrderId)) || {};
     const effectivePaidFromOrder = Number(currentOrderObj.paid) || 0;
@@ -1223,9 +1224,9 @@ export default function OrdersPage() {
       PROJECT_SIZE: projectSize || '—',
       PROJECT_TIER: projectTier || 'Signature',
       
-      SUBTOTAL: `R ${totalRetail.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      DISCOUNT: `R ${(totalRetail - discountedRetail).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      DISCOUNT_AMOUNT: `R ${(totalRetail - discountedRetail).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      SUBTOTAL: `R ${formatNum2(totalRetail)}`,
+      DISCOUNT: `R ${formatNum2((totalRetail - discountedRetail))}`,
+      DISCOUNT_AMOUNT: `R ${formatNum2((totalRetail - discountedRetail))}`,
       DISCOUNT_PERCENT: `${orderDiscount || 0}%`,
       DISCOUNT_PERCENTAGE: `${orderDiscount || 0}%`,
       orderDiscount: Number(orderDiscount) || 0,
@@ -1233,15 +1234,15 @@ export default function OrdersPage() {
       VAT_PERCENTAGE: `${effectiveVatPercent}%`,
       VAT_RATE: `${effectiveVatPercent}%`,
       VAT_RATE_NUM: effectiveVatPercent,
-      VAT_AMOUNT: `R ${vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      VAT_VALUE: `R ${vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      VAT: `R ${vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      VAT_TOTAL: `R ${vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      VAT_AMOUNT: `R ${formatNum2(vatAmount)}`,
+      VAT_VALUE: `R ${formatNum2(vatAmount)}`,
+      VAT: `R ${formatNum2(vatAmount)}`,
+      VAT_TOTAL: `R ${formatNum2(vatAmount)}`,
       VAT_AMOUNT_NUM: vatAmount,
-      SUBTOTAL_EXCL_VAT: `R ${discountedRetail.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      TOTAL_INCL_VAT: `R ${finalTotalInclVat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      TOTAL_RETAIL: `R ${finalTotalInclVat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      TOTAL_COST: `R ${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      SUBTOTAL_EXCL_VAT: `R ${formatNum2(discountedRetail)}`,
+      TOTAL_INCL_VAT: `R ${formatNum2(finalTotalInclVat)}`,
+      TOTAL_RETAIL: `R ${formatNum2(finalTotalInclVat)}`,
+      TOTAL_COST: `R ${formatNum2(totalCost)}`,
       MARGIN_PERCENT: totalRetail > 0 ? `${Math.round(((totalRetail - totalCost) / totalRetail) * 100)}%` : '0%',
       
       DEPOSIT: depositFormatted,
@@ -1257,23 +1258,23 @@ export default function OrdersPage() {
       
       BALANCE: balanceFormatted,
       BALANCE_DUE: balanceFormatted,
-      BALANCE_OUTSTANDING: `R ${balanceOutstandingNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      OUTSTANDING: `R ${balanceOutstandingNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      OUTSTANDING_BALANCE: `R ${balanceOutstandingNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      BALANCE_REMAINING: `R ${balanceOutstandingNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      BALANCE_OUTSTANDING: `R ${formatNum2(balanceOutstandingNum)}`,
+      OUTSTANDING: `R ${formatNum2(balanceOutstandingNum)}`,
+      OUTSTANDING_BALANCE: `R ${formatNum2(balanceOutstandingNum)}`,
+      BALANCE_REMAINING: `R ${formatNum2(balanceOutstandingNum)}`,
 
-      TOTAL_PAID: `R ${totalPaidNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      PAID: `R ${totalPaidNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      AMOUNT_PAID: `R ${totalPaidNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      VALUE_PAID: `R ${totalPaidNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      TOTAL_AMOUNT_PAID: `R ${totalPaidNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      TOTAL_PAID: `R ${formatNum2(totalPaidNum)}`,
+      PAID: `R ${formatNum2(totalPaidNum)}`,
+      AMOUNT_PAID: `R ${formatNum2(totalPaidNum)}`,
+      VALUE_PAID: `R ${formatNum2(totalPaidNum)}`,
+      TOTAL_AMOUNT_PAID: `R ${formatNum2(totalPaidNum)}`,
       
       items: finalItems,
       payments: activePaymentsList.map((p, idx) => ({
         index: (idx + 1).toString(),
         date: p.date ? (typeof p.date === 'string' && p.date.includes('T') ? p.date.split('T')[0] : p.date) : '',
         reference: p.receipt_no || p.receiptNo || p.reference || p.notes || (p.id ? `Receipt #${p.id}` : `Payment #${idx + 1}`),
-        amount: `R ${(Number(p.amount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        amount: `R ${formatNum2((Number(p.amount) || 0))}`
       })),
       floors: (() => {
         const floorMap = {};
@@ -1417,8 +1418,8 @@ export default function OrdersPage() {
     return Object.values(grouped).map(g => ({
       ...g,
       qty: g.qty.toString(),
-      retail: `R ${g.unitRetail.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      totalRetail: `R ${g.totalRetail.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      retail: `R ${formatNum2(g.unitRetail)}`,
+      totalRetail: `R ${formatNum2(g.totalRetail)}`
     }));
   };
 
@@ -2732,7 +2733,7 @@ export default function OrdersPage() {
       ? Number(orderDepositPercent) 
       : defaultDepositRate;
     const calculatedDepositValue = Math.round(finalGrossWithVat * (effectiveDepositPercent / 100));
-    const calculatedBalanceValue = Math.max(0, Math.round(finalGrossWithVat - calculatedDepositValue));
+    const calculatedBalanceValue = Math.max(0, roundCents(finalGrossWithVat - calculatedDepositValue));
 
     // Attach explicit sequential sortOrder index to preserve exact drag-and-drop sequence in DB
     const orderedItemsWithIndex = activeOrderItems.map((item, idx) => ({
@@ -2745,8 +2746,8 @@ export default function OrdersPage() {
       po_number: selectedOrderId,
       supplier_name: orderSupplier,
       items_count: itemsCount,
-      value: Math.round(discountedValue),
-      costValue: Math.round(totalCostTotal),
+      value: roundCents(discountedValue),
+      costValue: roundCents(totalCostTotal),
       discount: Number(orderDiscount) || 0,
       vatPercentage: effectiveVatPercent,
       vat_percentage: effectiveVatPercent,
@@ -2758,7 +2759,7 @@ export default function OrdersPage() {
       balance_value: calculatedBalanceValue,
       paid: effectivePaid,
       payments: effectivePayments,
-      outstanding: Math.round(balanceOutstanding),
+      outstanding: roundCents(balanceOutstanding),
       status: orderStatus === 'Draft' ? 'Pending' : orderStatus,
       eta: orderEta,
       quote_name: quoteName,
@@ -2854,7 +2855,7 @@ export default function OrdersPage() {
       stock_available: Number(item.stock_available ?? item.stockAvailable ?? 0),
       is_credit: !!(item.isCredit || item.is_credit),
       item_type: item.itemType || item.item_type || "Hardware",
-      sort_order: Math.round(Number(item.sortOrder !== undefined ? item.sortOrder : (item.sort_order !== undefined ? item.sort_order : 0)) || 0),
+      sort_order: roundCents(Number(item.sortOrder !== undefined ? item.sortOrder : (item.sort_order !== undefined ? item.sort_order : 0)) || 0),
       notes: item.notes || null,
       first_fix: item.firstFix || item.first_fix || 'No',
       sub_order_ref: item.sub_order_ref || item.subOrderRef || null,
@@ -3414,7 +3415,7 @@ export default function OrdersPage() {
                 </div>
               </div>
               <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-                R {Math.round(totalCostCompany).toLocaleString()}
+                R {formatNum2(totalCostCompany)}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
                 Supplier cost basis across portfolio
@@ -3438,7 +3439,7 @@ export default function OrdersPage() {
                 </div>
               </div>
               <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-                R {Math.round(totalValueCompany).toLocaleString()}
+                R {formatNum2(totalValueCompany)}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
                 Aggregate retail quotation value
@@ -3784,10 +3785,10 @@ export default function OrdersPage() {
                           <td style={{ fontWeight: 700, color: isLowMargin ? '#dc2626' : '#16a34a', fontFamily: 'monospace' }}>
                             {margin}%
                           </td>
-                          <td style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>R {Math.round(retail).toLocaleString()}</td>
-                          <td style={{ color: '#16a34a', fontFamily: 'monospace' }}>R {Math.round(o.paid || 0).toLocaleString()}</td>
+                          <td style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>R {formatNum2(retail)}</td>
+                          <td style={{ color: '#16a34a', fontFamily: 'monospace' }}>R {formatNum2(o.paid || 0)}</td>
                           <td style={{ fontWeight: 600, color: o.outstanding > 0 ? '#d97706' : '#94a3b8', fontFamily: 'monospace' }}>
-                            R {Math.round(o.outstanding || 0).toLocaleString()}
+                            R {formatNum2(o.outstanding || 0)}
                           </td>
                           <td>
                             <span className={`status-pill ${
@@ -3885,10 +3886,10 @@ export default function OrdersPage() {
                               <td style={{ fontWeight: 600, color: subMargin < 39 ? '#dc2626' : '#16a34a', fontFamily: 'monospace' }}>
                                 {subMargin}%
                               </td>
-                              <td style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>R {Math.round(subRetail).toLocaleString()}</td>
-                              <td style={{ color: '#16a34a', fontFamily: 'monospace' }}>R {Math.round(subPaid).toLocaleString()}</td>
+                              <td style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>R {formatNum2(subRetail)}</td>
+                              <td style={{ color: '#16a34a', fontFamily: 'monospace' }}>R {formatNum2(subPaid)}</td>
                               <td style={{ fontWeight: 600, color: subOut > 0 ? '#d97706' : '#94a3b8', fontFamily: 'monospace' }}>
-                                R {Math.round(subOut).toLocaleString()}
+                                R {formatNum2(subOut)}
                               </td>
                               <td>
                                 <span className={`status-pill ${
@@ -3944,13 +3945,13 @@ export default function OrdersPage() {
                           {blendedMarginCompany}%
                         </td>
                         <td style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--text-primary)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 12px', whiteSpace: 'nowrap' }}>
-                          R {Math.round(totalVal).toLocaleString()}
+                          R {formatNum2(totalVal)}
                         </td>
                         <td style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--text-success)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 12px', whiteSpace: 'nowrap' }}>
-                          R {Math.round(totalPaid).toLocaleString()}
+                          R {formatNum2(totalPaid)}
                         </td>
                         <td style={{ fontWeight: 700, fontSize: '12.5px', color: totalOut > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 12px', whiteSpace: 'nowrap' }}>
-                          R {Math.round(totalOut).toLocaleString()}
+                          R {formatNum2(totalOut)}
                         </td>
                         <td colSpan={2} />
                       </tr>
@@ -4318,20 +4319,20 @@ export default function OrdersPage() {
                     </div>
                     <div style={{ textAlign: 'center', borderRight: '1px solid var(--border)', paddingRight: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.5px' }}>Order Value</span>
-                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginTop: '2px' }}>R {Math.round(valueInclVat).toLocaleString()}</span>
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginTop: '2px' }}>R {formatNum2(valueInclVat)}</span>
                       {totalCreditedRetail > 0 && (
                         <span style={{ fontSize: '8px', color: 'var(--text-danger)', fontWeight: 600 }}>
-                          Credited: -R {Math.round(totalCreditedRetail * 1.15).toLocaleString()}
+                          Credited: -R {formatNum2(totalCreditedRetail * 1.15)}
                         </span>
                       )}
                     </div>
                     <div style={{ textAlign: 'center', borderRight: '1px solid var(--border)', paddingRight: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.5px' }}>Value Paid</span>
-                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-success)', display: 'block', marginTop: '2px' }}>R {Math.round(orderPaidAmount).toLocaleString()}</span>
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-success)', display: 'block', marginTop: '2px' }}>R {formatNum2(orderPaidAmount)}</span>
                     </div>
                     <div style={{ textAlign: 'center', borderRight: '1px solid var(--border)', paddingRight: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.5px' }}>Outstanding</span>
-                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: balanceOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', display: 'block', marginTop: '2px' }}>R {Math.round(balanceOutstanding).toLocaleString()}</span>
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: balanceOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', display: 'block', marginTop: '2px' }}>R {formatNum2(balanceOutstanding)}</span>
                     </div>
                     <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.5px' }}>Margin</span>
@@ -5055,15 +5056,15 @@ export default function OrdersPage() {
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '10px', marginBottom: '20px' }}>
                         <div style={{ background: 'var(--bg-primary)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border)', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
                           <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Cost Price</span>
-                          <span style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', margin: '4px 0' }}>R {Math.round(totalCost).toLocaleString()}</span>
+                          <span style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', margin: '4px 0' }}>R {formatNum2(totalCost)}</span>
                           <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>Supplier cost EX VAT</span>
                         </div>
 
                         <div style={{ background: 'var(--bg-primary)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border)', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
                           <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Billed Retail EX VAT</span>
-                          <span style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', margin: '4px 0' }}>R {Math.round(totalRetail).toLocaleString()}</span>
+                          <span style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', margin: '4px 0' }}>R {formatNum2(totalRetail)}</span>
                           <span style={{ fontSize: '10px', color: totalCreditedRetail > 0 ? 'var(--text-danger)' : 'var(--text-tertiary)' }}>
-                            {totalCreditedRetail > 0 ? `Less CN: -R ${Math.round(totalCreditedRetail).toLocaleString()}` : 'Subtotal before discount'}
+                            {totalCreditedRetail > 0 ? `Less CN: -R ${formatNum2(totalCreditedRetail)}` : 'Subtotal before discount'}
                           </span>
                         </div>
 
@@ -5129,7 +5130,7 @@ export default function OrdersPage() {
 
                         <div style={{ background: 'var(--bg-primary)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border)', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
                           <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Final Client Price</span>
-                          <span style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-info)', display: 'block', margin: '4px 0' }}>R {Math.round(discountedRetail).toLocaleString()}</span>
+                          <span style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-info)', display: 'block', margin: '4px 0' }}>R {formatNum2(discountedRetail)}</span>
                           <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
                             {effectiveVatPercent === 0 ? 'VAT EXEMPT (0%)' : 'VAT EXCLUDED'}
                           </span>
@@ -5175,7 +5176,7 @@ export default function OrdersPage() {
                             </div>
                           </div>
                           <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', display: 'block', marginTop: '2px' }}>
-                            Due: R {Math.round(calculatedDepositVal).toLocaleString()} {effectiveVatPercent === 0 ? '(0% VAT)' : '(incl VAT)'}
+                            Due: R {formatNum2(calculatedDepositVal)} {effectiveVatPercent === 0 ? '(0% VAT)' : '(incl VAT)'}
                           </span>
                         </div>
 
@@ -5928,7 +5929,7 @@ export default function OrdersPage() {
 
                                     {/* LINE TOTAL */}
                                     <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--text-primary)', fontSize: '13.5px' }}>
-                                      R {Math.round(totalRetailLine).toLocaleString()}
+                                      R {formatNum2(totalRetailLine)}
                                     </td>
 
                                     {/* MARGIN */}
@@ -6063,10 +6064,10 @@ export default function OrdersPage() {
                                             {item.description}
                                           </td>
                                           <td style={{ padding: '8px 12px', textAlign: 'right', fontFamily: 'monospace' }}>
-                                            R {item.unitRetail?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            R {formatNum2(item.unitRetail)}
                                           </td>
                                           <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--text-danger)', fontFamily: 'monospace' }}>
-                                            -R {Math.abs(item.totalRetail || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            -R {formatNum2(Math.abs(item.totalRetail || 0))}
                                           </td>
                                           <td style={{ padding: '8px 12px', fontSize: '11px', color: 'var(--text-tertiary)' }}>
                                             {item.allocatedBy || 'Palladium ERP'}
@@ -6148,7 +6149,7 @@ export default function OrdersPage() {
                                           <span style={{ fontSize: '11px', color: 'var(--text-primary)', fontWeight: 600, display: 'block' }}>{areaName}</span>
                                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                                             <span>Billed Retail:</span>
-                                            <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>R {Math.round(totals.retail).toLocaleString()}</span>
+                                            <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>R {formatNum2(totals.retail)}</span>
                                           </div>
                                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', color: 'var(--text-secondary)' }}>
                                             <span>Margin:</span>
@@ -6281,7 +6282,7 @@ export default function OrdersPage() {
 
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
                                           <span style={{ fontWeight: 800, color: 'var(--text-info)', fontSize: '12px' }}>
-                                            R {Math.round(prod.retail_price || 0).toLocaleString()}
+                                            R {formatNum2(prod.retail_price || 0)}
                                           </span>
                                           <div style={{ display: 'flex', gap: '6px' }}>
                                             <button
@@ -6506,7 +6507,7 @@ export default function OrdersPage() {
                           </span>
                         </div>
                         <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                          {clientCompany || 'Client'} • {activeOrderItems.length} active fittings • R {Math.round(finalTotalInclVat).toLocaleString()} Incl VAT
+                          {clientCompany || 'Client'} • {activeOrderItems.length} active fittings • R {formatNum2(finalTotalInclVat)} Incl VAT
                         </span>
                       </div>
                     </div>
@@ -7018,7 +7019,7 @@ export default function OrdersPage() {
                                 <div key={areaName} style={{ marginBottom: '18px' }}>
                                   <div style={{ background: '#f1f5f9', padding: '6px 10px', fontSize: '11.5px', fontWeight: 700, color: '#0f172a', borderRadius: '4px', display: 'flex', justifyContent: 'space-between' }}>
                                     <span>Area: {areaName}</span>
-                                    <span>Area Sub-total: R {Math.round(areaSum).toLocaleString()}</span>
+                                    <span>Area Sub-total: R {formatNum2(areaSum)}</span>
                                   </div>
 
                                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', marginTop: '6px' }}>
@@ -7041,9 +7042,9 @@ export default function OrdersPage() {
                                           <td style={{ padding: '6px' }}>{item.description}</td>
                                           <td style={{ padding: '6px' }}>{item.brand}</td>
                                           <td style={{ padding: '6px' }}>{item.supplier || '—'}</td>
-                                          <td style={{ padding: '6px', textAlign: 'right' }}>R {Math.round(Number(item.unitRetail) || 0).toLocaleString()}</td>
+                                          <td style={{ padding: '6px', textAlign: 'right' }}>R {formatNum2(Number(item.unitRetail) || 0)}</td>
                                           <td style={{ padding: '6px', textAlign: 'right', fontWeight: 600 }}>
-                                            R {Math.round((Number(item.qty) || 0) * (Number(item.unitRetail) || 0)).toLocaleString()}
+                                            R {formatNum2((Number(item.qty) || 0) * (Number(item.unitRetail) || 0))}
                                           </td>
                                         </tr>
                                       ))}
@@ -7058,25 +7059,25 @@ export default function OrdersPage() {
                               <div style={{ width: '280px', fontSize: '11.5px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                   <span>BOQ Retail Subtotal:</span>
-                                  <span>R {Math.round(totalRetail).toLocaleString()}</span>
+                                  <span>R {formatNum2(totalRetail)}</span>
                                 </div>
                                 {orderDiscount > 0 && (
                                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-danger)' }}>
                                     <span>Volume Discount ({orderDiscount}%):</span>
-                                    <span>- R {Math.round(totalRetail * (orderDiscount/100)).toLocaleString()}</span>
+                                    <span>- R {formatNum2(totalRetail * (orderDiscount/100))}</span>
                                   </div>
                                 )}
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 600, borderTop: '1px solid #e2e8f0', paddingTop: '6px' }}>
                                   <span>Total Net Excl VAT:</span>
-                                  <span>R {Math.round(discountedRetail).toLocaleString()}</span>
+                                  <span>R {formatNum2(discountedRetail)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                   <span>VAT (15%):</span>
-                                  <span>R {Math.round(vatAmount).toLocaleString()}</span>
+                                  <span>R {formatNum2(vatAmount)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 800, fontSize: '13.5px', borderTop: '2px solid #0f172a', paddingTop: '6px', background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                                   <span>Total Billed Incl VAT:</span>
-                                  <span>R {Math.round(finalTotalInclVat).toLocaleString()}</span>
+                                  <span>R {formatNum2(finalTotalInclVat)}</span>
                                 </div>
                               </div>
                             </div>
@@ -7130,9 +7131,9 @@ export default function OrdersPage() {
                                       </td>
                                       <td style={{ padding: '6px', whiteSpace: 'nowrap' }}>{item.eta || '4 weeks'}</td>
                                       <td style={{ padding: '6px', textAlign: 'center', fontWeight: 600 }}>{item.qty}</td>
-                                      <td style={{ padding: '6px', textAlign: 'right' }}>R {Math.round(Number(item.unitRetail) || 0).toLocaleString()}</td>
+                                      <td style={{ padding: '6px', textAlign: 'right' }}>R {formatNum2(Number(item.unitRetail) || 0)}</td>
                                       <td style={{ padding: '6px', textAlign: 'right', fontWeight: 600 }}>
-                                        R {Math.round((Number(item.qty) || 0) * (Number(item.unitRetail) || 0)).toLocaleString()}
+                                        R {formatNum2((Number(item.qty) || 0) * (Number(item.unitRetail) || 0))}
                                       </td>
                                     </tr>
                                   ))}
@@ -7144,25 +7145,25 @@ export default function OrdersPage() {
                               <div style={{ width: '280px', fontSize: '11.5px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                   <span>BOQ Retail Subtotal:</span>
-                                  <span>R {Math.round(totalRetail).toLocaleString()}</span>
+                                  <span>R {formatNum2(totalRetail)}</span>
                                 </div>
                                 {orderDiscount > 0 && (
                                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-danger)' }}>
                                     <span>Volume Discount ({orderDiscount}%):</span>
-                                    <span>- R {Math.round(totalRetail * (orderDiscount/100)).toLocaleString()}</span>
+                                    <span>- R {formatNum2(totalRetail * (orderDiscount/100))}</span>
                                   </div>
                                 )}
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 600, borderTop: '1px solid #e2e8f0', paddingTop: '6px' }}>
                                   <span>Total Net Excl VAT:</span>
-                                  <span>R {Math.round(discountedRetail).toLocaleString()}</span>
+                                  <span>R {formatNum2(discountedRetail)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                   <span>VAT (15%):</span>
-                                  <span>R {Math.round(vatAmount).toLocaleString()}</span>
+                                  <span>R {formatNum2(vatAmount)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 800, fontSize: '13.5px', borderTop: '2px solid #0f172a', paddingTop: '6px', background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                                   <span>Total Billed Incl VAT:</span>
-                                  <span>R {Math.round(finalTotalInclVat).toLocaleString()}</span>
+                                  <span>R {formatNum2(finalTotalInclVat)}</span>
                                 </div>
                               </div>
                             </div>
@@ -7224,9 +7225,9 @@ export default function OrdersPage() {
                                       <strong>{item.brand}</strong> - {item.description}
                                     </td>
                                     <td style={{ padding: '8px', color: '#64748b' }}>{item.area} ({item.floor})</td>
-                                    <td style={{ padding: '8px', textAlign: 'right' }}>R {Math.round(Number(item.unitRetail) * (1 - orderDiscount/100)).toLocaleString()}</td>
+                                    <td style={{ padding: '8px', textAlign: 'right' }}>R {formatNum2(Number(item.unitRetail) * (1 - orderDiscount/100))}</td>
                                     <td style={{ padding: '8px', textAlign: 'right', fontWeight: 600 }}>
-                                      R {Math.round((Number(item.qty) || 0) * (Number(item.unitRetail) || 0) * (1 - orderDiscount/100)).toLocaleString()}
+                                      R {formatNum2((Number(item.qty) || 0) * (Number(item.unitRetail) || 0) * (1 - orderDiscount/100))}
                                     </td>
                                   </tr>
                                 ))}
@@ -7251,7 +7252,7 @@ export default function OrdersPage() {
                                       {orderPayments.map((p, idx) => (
                                         <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #e2e8f0', paddingBottom: '2px' }}>
                                           <span>{p.date} - {p.reference || 'EFT'}</span>
-                                          <strong style={{ color: '#10b981' }}>R {Number(p.amount).toLocaleString()}</strong>
+                                          <strong style={{ color: '#10b981' }}>R {formatNum2(Number(p.amount))}</strong>
                                         </div>
                                       ))}
                                     </div>
@@ -7264,7 +7265,7 @@ export default function OrdersPage() {
                                   <>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                       <span>Total Project Value (Incl VAT):</span>
-                                      <span>R {Math.round(finalTotalInclVat).toLocaleString()}</span>
+                                      <span>R {formatNum2(finalTotalInclVat)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                       <span>Deposit Percentage Required:</span>
@@ -7272,45 +7273,45 @@ export default function OrdersPage() {
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 800, fontSize: '13px', borderTop: '2px solid #0f172a', paddingTop: '6px', background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                                       <span>DEPOSIT AMOUNT DUE:</span>
-                                      <span>R {Math.round(calculatedDepositVal).toLocaleString()}</span>
+                                      <span>R {formatNum2(calculatedDepositVal)}</span>
                                     </div>
                                   </>
                                 ) : activeDocType === 'balance_invoice' ? (
                                   <>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                       <span>Total Project Value (Incl VAT):</span>
-                                      <span>R {Math.round(finalTotalInclVat).toLocaleString()}</span>
+                                      <span>R {formatNum2(finalTotalInclVat)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981', fontWeight: 600 }}>
                                       <span>Less: Deposit Paid ({effectiveDepositPercent}%):</span>
-                                      <span>R {Math.round(calculatedDepositVal).toLocaleString()}</span>
+                                      <span>R {formatNum2(calculatedDepositVal)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 800, fontSize: '13px', borderTop: '2px solid #0f172a', paddingTop: '6px', background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                                       <span>BALANCE OUTSTANDING:</span>
-                                      <span>R {Math.round(calculatedBalanceVal).toLocaleString()}</span>
+                                      <span>R {formatNum2(calculatedBalanceVal)}</span>
                                     </div>
                                   </>
                                 ) : (
                                   <>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                       <span>Total Net Invoice EX VAT:</span>
-                                      <span>R {Math.round(discountedRetail).toLocaleString()}</span>
+                                      <span>R {formatNum2(discountedRetail)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                       <span>VAT (15%):</span>
-                                      <span>R {Math.round(vatAmount).toLocaleString()}</span>
+                                      <span>R {formatNum2(vatAmount)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 700, borderTop: '1px solid #e2e8f0', paddingTop: '6px' }}>
                                       <span>Gross Value (Incl VAT):</span>
-                                      <span>R {Math.round(finalTotalInclVat).toLocaleString()}</span>
+                                      <span>R {formatNum2(finalTotalInclVat)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981', fontWeight: 600 }}>
                                       <span>Amount Paid Received:</span>
-                                      <span>R {Number(orderPaidAmount).toLocaleString()}</span>
+                                      <span>R {formatNum2(Number(orderPaidAmount))}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#f59e0b', fontWeight: 800, borderTop: '2px solid #0f172a', paddingTop: '6px', background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                                       <span>Balance Outstanding:</span>
-                                      <span>R {Math.round(balanceOutstanding).toLocaleString()}</span>
+                                      <span>R {formatNum2(balanceOutstanding)}</span>
                                     </div>
                                   </>
                                 )}
@@ -7379,15 +7380,15 @@ export default function OrdersPage() {
                             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px', marginBottom: '24px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
                               <div>
                                 <span style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', display: 'block' }}>Total Quotation (EX VAT)</span>
-                                <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>R {Math.round(discountedRetail).toLocaleString()}</span>
+                                <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>R {formatNum2(discountedRetail)}</span>
                               </div>
                               <div>
                                 <span style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', display: 'block' }}>Total Paid (Received)</span>
-                                <span style={{ fontSize: '18px', fontWeight: 800, color: '#10b981', display: 'block', marginTop: '4px' }}>R {Number(orderPaidAmount).toLocaleString()}</span>
+                                <span style={{ fontSize: '18px', fontWeight: 800, color: '#10b981', display: 'block', marginTop: '4px' }}>R {formatNum2(Number(orderPaidAmount))}</span>
                               </div>
                               <div>
                                 <span style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', display: 'block' }}>Outstanding Balance</span>
-                                <span style={{ fontSize: '18px', fontWeight: 800, color: balanceOutstanding > 0 ? '#f59e0b' : '#64748b', display: 'block', marginTop: '4px' }}>R {Math.round(balanceOutstanding).toLocaleString()}</span>
+                                <span style={{ fontSize: '18px', fontWeight: 800, color: balanceOutstanding > 0 ? '#f59e0b' : '#64748b', display: 'block', marginTop: '4px' }}>R {formatNum2(balanceOutstanding)}</span>
                               </div>
                             </div>
 
@@ -7471,9 +7472,9 @@ export default function OrdersPage() {
                                     <td style={{ padding: '6px', fontFamily: 'monospace', color: '#0284c7' }}>{item.code || '—'}</td>
                                     <td style={{ padding: '6px' }}>{item.description}</td>
                                     <td style={{ padding: '6px', textAlign: 'center', fontWeight: 600 }}>{item.qty}</td>
-                                    <td style={{ padding: '6px', textAlign: 'right' }}>R {Math.round(Number(item.unitRetail) || 0).toLocaleString()}</td>
+                                    <td style={{ padding: '6px', textAlign: 'right' }}>R {formatNum2(Number(item.unitRetail) || 0)}</td>
                                     <td style={{ padding: '6px', textAlign: 'right', fontWeight: 600 }}>
-                                      R {Math.round((Number(item.qty) || 0) * (Number(item.unitRetail) || 0)).toLocaleString()}
+                                      R {formatNum2((Number(item.qty) || 0) * (Number(item.unitRetail) || 0))}
                                     </td>
                                   </tr>
                                 ))}
@@ -7484,15 +7485,15 @@ export default function OrdersPage() {
                               <div style={{ width: '280px', fontSize: '11.5px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 600, borderTop: '1px solid #e2e8f0', paddingTop: '6px' }}>
                                   <span>Subtotal Excl VAT:</span>
-                                  <span>R {Math.round(discountedRetail).toLocaleString()}</span>
+                                  <span>R {formatNum2(discountedRetail)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
                                   <span>VAT (15%):</span>
-                                  <span>R {Math.round(vatAmount).toLocaleString()}</span>
+                                  <span>R {formatNum2(vatAmount)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 800, fontSize: '13.5px', borderTop: '2px solid #0f172a', paddingTop: '6px', background: '#f8fafc', padding: '6px', borderRadius: '4px' }}>
                                   <span>Total Billed Incl VAT:</span>
-                                  <span>R {Math.round(finalTotalInclVat).toLocaleString()}</span>
+                                  <span>R {formatNum2(finalTotalInclVat)}</span>
                                 </div>
                               </div>
                             </div>
@@ -7573,13 +7574,13 @@ export default function OrdersPage() {
                         <DollarSign size={16} color="var(--text-info)" />
                       </div>
                       <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                        R {Math.round(orderPaidAmount).toLocaleString()}
+                        R {formatNum2(orderPaidAmount)}
                         <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-secondary)', marginLeft: '6px' }}>Paid</span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '11.5px', color: 'var(--text-secondary)', paddingTop: '6px', borderTop: '1px dashed var(--border)' }}>
-                        <span>Total: <strong>R {Math.round(finalTotalInclVat).toLocaleString()}</strong></span>
+                        <span>Total: <strong>R {formatNum2(finalTotalInclVat)}</strong></span>
                         <span style={{ color: balanceOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', fontWeight: 600 }}>
-                          Bal: R {Math.round(balanceOutstanding).toLocaleString()}
+                          Bal: R {formatNum2(balanceOutstanding)}
                         </span>
                       </div>
                     </div>
@@ -7608,8 +7609,8 @@ export default function OrdersPage() {
                       </div>
                       <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-secondary)', paddingTop: '6px', borderTop: '1px dashed var(--border)' }}>
                         {depositCleared
-                          ? `Cleared full ${effectiveDepositPercent}% required (R ${Math.round(depositRequired).toLocaleString()})`
-                          : `Requires R ${Math.round(Math.max(0, depositRequired - orderPaidAmount)).toLocaleString()} more before releasing POs`}
+                          ? `Cleared full ${effectiveDepositPercent}% required (R ${formatNum2(depositRequired)})`
+                          : `Requires R ${formatNum2(Math.max(0, depositRequired - orderPaidAmount))} more before releasing POs`}
                       </div>
                     </div>
 
@@ -7807,7 +7808,7 @@ export default function OrdersPage() {
                                   {p.notes || p.reference || '—'}
                                 </td>
                                 <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: 'var(--text-success)', fontSize: '13px' }}>
-                                  R {(Number(p.amount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  R {formatNum2((Number(p.amount) || 0))}
                                 </td>
                                 <td style={{ padding: '10px', textAlign: 'center' }}>
                                   <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px', background: 'rgba(16,185,129,0.12)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}>
@@ -7851,28 +7852,28 @@ export default function OrdersPage() {
                         <div style={{ borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
                           <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Total Quotation Value (Ex VAT):</span>
                           <strong style={{ display: 'block', fontSize: '18px', color: 'var(--text-primary)', marginTop: '2px' }}>
-                            R {Math.round(discountedRetail).toLocaleString()}
+                            R {formatNum2(discountedRetail)}
                           </strong>
                         </div>
 
                         <div style={{ borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
                           <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Gross Value ({effectiveVatPercent === 0 ? '0% VAT' : `Incl ${effectiveVatPercent}% VAT`}):</span>
                           <strong style={{ display: 'block', fontSize: '18px', color: 'var(--text-primary)', marginTop: '2px' }}>
-                            R {Math.round(finalTotalInclVat).toLocaleString()}
+                            R {formatNum2(finalTotalInclVat)}
                           </strong>
                         </div>
 
                         <div style={{ borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
                           <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Total Paid to Date:</span>
                           <strong style={{ display: 'block', fontSize: '18px', color: 'var(--text-success)', marginTop: '2px' }}>
-                            R {Math.round(orderPaidAmount).toLocaleString()}
+                            R {formatNum2(orderPaidAmount)}
                           </strong>
                         </div>
 
                         <div style={{ borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
                           <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Outstanding Balance:</span>
                           <strong style={{ display: 'block', fontSize: '18px', color: balanceOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-muted)', marginTop: '2px' }}>
-                            R {Math.round(balanceOutstanding).toLocaleString()}
+                            R {formatNum2(balanceOutstanding)}
                           </strong>
                         </div>
 
@@ -7886,7 +7887,7 @@ export default function OrdersPage() {
                           <div>
                             <span style={{ fontSize: '11px', fontWeight: 600, display: 'block' }}>{effectiveDepositPercent}% Deposit Status</span>
                             <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>
-                              {depositCleared ? 'Cleared ✓' : `Requires R ${Math.round(Math.max(0, depositRequired - orderPaidAmount)).toLocaleString()} more`}
+                              {depositCleared ? 'Cleared ✓' : `Requires R ${formatNum2(Math.max(0, depositRequired - orderPaidAmount))} more`}
                             </span>
                           </div>
                         </div>
@@ -8072,7 +8073,7 @@ export default function OrdersPage() {
                               <td style={{ padding: '10px 12px' }}>💵 Client Product Invoice</td>
                               <td style={{ padding: '10px 12px', fontFamily: 'monospace' }}>{inv.date || '—'}</td>
                               <td style={{ padding: '10px 12px', fontWeight: 600 }}>
-                                R {Number(inv.totalValue || inv.value || inv.amount || (inv.items ? inv.items.reduce((s, it) => s + ((it.qtyAction || it.qty || 0) * (it.unitPrice || it.rate || it.unitCost || 0)), 0) : 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                R {formatNum2(Number(inv.totalValue || inv.value || inv.amount || (inv.items ? inv.items.reduce((s, it) => s + ((it.qtyAction || it.qty || 0) * (it.unitPrice || it.rate || it.unitCost || 0)), 0) : 0)))}
                               </td>
 
                             </tr>
@@ -8283,7 +8284,7 @@ export default function OrdersPage() {
                   <div style={{ background: 'var(--bg-primary)', padding: '12px 16px', borderRadius: '8px', border: '1px solid var(--border)', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Retail Credited</span>
                     <span style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-danger)', display: 'block', margin: '4px 0' }}>
-                      -R {totalErpCredited.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      -R {formatNum2(totalErpCredited)}
                     </span>
                     <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>Customer credit deduction</span>
                   </div>
@@ -8291,7 +8292,7 @@ export default function OrdersPage() {
                   <div style={{ background: 'var(--bg-primary)', padding: '12px 16px', borderRadius: '8px', border: '1px solid var(--border)', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Net Order Value</span>
                     <span style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', display: 'block', margin: '4px 0' }}>
-                      R {netOrderValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      R {formatNum2(netOrderValue)}
                     </span>
                     <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>Gross order minus total ERP credits</span>
                   </div>
@@ -8384,7 +8385,7 @@ export default function OrdersPage() {
                                   </select>
                                 </td>
                                 <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-danger)', textAlign: 'right' }}>
-                                  -R {Math.abs(Number(cn.totalValue || cn.value || cn.amount || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  -R {formatNum2(Math.abs(Number(cn.totalValue || cn.value || cn.amount || 0)))}
                                 </td>
                               </tr>
                             );
@@ -8442,10 +8443,10 @@ export default function OrdersPage() {
                                 {item.description}
                               </td>
                               <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace' }}>
-                                R {item.unitRetail?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                R {formatNum2(item.unitRetail)}
                               </td>
                               <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--text-danger)', fontFamily: 'monospace' }}>
-                                -R {Math.abs(item.totalRetail || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                -R {formatNum2(Math.abs(item.totalRetail || 0))}
                               </td>
                               <td style={{ padding: '10px 12px', textAlign: 'center' }}>
                                 {item.reInvoiceIntent === 'WILL_REINVOICE' ? (
@@ -9131,15 +9132,15 @@ export default function OrdersPage() {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', fontSize: '11.5px' }}>
                     <div>
                       <span style={{ color: 'var(--text-tertiary)' }}>Cost Price:</span>
-                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>R {Math.round(selectedCatalogProduct.cost_price || 0).toLocaleString()}</div>
+                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>R {formatNum2(selectedCatalogProduct.cost_price || 0)}</div>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-tertiary)' }}>Trade Price:</span>
-                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>R {Math.round(selectedCatalogProduct.trade_price || 0).toLocaleString()}</div>
+                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>R {formatNum2(selectedCatalogProduct.trade_price || 0)}</div>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-tertiary)' }}>Retail Price:</span>
-                      <div style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {Math.round(selectedCatalogProduct.retail_price || 0).toLocaleString()}</div>
+                      <div style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {formatNum2(selectedCatalogProduct.retail_price || 0)}</div>
                     </div>
                   </div>
                 </div>

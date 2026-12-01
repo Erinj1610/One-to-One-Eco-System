@@ -1,4 +1,5 @@
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import ClientPeekCard from '../components/common/ClientPeekCard';
 import TableViewOptions from '../components/common/TableViewOptions';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -35,7 +36,7 @@ const formatCurrencyAmount = (amount, currencyCode = 'ZAR') => {
   const num = Number(amount || 0);
   const code = (currencyCode || 'ZAR').toString().trim().toUpperCase() || 'ZAR';
   const sym = CURRENCY_SYMBOLS[code] || code;
-  return `${sym} ${num.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${sym} ${formatNum2(num)}`;
 };
 
 const getZarEquivalent = (amount, obj) => {
@@ -3352,7 +3353,7 @@ export default function PurchasingPage() {
                           </div>
                         </td>
                         <td style={{ padding: '11px 14px', textAlign: 'right', color: '#0f172a', fontWeight: 700, fontSize: '12.5px', fontFamily: 'monospace' }}>
-                          R {sortedProcurementDocs.reduce((s, d) => s + (getZarEquivalent(d.total_value, d) ?? Number(d.total_value || 0)), 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2(sortedProcurementDocs.reduce((s, d) => s + (getZarEquivalent(d.total_value, d) ?? Number(d.total_value || 0)), 0))}
                         </td>
                         <td colSpan={2}></td>
                       </tr>
@@ -6009,7 +6010,7 @@ export default function PurchasingPage() {
                               {netNeeded}
                             </td>
                             <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>
-                              R {Math.round(row.unit_cost).toLocaleString()}
+                              R {formatNum2(row.unit_cost)}
                             </td>
                             <td style={{ padding: '4px' }}>
                               <input
@@ -6139,7 +6140,7 @@ export default function PurchasingPage() {
                   const totalVal = checkedRows.reduce((acc, r) => acc + (Number(r.qty) * r.unit_cost), 0);
                   return (
                     <span>
-                      Ready to record: <strong style={{ color: 'var(--text-primary)' }}>{checkedRows.length} lines</strong> across <strong style={{ color: '#3b82f6' }}>{distinctDocs.size} {manualProcDocType}(s)</strong> totaling <strong style={{ color: '#10b981' }}>R {Math.round(totalVal).toLocaleString()}</strong>
+                      Ready to record: <strong style={{ color: 'var(--text-primary)' }}>{checkedRows.length} lines</strong> across <strong style={{ color: '#3b82f6' }}>{distinctDocs.size} {manualProcDocType}(s)</strong> totaling <strong style={{ color: '#10b981' }}>R {formatNum2(totalVal)}</strong>
                     </span>
                   );
                 })()}

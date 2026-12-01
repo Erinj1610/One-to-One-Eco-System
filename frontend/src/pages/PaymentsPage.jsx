@@ -1,4 +1,5 @@
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import ClientPeekCard from '../components/common/ClientPeekCard';
 import TableViewOptions from '../components/common/TableViewOptions';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -788,7 +789,7 @@ export default function PaymentsPage() {
               {(paymentsSummary.unallocated_count || 0).toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>docs</span>
             </div>
             <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-              Unallocated balance: <strong style={{ color: '#0f172a' }}>R {(paymentsSummary.total_amount_unallocated || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+              Unallocated balance: <strong style={{ color: '#0f172a' }}>R {formatNum2((paymentsSummary.total_amount_unallocated || 0))}</strong>
             </div>
           </div>
 
@@ -842,7 +843,7 @@ export default function PaymentsPage() {
               {(paymentsSummary.fully_allocated_count || 0).toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>docs</span>
             </div>
             <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-              100% matched: <strong style={{ color: '#047857' }}>R {(paymentsSummary.total_amount_allocated || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+              100% matched: <strong style={{ color: '#047857' }}>R {formatNum2((paymentsSummary.total_amount_allocated || 0))}</strong>
             </div>
           </div>
 
@@ -869,7 +870,7 @@ export default function PaymentsPage() {
               {(paymentsSummary.total_payments_count || 0).toLocaleString()}
             </div>
             <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-              Totaling <strong style={{ color: '#0f172a' }}>R {(paymentsSummary.total_amount_synced || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+              Totaling <strong style={{ color: '#0f172a' }}>R {formatNum2((paymentsSummary.total_amount_synced || 0))}</strong>
             </div>
           </div>
         </div>
@@ -915,10 +916,10 @@ export default function PaymentsPage() {
               {/* Status Badge & Value Summary */}
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-                  R {selectedDocument.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  R {formatNum2(selectedDocument.amount)}
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-                  Allocated: <strong style={{ color: '#047857' }}>R {selectedDocument.allocated_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> | Remaining: <strong style={{ color: '#b45309' }}>R {selectedDocument.remaining_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+                  Allocated: <strong style={{ color: '#047857' }}>R {formatNum2(selectedDocument.allocated_amount)}</strong> | Remaining: <strong style={{ color: '#b45309' }}>R {formatNum2(selectedDocument.remaining_amount)}</strong>
                 </div>
               </div>
             </div>
@@ -982,7 +983,7 @@ export default function PaymentsPage() {
                           <span className="badge b-info">{a.payment_type || 'Deposit Payment'}</span>
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: '#10b981' }}>
-                          R {a.allocated_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          R {formatNum2(a.allocated_amount)}
                         </td>
                         <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>
                           {a.allocated_at ? new Date(a.allocated_at).toLocaleDateString() : '—'}
@@ -1028,7 +1029,7 @@ export default function PaymentsPage() {
                     boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
                   }}
                 >
-                  <PlusCircle size={14} /> Allocate Remaining R {selectedDocument.remaining_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  <PlusCircle size={14} /> Allocate Remaining R {formatNum2(selectedDocument.remaining_amount)}
                 </button>
               </div>
             )}
@@ -1250,7 +1251,7 @@ export default function PaymentsPage() {
                             <span className="badge b-info" style={{ fontSize: '10.5px' }}>{a.payment_type || 'Deposit Payment'}</span>
                           </td>
                           <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 700, color: '#10b981' }}>
-                            R {a.allocated_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            R {formatNum2(a.allocated_amount)}
                           </td>
                           <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>
                             {a.allocated_at ? new Date(a.allocated_at).toLocaleDateString() : '—'}
@@ -1281,7 +1282,7 @@ export default function PaymentsPage() {
                           TOTAL ALLOCATIONS ({filteredAllocations.length} records)
                         </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right', color: '#10b981' }}>
-                          R {filteredAllocations.reduce((sum, a) => sum + (Number(a.allocated_amount) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2(filteredAllocations.reduce((sum, a) => sum + (Number(a.allocated_amount) || 0), 0))}
                         </td>
                         <td colSpan={3} />
                       </tr>
@@ -1405,7 +1406,7 @@ export default function PaymentsPage() {
                             </td>
 
                             <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 800, color: 'var(--text-primary)', fontSize: '13px' }}>
-                              R {p.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              R {formatNum2(p.amount)}
                             </td>
 
                             <td style={{ padding: '12px 16px' }}>
@@ -1440,7 +1441,7 @@ export default function PaymentsPage() {
                                   {isFully ? (
                                     <>✅ Fully Allocated</>
                                   ) : isPartial ? (
-                                    <>⏳ Partially (R {p.remaining_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} left)</>
+                                    <>⏳ Partially (R {formatNum2(p.remaining_amount)} left)</>
                                   ) : (
                                     <>🚨 Needs Allocation</>
                                   )}
@@ -1497,12 +1498,12 @@ export default function PaymentsPage() {
                           TOTAL ({sortedPaymentsDocs.length} receipts shown)
                         </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--text-primary)' }}>
-                          R {sortedPaymentsDocs.reduce((sum, p) => sum + (Number(p.amount) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2(sortedPaymentsDocs.reduce((sum, p) => sum + (Number(p.amount) || 0), 0))}
                         </td>
                         <td colSpan={2} style={{ padding: '12px 16px', fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                          Allocated: <span style={{ color: '#10b981', fontWeight: 700 }}>R {sortedPaymentsDocs.reduce((sum, p) => sum + (Number(p.allocated_amount) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          Allocated: <span style={{ color: '#10b981', fontWeight: 700 }}>R {formatNum2(sortedPaymentsDocs.reduce((sum, p) => sum + (Number(p.allocated_amount) || 0), 0))}</span>
                           {' • '}
-                          Unallocated: <span style={{ color: '#f59e0b', fontWeight: 700 }}>R {sortedPaymentsDocs.reduce((sum, p) => sum + (Number(p.remaining_amount) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          Unallocated: <span style={{ color: '#f59e0b', fontWeight: 700 }}>R {formatNum2(sortedPaymentsDocs.reduce((sum, p) => sum + (Number(p.remaining_amount) || 0), 0))}</span>
                         </td>
                       </tr>
                     </tfoot>
@@ -1600,11 +1601,11 @@ export default function PaymentsPage() {
                 </div>
                 <div>
                   <span style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: 600 }}>Total Value:</span>{' '}
-                  <div style={{ color: '#0f172a', fontWeight: 800, fontFamily: 'monospace' }}>R {allocTargetItem.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+                  <div style={{ color: '#0f172a', fontWeight: 800, fontFamily: 'monospace' }}>R {formatNum2(allocTargetItem.amount)}</div>
                 </div>
                 <div>
                   <span style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: 600 }}>Available Pool:</span>{' '}
-                  <div style={{ color: '#b45309', fontWeight: 800, fontFamily: 'monospace' }}>R {(allocTargetItem.remaining_amount || allocTargetItem.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+                  <div style={{ color: '#b45309', fontWeight: 800, fontFamily: 'monospace' }}>R {formatNum2((allocTargetItem.remaining_amount || allocTargetItem.amount))}</div>
                 </div>
               </div>
 
@@ -1670,13 +1671,13 @@ export default function PaymentsPage() {
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <div style={{ fontSize: '12px', fontWeight: 700, color: cand.outstanding > 0 ? '#f59e0b' : '#10b981' }}>
-                              Outstanding: R {cand.outstanding.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              Outstanding: R {formatNum2(cand.outstanding)}
                             </div>
                             <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>
-                              Total: R {cand.total_value.toLocaleString(undefined, { minimumFractionDigits: 2 })} (Incl. VAT)
+                              Total: R {formatNum2(cand.total_value)} (Incl. VAT)
                             </div>
                             <div style={{ fontSize: '10px', color: '#6366f1', marginTop: '2px', fontWeight: 600 }}>
-                              70%: R {(cand.deposit_70 || (cand.total_value * 0.7)).toLocaleString(undefined, { minimumFractionDigits: 2 })} | 30%: R {(cand.balance_30 || (cand.total_value * 0.3)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              70%: R {formatNum2((cand.deposit_70 || (cand.total_value * 0.7)))} | 30%: R {formatNum2((cand.balance_30 || (cand.total_value * 0.3)))}
                             </div>
                           </div>
                         </div>
@@ -1735,7 +1736,7 @@ export default function PaymentsPage() {
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <div style={{ fontSize: '11.5px', fontWeight: 700, color: (ord.outstanding || 0) > 0 ? '#f59e0b' : '#10b981' }}>
-                              Outstanding: R {(ord.outstanding || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              Outstanding: R {formatNum2((ord.outstanding || 0))}
                             </div>
                             <span style={{
                               background: isSelected ? '#3b82f6' : 'var(--bg-primary)',
@@ -1839,7 +1840,7 @@ export default function PaymentsPage() {
                         <option value="">-- Choose Order --</option>
                         {availableManualOrders.map(o => (
                           <option key={o.id} value={o.id}>
-                            {o.quote_name} ({o.po_number}) — Outstanding: R {o.outstanding.toLocaleString()}
+                            {o.quote_name} ({o.po_number}) — Outstanding: R {formatNum2(o.outstanding)}
                           </option>
                         ))}
                       </select>
@@ -1899,7 +1900,7 @@ export default function PaymentsPage() {
                           className="btn btn-xs btn-outline"
                           style={{ fontSize: '10px', padding: '2px 8px', borderColor: '#6366f1', color: '#6366f1' }}
                         >
-                          70% Deposit (R {dep70.toLocaleString(undefined, { minimumFractionDigits: 2 })})
+                          70% Deposit (R {formatNum2(dep70)})
                         </button>
                         <button
                           type="button"
@@ -1907,7 +1908,7 @@ export default function PaymentsPage() {
                           className="btn btn-xs btn-outline"
                           style={{ fontSize: '10px', padding: '2px 8px', borderColor: '#8b5cf6', color: '#8b5cf6' }}
                         >
-                          30% Balance (R {bal30.toLocaleString(undefined, { minimumFractionDigits: 2 })})
+                          30% Balance (R {formatNum2(bal30)})
                         </button>
                         <button
                           type="button"
@@ -1915,7 +1916,7 @@ export default function PaymentsPage() {
                           className="btn btn-xs btn-outline"
                           style={{ fontSize: '10px', padding: '2px 8px' }}
                         >
-                          Full Outstanding (R {outVal.toLocaleString(undefined, { minimumFractionDigits: 2 })})
+                          Full Outstanding (R {formatNum2(outVal)})
                         </button>
                       </>
                     );
@@ -1926,7 +1927,7 @@ export default function PaymentsPage() {
                     className="btn btn-xs btn-outline"
                     style={{ fontSize: '10px', padding: '2px 8px' }}
                   >
-                    Max Available (R {(allocTargetItem?.remaining_amount > 0 ? allocTargetItem.remaining_amount : allocTargetItem?.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })})
+                    Max Available (R {formatNum2((allocTargetItem?.remaining_amount > 0 ? allocTargetItem.remaining_amount : allocTargetItem?.amount || 0))})
                   </button>
                 </div>
               </div>
@@ -2138,7 +2139,7 @@ export default function PaymentsPage() {
                     Flag Issue / Not Found
                   </h3>
                   <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                    Receipt: <strong style={{ color: 'var(--text-primary)' }}>{issueTargetItem.receipt_no}</strong> (R {Number(issueTargetItem.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })})
+                    Receipt: <strong style={{ color: 'var(--text-primary)' }}>{issueTargetItem.receipt_no}</strong> (R {formatNum2(Number(issueTargetItem.amount || 0))})
                   </div>
                 </div>
               </div>

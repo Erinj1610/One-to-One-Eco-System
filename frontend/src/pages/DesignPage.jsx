@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -588,11 +589,11 @@ export default function DesignPage() {
       finalSum: Math.round(finalSum),
       siteSum: Math.round(siteSum),
       commSum: Math.round(commSum),
-      subTotal: Math.round(subTotal),
-      modifierAmount: Math.round(modifierAmount),
-      standardTotal: Math.round(standardTotal),
-      reducedTotal: Math.round(reducedTotal),
-      finalTotal: Math.round(finalTotal),
+      subTotal: roundCents(subTotal),
+      modifierAmount: roundCents(modifierAmount),
+      standardTotal: roundCents(standardTotal),
+      reducedTotal: roundCents(reducedTotal),
+      finalTotal: roundCents(finalTotal),
       symbol,
       preset
     };
@@ -812,11 +813,11 @@ export default function DesignPage() {
                 {kpis.all.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
               </div>
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-info)', marginTop: '4px' }}>
-                R {kpis.all.value.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+                R {formatNum2(kpis.all.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
               </div>
               <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {kpis.all.paid.toLocaleString()}</strong></span>
-                <span>Outstanding: <strong>R {kpis.all.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong>R {formatNum2(kpis.all.paid)}</strong></span>
+                <span>Outstanding: <strong>R {formatNum2(kpis.all.outstanding)}</strong></span>
               </div>
             </div>
 
@@ -833,11 +834,11 @@ export default function DesignPage() {
                 {kpis.pending.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
               </div>
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-warning)', marginTop: '4px' }}>
-                R {kpis.pending.value.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+                R {formatNum2(kpis.pending.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
               </div>
               <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {kpis.pending.paid.toLocaleString()}</strong></span>
-                <span>Outstanding: <strong>R {kpis.pending.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong>R {formatNum2(kpis.pending.paid)}</strong></span>
+                <span>Outstanding: <strong>R {formatNum2(kpis.pending.outstanding)}</strong></span>
               </div>
             </div>
 
@@ -854,11 +855,11 @@ export default function DesignPage() {
                 {kpis.active.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
               </div>
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-success)', marginTop: '4px' }}>
-                R {kpis.active.value.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+                R {formatNum2(kpis.active.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
               </div>
               <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {kpis.active.paid.toLocaleString()}</strong></span>
-                <span>Outstanding: <strong>R {kpis.active.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong>R {formatNum2(kpis.active.paid)}</strong></span>
+                <span>Outstanding: <strong>R {formatNum2(kpis.active.outstanding)}</strong></span>
               </div>
             </div>
 
@@ -875,11 +876,11 @@ export default function DesignPage() {
                 {kpis.complete.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
               </div>
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-muted)', marginTop: '4px' }}>
-                R {kpis.complete.value.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+                R {formatNum2(kpis.complete.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
               </div>
               <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {kpis.complete.paid.toLocaleString()}</strong></span>
-                <span>Outstanding: <strong>R {kpis.complete.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong>R {formatNum2(kpis.complete.paid)}</strong></span>
+                <span>Outstanding: <strong>R {formatNum2(kpis.complete.outstanding)}</strong></span>
               </div>
             </div>
           </div>
@@ -979,13 +980,13 @@ export default function DesignPage() {
                         <td style={{ fontWeight: 500, color: 'var(--text-info)', cursor: 'pointer', textDecoration: 'underline' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${f.projectKey}`); }}>{f.projectName}</td>
                         <td style={{ color: 'var(--text-info)', cursor: 'pointer', textDecoration: 'underline' }} onClick={(e) => { e.stopPropagation(); navigate('/crm', { state: { selectedClientName: f.projectClient } }); }}>{f.projectClient}</td>
                         <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                          R {(f.feeValue || 0).toLocaleString()}
+                          R {formatNum2((f.feeValue || 0))}
                         </td>
                         <td style={{ fontWeight: 600, color: 'var(--text-success)' }}>
-                          R {(f.paid || 0).toLocaleString()}
+                          R {formatNum2((f.paid || 0))}
                         </td>
                         <td style={{ fontWeight: 600, color: (f.outstanding || 0) > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                          R {(f.outstanding || 0).toLocaleString()}
+                          R {formatNum2((f.outstanding || 0))}
                         </td>
                         <td>
                           <span className={`badge ${statusColor[f.status] || 'b-default'}`}>{f.status}</span>

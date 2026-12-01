@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { useNavigate } from 'react-router-dom';
 import { Building2, Mail, Phone, ExternalLink, Copy, Check, Users } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -131,7 +132,7 @@ export default function ClientPeekCard({ clientName, style = {}, className = '' 
             <div>
               <div style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Lifetime Value</div>
               <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-                R {Math.round(ltv).toLocaleString()}
+                R {formatNum2(ltv)}
               </div>
             </div>
             <div>

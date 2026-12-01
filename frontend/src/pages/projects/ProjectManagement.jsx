@@ -1,4 +1,5 @@
 import OneToOneLoader from '../../components/common/OneToOneLoader';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { calculateProjectStageAndProgress } from './ProjectList';
@@ -897,11 +898,11 @@ export default function ProjectManagement() {
         return {
           ...o,
           items: activeOrderItems.reduce((sum, item) => sum + (Number(item.qty) || 0), 0),
-          value: Math.round(discountedValue),
-          outstanding: Math.max(0, Math.round(discountedValue) - (o.paid || 0)),
+          value: roundCents(discountedValue),
+          outstanding: Math.max(0, roundCents(discountedValue) - (o.paid || 0)),
           itemsList: activeOrderItems,
           discount: Number(orderDiscount) || 0,
-          costValue: Math.round(totalCostTotal)
+          costValue: roundCents(totalCostTotal)
         };
       }
       return o;
@@ -909,7 +910,7 @@ export default function ProjectManagement() {
 
     updateProject(id, 'orders', updatedOrders);
     setSelectedOrderId(null);
-    alert(`Order Spreadsheet Brain Synced!\n- Billed Value: R ${Math.round(discountedValue).toLocaleString()}\n- Total Cost: R ${Math.round(totalCostTotal).toLocaleString()}\n- Recalculated dynamic project blended margins.`);
+    alert(`Order Spreadsheet Brain Synced!\n- Billed Value: R ${formatNum2(discountedValue)}\n- Total Cost: R ${formatNum2(totalCostTotal)}\n- Recalculated dynamic project blended margins.`);
   };
 
   // Toggle order status directly from Summary/Statement
@@ -1035,16 +1036,16 @@ export default function ProjectManagement() {
           </div>
           <div style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Value</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(grandContractValue).toLocaleString()}</span>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {formatNum2(grandContractValue)}</span>
           </div>
           <div style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Paid</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(grandPaidValue).toLocaleString()}</span>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {formatNum2(grandPaidValue)}</span>
           </div>
           <div style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Balance</span>
             <span style={{ fontSize: '13px', fontWeight: 700, color: grandOutstandingValue > 0 ? '#b45309' : '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>
-              R {Math.round(grandOutstandingValue).toLocaleString()}
+              R {formatNum2(grandOutstandingValue)}
             </span>
           </div>
           <div style={{ textAlign: 'center' }}>
@@ -1940,10 +1941,10 @@ export default function ProjectManagement() {
                                  </td>
                                  <td style={{ fontWeight: 500 }}>{f.name}</td>
                                  <td>{f.sqm} m²</td>
-                                 <td style={{ fontWeight: 600, color: 'white' }}>R {f.feeValue?.toLocaleString()}</td>
-                                 <td style={{ color: 'var(--text-success)' }}>R {(f.paid || 0).toLocaleString()}</td>
+                                 <td style={{ fontWeight: 600, color: 'white' }}>R {formatNum2(f.feeValue)}</td>
+                                 <td style={{ color: 'var(--text-success)' }}>R {formatNum2((f.paid || 0))}</td>
                                  <td style={{ fontWeight: 600, color: (f.outstanding || 0) > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                                   R {(f.outstanding || 0).toLocaleString()}
+                                   R {formatNum2((f.outstanding || 0))}
                                  </td>
                                  <td style={{ fontWeight: 700, color: 'var(--text-success)' }}>{f.margin || 18}%</td>
                                  <td>
@@ -2103,10 +2104,10 @@ export default function ProjectManagement() {
                                      <td style={{ fontWeight: 700, color: isLowMargin ? 'var(--text-danger)' : 'var(--text-success)' }}>
                                        {margin}% {isLowMargin && <AlertTriangle size={12} style={{ display: 'inline', marginLeft: '3px' }} />}
                                      </td>
-                                     <td style={{ fontWeight: 600 }}>R {retail.toLocaleString()}</td>
-                                     <td>R {paidVal.toLocaleString()}</td>
+                                     <td style={{ fontWeight: 600 }}>R {formatNum2(retail)}</td>
+                                     <td>R {formatNum2(paidVal)}</td>
                                      <td style={{ color: outVal > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontWeight: 600 }}>
-                                       R {outVal.toLocaleString()}
+                                       R {formatNum2(outVal)}
                                      </td>
                                      <td>
                                        <span className={`badge ${o.status === 'Complete' ? 'b-success' : o.status === 'Ongoing' || o.status === 'Processing' ? 'b-info' : o.status === 'Pending' ? 'b-warning' : 'b-default'}`}>
@@ -2158,10 +2159,10 @@ export default function ProjectManagement() {
                                          <td style={{ fontWeight: 700, color: subMargin < 39 ? 'var(--text-danger)' : 'var(--text-success)' }}>
                                            {subMargin}%
                                          </td>
-                                         <td style={{ fontWeight: 600 }}>R {subRetail.toLocaleString()}</td>
-                                         <td>R {subPaid.toLocaleString()}</td>
+                                         <td style={{ fontWeight: 600 }}>R {formatNum2(subRetail)}</td>
+                                         <td>R {formatNum2(subPaid)}</td>
                                          <td style={{ color: subOut > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontWeight: 600 }}>
-                                           R {subOut.toLocaleString()}
+                                           R {formatNum2(subOut)}
                                          </td>
                                          <td>
                                            <span className={`badge ${sub.status === 'Complete' ? 'b-success' : sub.status === 'Ongoing' || sub.status === 'Processing' ? 'b-info' : sub.status === 'Pending' ? 'b-warning' : 'b-default'}`}>
@@ -2185,9 +2186,9 @@ export default function ProjectManagement() {
                                <td colSpan={6} style={{ color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '11px' }}>
                                  TOTAL ({masterOrders.length} {masterOrders.length === 1 ? 'Master Order' : 'Master Orders'}{orders.length > masterOrders.length ? ` • ${orders.length - masterOrders.length} Phases` : ''})
                                </td>
-                               <td style={{ color: 'var(--text-primary)' }}>R {totalOrderVal.toLocaleString()}</td>
-                               <td style={{ color: 'var(--text-success)' }}>R {totalOrderPaid.toLocaleString()}</td>
-                               <td style={{ color: totalOrderOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>R {totalOrderOutstanding.toLocaleString()}</td>
+                               <td style={{ color: 'var(--text-primary)' }}>R {formatNum2(totalOrderVal)}</td>
+                               <td style={{ color: 'var(--text-success)' }}>R {formatNum2(totalOrderPaid)}</td>
+                               <td style={{ color: totalOrderOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>R {formatNum2(totalOrderOutstanding)}</td>
                                <td colSpan={2} />
                              </tr>
                            </tfoot>
@@ -2268,7 +2269,7 @@ export default function ProjectManagement() {
                                 <td style={{ padding: '8px', fontWeight: 500 }}>{pay.quote_name || 'General Spec'}</td>
                                 <td style={{ padding: '8px', color: 'var(--text-secondary)' }}>{pay.reference}</td>
                                 <td style={{ padding: '8px', textAlign: 'right', fontWeight: 600, color: 'var(--text-success)' }}>
-                                  R {Number(pay.amount || 0).toLocaleString()}
+                                  R {formatNum2(Number(pay.amount || 0))}
                                 </td>
                               </tr>
                             ));
@@ -2287,39 +2288,39 @@ export default function ProjectManagement() {
                         {/* Orders (Incl VAT) */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                           <span style={{ color: 'var(--text-secondary)' }}>Orders Billed (Incl VAT):</span>
-                          <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(totalOrderVal * 1.15).toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(totalOrderVal * 1.15)}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                           <span style={{ color: 'var(--text-success)' }}>↳ Orders Paid Received:</span>
-                          <strong style={{ color: 'var(--text-success)' }}>R {totalOrderPaid.toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(totalOrderPaid)}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
                           <span style={{ color: 'var(--text-secondary)' }}>↳ Orders Outstanding:</span>
-                          <strong style={{ color: 'var(--text-warning)' }}>R {Math.max(0, Math.round(totalOrderVal * 1.15) - totalOrderPaid).toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-warning)' }}>R {formatNum2(Math.max(0, roundCents(totalOrderVal * 1.15) - totalOrderPaid))}</strong>
                         </div>
 
                         {/* Design Fees (Incl VAT) */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                           <span style={{ color: 'var(--text-secondary)' }}>Design Fees Billed (Incl VAT):</span>
-                          <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(totalDesignVal * 1.15).toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(totalDesignVal * 1.15)}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                           <span style={{ color: 'var(--text-success)' }}>↳ Design Fees Paid Received:</span>
-                          <strong style={{ color: 'var(--text-success)' }}>R {totalDesignPaid.toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(totalDesignPaid)}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
                           <span style={{ color: 'var(--text-secondary)' }}>↳ Design Outstanding:</span>
-                          <strong style={{ color: 'var(--text-warning)' }}>R {Math.max(0, Math.round(totalDesignVal * 1.15) - totalDesignPaid).toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-warning)' }}>R {formatNum2(Math.max(0, roundCents(totalDesignVal * 1.15) - totalDesignPaid))}</strong>
                         </div>
 
                         {/* Combined Project Totals */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                           <span style={{ color: 'var(--text-success)', fontWeight: 600 }}>Total Payments Cleared:</span>
-                          <strong style={{ color: 'var(--text-success)', fontWeight: 700 }}>R {grandPaidValue.toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-success)', fontWeight: 700 }}>R {formatNum2(grandPaidValue)}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', borderTop: '2px solid var(--border)', paddingTop: '10px', fontWeight: 700 }}>
                           <span style={{ color: 'var(--text-warning)' }}>Total Outstanding Balance:</span>
-                          <strong style={{ color: 'var(--text-warning)' }}>R {Math.max(0, Math.round(grandContractValue * 1.15) - grandPaidValue).toLocaleString()}</strong>
+                          <strong style={{ color: 'var(--text-warning)' }}>R {formatNum2(Math.max(0, roundCents(grandContractValue * 1.15) - grandPaidValue))}</strong>
                         </div>
                       </div>
                     </div>
@@ -2353,24 +2354,24 @@ export default function ProjectManagement() {
                   <div className="stat-card" style={{ padding: '12px 14px', background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>Orders Pipeline</span>
                     <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-info)', marginTop: '4px' }}>
-                      Billed: R {totalOrderVal.toLocaleString()}<br />
-                      <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-success)' }}>Paid: R {totalOrderPaid.toLocaleString()}</span>
+                      Billed: R {formatNum2(totalOrderVal)}<br />
+                      <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-success)' }}>Paid: R {formatNum2(totalOrderPaid)}</span>
                     </div>
                   </div>
                   <div className="stat-card" style={{ padding: '12px 14px', background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>Design Portfolio</span>
                     <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-info)', marginTop: '4px' }}>
-                      Billed: R {totalDesignVal.toLocaleString()}<br />
-                      <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-success)' }}>Paid: R {totalDesignPaid.toLocaleString()}</span>
+                      Billed: R {formatNum2(totalDesignVal)}<br />
+                      <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-success)' }}>Paid: R {formatNum2(totalDesignPaid)}</span>
                     </div>
                   </div>
                   <div className="stat-card" style={{ padding: '12px 14px', background: 'rgba(16,185,129,0.02)', border: '1px solid rgba(16,185,129,0.2)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-success)', textTransform: 'uppercase', fontWeight: 600 }}>Grand Total Paid</span>
-                    <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-success)', marginTop: '8px' }}>R {grandPaidValue.toLocaleString()}</div>
+                    <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-success)', marginTop: '8px' }}>R {formatNum2(grandPaidValue)}</div>
                   </div>
                   <div className="stat-card" style={{ padding: '12px 14px', background: 'rgba(245,158,11,0.02)', border: '1px solid rgba(245,158,11,0.2)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-warning)', textTransform: 'uppercase', fontWeight: 600 }}>Outstanding ZAR</span>
-                    <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-warning)', marginTop: '8px' }}>R {grandOutstandingValue.toLocaleString()}</div>
+                    <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-warning)', marginTop: '8px' }}>R {formatNum2(grandOutstandingValue)}</div>
                   </div>
                   <div className="stat-card" style={{ padding: '12px 14px', background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>Product Orders Margin</span>
@@ -2406,7 +2407,7 @@ export default function ProjectManagement() {
                                  <td style={{ fontFamily: 'monospace', color: 'var(--text-info)', textDecoration: 'underline', fontWeight: 600 }}>{o.id}</td>
                                  <td style={{ fontWeight: 600 }}>{o.quote_name || 'General Spec'}</td>
                                  <td style={{ fontWeight: 500 }}>{o.supplier}</td>
-                                 <td style={{ fontWeight: 600 }}>R {(o.value || 0).toLocaleString()}</td>
+                                 <td style={{ fontWeight: 600 }}>R {formatNum2((o.value || 0))}</td>
                                  <td style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{orderMargin}%</td>
                                  <td>
                                    <span className={`badge ${o.status === 'Complete' ? 'b-success' : o.status === 'Ongoing' ? 'b-info' : o.status === 'Pending' ? 'b-warning' : 'b-default'}`}>{o.status}</span>
@@ -2442,8 +2443,8 @@ export default function ProjectManagement() {
                           {designFees.map(df => (
                              <tr key={df.id}>
                                <td style={{ fontWeight: 600, color: 'var(--text-info)' }}>{df.name}</td>
-                               <td style={{ fontWeight: 600 }}>R {(df.feeValue || 0).toLocaleString()}</td>
-                               <td style={{ color: 'var(--text-success)' }}>R {(df.paid || 0).toLocaleString()}</td>
+                               <td style={{ fontWeight: 600 }}>R {formatNum2((df.feeValue || 0))}</td>
+                               <td style={{ color: 'var(--text-success)' }}>R {formatNum2((df.paid || 0))}</td>
                                <td style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{df.margin || 18}%</td>
                                <td>
                                  <span className={`badge ${df.status === 'Approved' ? 'b-success' : 'b-default'}`}>{df.status}</span>

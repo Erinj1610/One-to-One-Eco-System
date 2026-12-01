@@ -1,4 +1,5 @@
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import TableViewOptions from '../components/common/TableViewOptions';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useStore } from '../context/StoreContext';
@@ -575,7 +576,7 @@ export default function ProductsPage() {
         supplierSku: p.sku,
         supplierUnitCost: suppCost,
         supplierDiscount: 0,
-        landedCost: Math.round((suppCost || pmCost || 0.0) * 1.15),
+        landedCost: roundCents((suppCost || pmCost || 0.0) * 1.15),
         lastUpdated: 'Jan 25, 2026',
         tiers: [
           { name: 'Retail / RRP', retailPrice: p.retail_price || 0.0, discount: 0, netRetail: p.retail_price || 0.0, margin: calculatedMargin },
@@ -1448,7 +1449,7 @@ export default function ProductsPage() {
       supplier_name: newSupplier.trim() || undefined,
       cost_price: costVal,
       retail_price: retailVal,
-      trade_price: Math.round(retailVal * 0.9),
+      trade_price: roundCents(retailVal * 0.9),
       stock_level: stockVal,
       reorder_level: reorderVal,
       family: newBrand,
@@ -2132,7 +2133,7 @@ export default function ProductsPage() {
                 {kpis.totalSku.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>SKUs</span>
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-                R {Math.round(kpis.totalVal).toLocaleString()} inventory value · {kpis.totalUnits.toLocaleString()} units
+                R {formatNum2(kpis.totalVal)} inventory value · {kpis.totalUnits.toLocaleString()} units
               </div>
             </div>
 
@@ -2216,7 +2217,7 @@ export default function ProductsPage() {
                 {kpis.avgMargin}%
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-                R {Math.round(kpis.totalMargin).toLocaleString()} total gross profit potential
+                R {formatNum2(kpis.totalMargin)} total gross profit potential
               </div>
             </div>
           </div>
@@ -2603,21 +2604,21 @@ export default function ProductsPage() {
                       {/* CONFIDENTIAL FACTORY COST (ADMIN ONLY) */}
                       {isAdmin && showSupplierCost && (
                         <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600, background: 'rgba(239, 68, 68, 0.04)', color: '#ef4444' }}>
-                          {`R ${(p.supplierCost ?? p.supplier_cost ?? p.cost_price ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                          {`R ${formatNum2((p.supplierCost ?? p.supplier_cost ?? p.cost_price ?? 0))}`}
                         </td>
                       )}
 
                       {/* PM COST PRICE (INTERNAL COST) */}
                       {visibleColumns.cost !== false && (
                         <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600 }}>
-                          {`R ${(p.unitCost || p.cost_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                          {`R ${formatNum2((p.unitCost || p.cost_price || 0))}`}
                         </td>
                       )}
 
                       {/* RRP RETAIL PRICE */}
                       {visibleColumns.retail !== false && (
                         <td style={{ verticalAlign: 'middle', textAlign: 'right', fontWeight: 600 }}>
-                          {`R ${(p.retailPrice || p.retail_price || p.recommended_retail_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                          {`R ${formatNum2((p.retailPrice || p.retail_price || p.recommended_retail_price || 0))}`}
                         </td>
                       )}
 
@@ -3233,7 +3234,7 @@ export default function ProductsPage() {
                           PM Internal Cost Price
                         </span>
                         <div style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginTop: '6px', fontFamily: 'monospace' }}>
-                          R {(activeProduct.unitCost || activeProduct.cost_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2((activeProduct.unitCost || activeProduct.cost_price || 0))}
                         </div>
                         <span style={{ fontSize: '11.5px', color: '#64748b' }}>
                           Base Cost for PMs & Quoting
@@ -3247,7 +3248,7 @@ export default function ProductsPage() {
                             <Lock size={12} /> True Factory Cost (Supplier)
                           </span>
                           <div style={{ fontSize: '22px', fontWeight: 700, color: '#ef4444', marginTop: '6px' }}>
-                            R {(activeProduct.supplierCost ?? activeProduct.supplier_cost ?? activeProduct.cost_price ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            R {formatNum2((activeProduct.supplierCost ?? activeProduct.supplier_cost ?? activeProduct.cost_price ?? 0))}
                           </div>
                           <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
                             Palladium REGULAR Local Cost
@@ -3261,10 +3262,10 @@ export default function ProductsPage() {
                           RRP Selling Price (Excl. VAT)
                         </span>
                         <div style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginTop: '6px', fontFamily: 'monospace' }}>
-                          R {(activeProduct.retailPrice || activeProduct.retail_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2((activeProduct.retailPrice || activeProduct.retail_price || 0))}
                         </div>
                         <span style={{ fontSize: '11.5px', color: '#64748b' }}>
-                          R {((activeProduct.retailPrice || activeProduct.retail_price || 0) * 1.15).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Incl. 15% VAT)
+                          R {formatNum2(((activeProduct.retailPrice || activeProduct.retail_price || 0) * 1.15))} (Incl. 15% VAT)
                         </span>
                       </div>
 
@@ -3292,7 +3293,7 @@ export default function ProductsPage() {
                               🏢 Total Stock Valuation
                             </span>
                             <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>
-                              R {(onHandVal * unitCostVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              R {formatNum2((onHandVal * unitCostVal))}
                             </div>
                             <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>
                               {onHandVal} {activeProduct.unit_of_measure || 'EA'} Physical On Hand
@@ -3695,7 +3696,7 @@ export default function ProductsPage() {
                                     </td>
                                     <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--text-info)' }}>{acc.sku}</td>
                                     <td style={{ fontWeight: 600 }}>{acc.name}</td>
-                                    <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>R {(acc.retail_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                                    <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>R {formatNum2((acc.retail_price || 0))}</td>
                                     <td style={{ textAlign: 'center', fontWeight: 700 }}>{stockQty}</td>
                                     <td style={{ textAlign: 'center' }}>
                                       <span className={`badge ${stockQty > 0 ? 'b-success' : 'b-danger'}`} style={{ fontSize: '9.5px', padding: '2px 7px' }}>

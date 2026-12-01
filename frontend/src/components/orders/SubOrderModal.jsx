@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { 
   GitBranch, 
   X, 
@@ -375,7 +376,7 @@ export default function SubOrderModal({
                           Selected: <strong>{roomSelectedCount}/{roomItems.length}</strong>
                         </span>
                         <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                          R {Math.round(roomTotalVal).toLocaleString()}
+                          R {formatNum2(roomTotalVal)}
                         </span>
                       </div>
                     </div>
@@ -416,7 +417,7 @@ export default function SubOrderModal({
                                 )}
                               </td>
                               <td style={{ width: '100px', padding: '6px 8px', textAlign: 'right', color: 'var(--text-secondary)' }}>
-                                R {unitRet.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                R {formatNum2(unitRet)}
                               </td>
                               <td style={{ width: '130px', padding: '6px 8px', textAlign: 'center' }}>
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -442,7 +443,7 @@ export default function SubOrderModal({
                                 </div>
                               </td>
                               <td style={{ width: '110px', padding: '6px 12px', textAlign: 'right', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                R {Math.round(currentAlloc * unitRet).toLocaleString()}
+                                R {formatNum2(currentAlloc * unitRet)}
                               </td>
                             </tr>
                           );
@@ -489,7 +490,7 @@ export default function SubOrderModal({
               <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: '16px' }}>
                 <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block' }}>Sub-Order Total Retail</span>
                 <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-success)' }}>
-                  R {Math.round(totalRetail).toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-secondary)' }}>Ex VAT</span>
+                  R {formatNum2(totalRetail)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-secondary)' }}>Ex VAT</span>
                 </span>
               </div>
             </div>

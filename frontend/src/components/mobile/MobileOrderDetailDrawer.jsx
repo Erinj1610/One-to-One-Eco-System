@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { 
   X, CheckCircle2, Clock, AlertTriangle, Truck, DollarSign, 
   FileText, CreditCard, ChevronRight, Package, Layers, ShieldCheck, Box
@@ -274,10 +275,10 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                             </div>
                             <div style={{ textAlign: 'right', flexShrink: 0 }}>
                               <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '13px' }}>
-                                R {Math.round(lineTotal).toLocaleString()}
+                                R {formatNum2(lineTotal)}
                               </div>
                               <div style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>
-                                {qty} × R {Math.round(retail).toLocaleString()}
+                                {qty} × R {formatNum2(retail)}
                               </div>
                             </div>
                           </div>
@@ -313,7 +314,7 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                     Payments & Receipts ({payments.length > 0 ? payments.length : (paidVal > 0 ? 1 : 0)})
                   </span>
                   <strong style={{ fontSize: '12px', color: 'var(--text-success)' }}>
-                    Total: R {Math.round(paidVal).toLocaleString()}
+                    Total: R {formatNum2(paidVal)}
                   </strong>
                 </div>
 
@@ -326,7 +327,7 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                           <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>{p.date || '—'} {p.type ? `• ${p.type}` : ''}</div>
                         </div>
                         <strong style={{ color: 'var(--text-success)', fontSize: '12.5px' }}>
-                          R {Math.round(Number(p.amount || 0)).toLocaleString()}
+                          R {formatNum2(Number(p.amount || 0))}
                         </strong>
                       </div>
                     ))}
@@ -338,7 +339,7 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                       <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Allocated to Order</div>
                     </div>
                     <strong style={{ color: 'var(--text-success)', fontSize: '12.5px' }}>
-                      R {Math.round(paidVal).toLocaleString()}
+                      R {formatNum2(paidVal)}
                     </strong>
                   </div>
                 ) : (
@@ -368,7 +369,7 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                             <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>{invDate}</div>
                           </div>
                           <strong style={{ color: 'var(--text-primary)', fontSize: '12.5px' }}>
-                            R {Math.round(invAmt).toLocaleString()}
+                            R {formatNum2(invAmt)}
                           </strong>
                         </div>
                       );
@@ -408,7 +409,7 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                   Total Contract Value (Incl VAT)
                 </span>
                 <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                  R {Math.round(valueInclVat).toLocaleString()}
+                  R {formatNum2(valueInclVat)}
                 </div>
               </div>
 
@@ -420,37 +421,37 @@ export default function MobileOrderDetailDrawer({ order, onClose }) {
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Subtotal Ex VAT</span>
                     <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '1px' }}>
-                      R {Math.round(discountedRetail).toLocaleString()}
+                      R {formatNum2(discountedRetail)}
                     </div>
                   </div>
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>15% VAT</span>
                     <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '1px' }}>
-                      R {Math.round(valueInclVat - discountedRetail).toLocaleString()}
+                      R {formatNum2(valueInclVat - discountedRetail)}
                     </div>
                   </div>
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Total Paid to Date</span>
                     <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-success)', marginTop: '1px' }}>
-                      R {Math.round(paidVal).toLocaleString()}
+                      R {formatNum2(paidVal)}
                     </div>
                   </div>
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Balance Outstanding</span>
                     <div style={{ fontSize: '14px', fontWeight: 700, color: outstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', marginTop: '1px' }}>
-                      R {Math.round(outstanding).toLocaleString()}
+                      R {formatNum2(outstanding)}
                     </div>
                   </div>
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Cost of Goods</span>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-warning)', marginTop: '1px' }}>
-                      R {Math.round(totalCost).toLocaleString()}
+                      R {formatNum2(totalCost)}
                     </div>
                   </div>
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Gross Profit & Margin</span>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: marginPct < 39 ? 'var(--text-danger)' : 'var(--text-success)', marginTop: '1px' }}>
-                      R {Math.round(grossProfit).toLocaleString()} ({marginPct}%)
+                      R {formatNum2(grossProfit)} ({marginPct}%)
                     </div>
                   </div>
                 </div>

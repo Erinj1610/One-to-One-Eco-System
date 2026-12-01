@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { Search, ChevronRight, TrendingUp, DollarSign, AlertCircle } from 'lucide-react';
 import MobileOrderDetailDrawer from './MobileOrderDetailDrawer';
 
@@ -35,21 +36,21 @@ export default function MobileSalesViewer({ orders = [], kpis, onRefresh }) {
           <div style={{ background: 'var(--bg-primary)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)' }}>
             <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Orders Value</span>
             <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-info)', marginTop: '2px' }}>
-              R {Math.round(kpis.totalVal / 1000)}k
+              R {roundCents(kpis.totalVal / 1000)}k
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-primary)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)' }}>
             <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Total Paid</span>
             <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-success)', marginTop: '2px' }}>
-              R {Math.round(kpis.totalPaid / 1000)}k
+              R {roundCents(kpis.totalPaid / 1000)}k
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-primary)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)' }}>
             <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Outstanding</span>
             <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-warning)', marginTop: '2px' }}>
-              R {Math.round((kpis.totalVal - kpis.totalPaid) / 1000)}k
+              R {roundCents((kpis.totalVal - kpis.totalPaid) / 1000)}k
             </div>
           </div>
 
@@ -165,7 +166,7 @@ export default function MobileSalesViewer({ orders = [], kpis, onRefresh }) {
                       Value (Incl)
                     </span>
                     <strong style={{ color: 'var(--text-primary)', fontSize: '12px' }}>
-                      R {Math.round(retail).toLocaleString()}
+                      R {formatNum2(retail)}
                     </strong>
                   </div>
 
@@ -174,7 +175,7 @@ export default function MobileSalesViewer({ orders = [], kpis, onRefresh }) {
                       Paid
                     </span>
                     <strong style={{ color: 'var(--text-success)', fontSize: '12px' }}>
-                      R {Math.round(paid).toLocaleString()}
+                      R {formatNum2(paid)}
                     </strong>
                   </div>
 
@@ -189,7 +190,7 @@ export default function MobileSalesViewer({ orders = [], kpis, onRefresh }) {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '2px', fontSize: '11px', color: 'var(--text-info)', fontWeight: 600 }}>
-                  <span>Outstanding: R {Math.round(balance).toLocaleString()}</span>
+                  <span>Outstanding: R {formatNum2(balance)}</span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
                     View details <ChevronRight size={13} />
                   </span>

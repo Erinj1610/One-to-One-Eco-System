@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../context/StoreContext';
 import { 
@@ -106,7 +107,7 @@ export default function CollapsibleAlertSidebar({ module, onNavigate, isCollapse
               type: 'finance',
               badge: 'PAYMENT',
               title: `Outstanding Design Fee: ${p.name}`,
-              desc: `${p.client} has an outstanding balance of R ${totalOutstanding.toLocaleString()} on design fees.`,
+              desc: `${p.client} has an outstanding balance of R ${formatNum2(totalOutstanding)} on design fees.`,
               action: 'View payment status',
               navPath: `/projects/${p.key}`
             });
@@ -237,7 +238,7 @@ export default function CollapsibleAlertSidebar({ module, onNavigate, isCollapse
                 type: 'finance',
                 badge: 'OUTSTANDING FEE',
                 title: `${df.name}`,
-                desc: `Design fee outstanding balance of R ${df.outstanding.toLocaleString()} for project ${p.name}.`,
+                desc: `Design fee outstanding balance of R ${formatNum2(df.outstanding)} for project ${p.name}.`,
                 action: 'Manage design fees',
                 navPath: '/design',
                 navState: { selectedProjectKey: p.key }
@@ -294,7 +295,7 @@ export default function CollapsibleAlertSidebar({ module, onNavigate, isCollapse
                 type: 'logistics',
                 badge: 'AWAITING DEPOSIT',
                 title: `Order Pending: ${o.id}`,
-                desc: `Order value R ${o.value.toLocaleString()} requires deposit clearance.`,
+                desc: `Order value R ${formatNum2(o.value)} requires deposit clearance.`,
                 action: 'Open order BOQ',
                 navPath: '/orders',
                 navState: { selectedOrderId: o.id, selectedProjectKey: p.key }

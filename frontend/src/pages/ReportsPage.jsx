@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useStore } from '../context/StoreContext';
 import { API_BASE } from '../api_config';
+import { formatZAR } from '../utils/currency';
 import WeeklyReportsWorkspace from '../components/reports/WeeklyReportsWorkspace';
 import { 
   TrendingUp, TrendingDown, DollarSign, Package, AlertCircle, 
@@ -556,7 +557,7 @@ export default function ReportsPage() {
 
   const formatZar = (val) => {
     if (val === undefined || val === null) return 'R 0.00';
-    return (val < 0 ? '-' : '') + 'R ' + Math.abs(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return formatZAR(val);
   };
 
   const getVarianceColor = (val, invert = false) => {

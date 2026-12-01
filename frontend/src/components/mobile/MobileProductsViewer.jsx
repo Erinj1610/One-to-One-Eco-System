@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { Search, Package, Box, Tag, AlertCircle, CheckCircle2, ChevronRight } from 'lucide-react';
 import MobileProductDetailDrawer from './MobileProductDetailDrawer';
 import { API_BASE } from '../../api_config';
@@ -171,7 +172,7 @@ export default function MobileProductsViewer({ items = [], onRefresh }) {
                 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Retail Price</span>
                   <strong style={{ color: 'var(--text-primary)', fontSize: '12.5px' }}>
-                    {retail > 0 ? `R ${Math.round(retail).toLocaleString()}` : 'Custom Quote'}
+                    {retail > 0 ? `R ${formatNum2(retail)}` : 'Custom Quote'}
                   </strong>
                 </div>
               </div>

@@ -1,4 +1,5 @@
 import SearchableFilterDropdown from '../../components/common/SearchableFilterDropdown';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import ClientPeekCard from '../../components/common/ClientPeekCard';
 import TableViewOptions from '../../components/common/TableViewOptions';
 import EmptyStateBanner from '../../components/common/EmptyStateBanner';
@@ -698,7 +699,7 @@ export default function ProjectList() {
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            R {Math.round(kpis.total.totalVal).toLocaleString()}
+            R {formatNum2(kpis.total.totalVal)}
           </div>
           <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
             {kpis.total.qty} active architectural projects
@@ -728,7 +729,7 @@ export default function ProjectList() {
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            R {Math.round(kpis.pending.totalVal).toLocaleString()}
+            R {formatNum2(kpis.pending.totalVal)}
           </div>
           <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
             {kpis.pending.qty} projects awaiting approval
@@ -758,7 +759,7 @@ export default function ProjectList() {
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            R {Math.round(kpis.active.totalVal).toLocaleString()}
+            R {formatNum2(kpis.active.totalVal)}
           </div>
           <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
             {kpis.active.qty} projects in ongoing execution
@@ -788,7 +789,7 @@ export default function ProjectList() {
             </div>
           </div>
           <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            R {Math.round(kpis.complete.totalVal).toLocaleString()}
+            R {formatNum2(kpis.complete.totalVal)}
           </div>
           <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
             {kpis.complete.qty} fully delivered projects
@@ -1151,9 +1152,9 @@ export default function ProjectList() {
                     <td style={{ padding: '12px 10px', whiteSpace: 'nowrap' }}>{grandFees} <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 500 }}>fees</span></td>
                     <td style={{ padding: '12px 10px', whiteSpace: 'nowrap' }}>{grandOrders} <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 500 }}>POs</span></td>
                     <td style={{ padding: '12px 10px', color: 'var(--text-tertiary)' }}>—</td>
-                    <td style={{ color: 'var(--text-primary)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 10px', whiteSpace: 'nowrap', fontSize: '12.5px' }}>R {Math.round(grandValue).toLocaleString()}</td>
-                    <td style={{ color: 'var(--text-success)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 10px', whiteSpace: 'nowrap', fontSize: '12.5px' }}>R {Math.round(grandPaid).toLocaleString()}</td>
-                    <td style={{ color: grandOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 10px', whiteSpace: 'nowrap', fontSize: '12.5px' }}>R {Math.round(grandOutstanding).toLocaleString()}</td>
+                    <td style={{ color: 'var(--text-primary)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 10px', whiteSpace: 'nowrap', fontSize: '12.5px' }}>R {formatNum2(grandValue)}</td>
+                    <td style={{ color: 'var(--text-success)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 10px', whiteSpace: 'nowrap', fontSize: '12.5px' }}>R {formatNum2(grandPaid)}</td>
+                    <td style={{ color: grandOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums', padding: '12px 10px', whiteSpace: 'nowrap', fontSize: '12.5px' }}>R {formatNum2(grandOutstanding)}</td>
                     <td colSpan={2} />
                   </tr>
                 </tfoot>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { 
   ArrowLeft, Phone, Mail, User, Briefcase, Calendar, 
   MapPin, Clock, DollarSign, CheckCircle2, ChevronRight, 
@@ -164,21 +165,21 @@ export default function MobileProjectDetailView({ project, onBack }) {
         <div style={{ background: 'var(--bg-primary)', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)' }}>
           <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Project Value</span>
           <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-            R {Math.round(numericFee).toLocaleString()}
+            R {formatNum2(numericFee)}
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-primary)', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)' }}>
           <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Value Paid</span>
           <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-success)', marginTop: '2px' }}>
-            R {Math.round(numericPaid).toLocaleString()}
+            R {formatNum2(numericPaid)}
           </div>
         </div>
 
         <div style={{ background: 'var(--bg-primary)', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)' }}>
           <span style={{ fontSize: '9px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Outstanding</span>
           <div style={{ fontSize: '15px', fontWeight: 800, color: numericOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', marginTop: '2px' }}>
-            R {Math.round(numericOutstanding).toLocaleString()}
+            R {formatNum2(numericOutstanding)}
           </div>
         </div>
 
@@ -264,19 +265,19 @@ export default function MobileProjectDetailView({ project, onBack }) {
                     <div>
                       <span style={{ fontSize: '8px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Fee Ex</span>
                       <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginTop: '1px' }}>
-                        R {Math.round(feeVal).toLocaleString()}
+                        R {formatNum2(feeVal)}
                       </div>
                     </div>
                     <div>
                       <span style={{ fontSize: '8px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Paid</span>
                       <div style={{ fontWeight: 700, color: 'var(--text-success)', marginTop: '1px' }}>
-                        R {Math.round(feePaid).toLocaleString()}
+                        R {formatNum2(feePaid)}
                       </div>
                     </div>
                     <div>
                       <span style={{ fontSize: '8px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Balance</span>
                       <div style={{ fontWeight: 700, color: feeBalance > 0 ? 'var(--text-warning)' : 'var(--text-success)', marginTop: '1px' }}>
-                        R {Math.round(feeBalance).toLocaleString()}
+                        R {formatNum2(feeBalance)}
                       </div>
                     </div>
                   </div>
@@ -330,19 +331,19 @@ export default function MobileProjectDetailView({ project, onBack }) {
                     <div>
                       <span style={{ fontSize: '8px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Value</span>
                       <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginTop: '1px' }}>
-                        R {Math.round(orderVal).toLocaleString()}
+                        R {formatNum2(orderVal)}
                       </div>
                     </div>
                     <div>
                       <span style={{ fontSize: '8px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Paid</span>
                       <div style={{ fontWeight: 700, color: 'var(--text-success)', marginTop: '1px' }}>
-                        R {Math.round(orderPaid).toLocaleString()}
+                        R {formatNum2(orderPaid)}
                       </div>
                     </div>
                     <div>
                       <span style={{ fontSize: '8px', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Due</span>
                       <div style={{ fontWeight: 700, color: orderBalance > 0 ? 'var(--text-warning)' : 'var(--text-success)', marginTop: '1px' }}>
-                        R {Math.round(orderBalance).toLocaleString()}
+                        R {formatNum2(orderBalance)}
                       </div>
                     </div>
                   </div>

@@ -46,41 +46,56 @@
 	<group name="FloorGroup">
 		<expression><![CDATA[$F{floor}]]></expression>
 		<groupHeader>
-			<band height="82">
-				<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-0e1f2a3b4c5d" x="0" y="0" width="555" height="21" fontName="SansSerif" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<band height="42">
+				<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-0e1f2a3b4c5d" x="0" y="0" width="555" height="21" fontName="TT Norms Regular" fontSize="8.0" bold="false" vTextAlign="Middle">
 					<property name="com.jaspersoft.studio.unit.height" value="px"/>
+					<box padding="2"/>
 					<expression><![CDATA[$F{floor}]]></expression>
 				</element>
-				<element kind="rectangle" uuid="2b3c4d5e-6f7a-8b9c-0d1e-1f2a3b4c5d6e" x="0" y="66" width="555" height="16" backcolor="#000000" mode="Opaque">
-					<pen lineWidth="0.0"/>
-				</element>
-				<element kind="staticText" uuid="3c4d5e6f-7a8b-9c0d-1e2f-2a3b4c5d6e7f" x="10" y="66" width="390" height="16" forecolor="#FFFFFF" fontName="SansSerif" fontSize="8.0" bold="true" vTextAlign="Middle">
+				<element kind="staticText" uuid="3c4d5e6f-7a8b-9c0d-1e2f-2a3b4c5d6e7f" x="0" y="21" width="400" height="21" forecolor="#FFFFFF" backcolor="#030303" mode="Opaque" fontName="TT Norms Regular" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<property name="com.jaspersoft.studio.unit.height" value="px"/>
+					<box padding="2"/>
 					<text><![CDATA[Area]]></text>
 				</element>
-				<element kind="staticText" uuid="4d5e6f7a-8b9c-0d1e-2f3a-3a4b5c6d7e8f" x="400" y="66" width="145" height="16" forecolor="#FFFFFF" fontName="SansSerif" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+				<element kind="staticText" uuid="4d5e6f7a-8b9c-0d1e-2f3a-3a4b5c6d7e8f" x="400" y="21" width="155" height="21" forecolor="#FFFFFF" backcolor="#030303" mode="Opaque" fontName="TT Norms Regular" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+					<property name="com.jaspersoft.studio.unit.height" value="px"/>
+					<box padding="2"/>
 					<text><![CDATA[Total]]></text>
 				</element>
+				<property name="com.jaspersoft.studio.layout" value="com.jaspersoft.studio.editor.layout.spreadsheet.SpreadsheetLayout"/>
 			</band>
 		</groupHeader>
 		<groupFooter>
-			<band height="20">
-				<element kind="textField" uuid="5e6f7a8b-9c0d-1e2f-3a4b-4a5b6c7d8e9f" x="10" y="14" width="390" height="16" fontName="SansSerif" fontSize="8.5" bold="true" vTextAlign="Middle">
+			<band height="21">
+				<element kind="textField" uuid="5e6f7a8b-9c0d-1e2f-3a4b-4a5b6c7d8e9f" x="0" y="0" width="400" height="21" fontName="TT Norms Regular" fontSize="10.0" bold="true" vTextAlign="Middle">
+					<property name="com.jaspersoft.studio.unit.height" value="px"/>
+					<box padding="2">
+						<topPen lineWidth="1.0"/>
+						<bottomPen lineWidth="1.0"/>
+					</box>
 					<expression><![CDATA[$F{floor} + " Subtotal :"]]></expression>
 				</element>
-				<element kind="textField" uuid="6f7a8b9c-0d1e-2f3a-4b5c-5a6b7c8d9e0f" x="400" y="14" width="145" height="16" fontName="SansSerif" fontSize="8.5" bold="true" hTextAlign="Right" vTextAlign="Middle">
+				<element kind="textField" uuid="6f7a8b9c-0d1e-2f3a-4b5c-5a6b7c8d9e0f" x="400" y="0" width="155" height="21" fontName="TT Norms Regular" fontSize="10.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+					<property name="com.jaspersoft.studio.unit.height" value="px"/>
+					<box padding="2">
+						<topPen lineWidth="1.0"/>
+						<bottomPen lineWidth="1.0"/>
+					</box>
 					<expression><![CDATA[$F{floorSubtotal}]]></expression>
 				</element>
-				<element kind="line" uuid="7a8b9c0d-1e2f-3a4b-5c6d-6a7b8c9d0e1f" x="0" y="31" width="555" height="1" forecolor="#E2E8F0"/>
+				<property name="com.jaspersoft.studio.layout" value="com.jaspersoft.studio.editor.layout.spreadsheet.SpreadsheetLayout"/>
 			</band>
 		</groupFooter>
 	</group>
 	<title height="105" splitType="Stretch">
 		<element kind="textField" uuid="3c4d5e6f-7a8b-9c0d-1e2f-3a4b5c6d7e8f" x="0" y="0" width="380" height="21" forecolor="#000000" stretchType="NoStretch" printWhenGroupChanges="FloorGroup" fontName="TT Norms Medium" fontSize="14.0" textAdjust="StretchHeight" bold="true" vTextAlign="Middle">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
+			<box padding="2"/>
 			<expression><![CDATA["Quotation"]]></expression>
 		</element>
 		<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d" x="0" y="21" width="380" height="42" forecolor="#000000" fontName="TT Norms Regular" fontSize="10.0" bold="false" vTextAlign="Top">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
+			<box padding="2"/>
 			<expression><![CDATA["Project - " + $P{OrderName}]]></expression>
 		</element>
 		<element kind="image" uuid="3a595667-dffa-4666-b8aa-a0063a7c5bcd" x="450" y="0" width="105" height="63" stretchType="NoStretch" hImageAlign="Right" vImageAlign="Middle">
@@ -89,11 +104,12 @@
 		</element>
 		<element kind="textField" uuid="576d57d9-52b6-4b05-9812-76cdcf350b75" x="0" y="63" width="380" height="21" forecolor="#000000" fontName="TT Norms Medium" fontSize="8.0" bold="true" vTextAlign="Middle">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
+			<box padding="2"/>
 			<expression><![CDATA["Date: " + $P{ReportDate}]]></expression>
 		</element>
 		<element kind="textField" uuid="4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a" x="0" y="84" width="555" height="21" forecolor="#000000" fontName="TT Norms Medium" fontSize="8.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
-			<box>
+			<box padding="2">
 				<pen lineWidth="0.25"/>
 				<topPen lineWidth="1.0"/>
 				<leftPen lineWidth="0.0"/>
@@ -102,26 +118,32 @@
 			</box>
 			<expression><![CDATA["One to One Rep : " + $P{OneOneRep} + "             Mobile : " + $P{PmPhone} + "               Email : " + $P{PmEmail}]]></expression>
 		</element>
+		<property name="com.jaspersoft.studio.layout" value="com.jaspersoft.studio.editor.layout.spreadsheet.SpreadsheetLayout"/>
 	</title>
 	<detail>
-		<band height="18" splitType="Prevent">
-			<element kind="textField" uuid="0a1b2c3d-4e5f-6a7b-8c9d-1e2f3a4b5c6d" x="10" y="12" width="390" height="18" fontName="SansSerif" fontSize="8.0" blankWhenNull="true" vTextAlign="Middle">
+		<band height="21" splitType="Prevent">
+			<element kind="textField" uuid="0a1b2c3d-4e5f-6a7b-8c9d-1e2f3a4b5c6d" x="0" y="0" width="400" height="21" fontName="TT Norms Regular" fontSize="8.0" blankWhenNull="true" vTextAlign="Middle">
+				<property name="com.jaspersoft.studio.unit.height" value="px"/>
+				<box padding="2"/>
 				<expression><![CDATA[$F{area}]]></expression>
 			</element>
-			<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-2e3f4a5b6c7d" x="400" y="12" width="145" height="18" fontName="SansSerif" fontSize="8.0" blankWhenNull="true" hTextAlign="Right" vTextAlign="Middle">
+			<element kind="textField" uuid="1a2b3c4d-5e6f-7a8b-9c0d-2e3f4a5b6c7d" x="400" y="0" width="155" height="21" fontName="TT Norms Regular" fontSize="8.0" blankWhenNull="true" hTextAlign="Right" vTextAlign="Middle">
+				<property name="com.jaspersoft.studio.unit.height" value="px"/>
+				<box padding="2"/>
 				<expression><![CDATA[$F{totalRetail}]]></expression>
 			</element>
+			<property name="com.jaspersoft.studio.layout" value="com.jaspersoft.studio.editor.layout.spreadsheet.SpreadsheetLayout"/>
 		</band>
 	</detail>
-	<pageFooter height="20">
-		<element kind="textField" uuid="e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b" x="355" y="12" width="200" height="18" fontName="SansSerif" fontSize="8.0" hTextAlign="Right" vTextAlign="Middle">
+	<pageFooter height="51" splitType="Immediate">
+		<element kind="textField" uuid="e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b" x="355" y="18" width="200" height="18" fontName="SansSerif" fontSize="8.0" hTextAlign="Right" vTextAlign="Middle">
 			<expression><![CDATA["Page " + $V{PAGE_NUMBER}]]></expression>
 		</element>
-		<element kind="textField" uuid="f2a3b4c5-d6e7-8f9a-0b1c-2d3e4f5a6b7c" x="0" y="12" width="300" height="18" fontName="SansSerif" fontSize="8.0" vTextAlign="Middle">
+		<element kind="textField" uuid="f2a3b4c5-d6e7-8f9a-0b1c-2d3e4f5a6b7c" x="0" y="20" width="300" height="18" fontName="SansSerif" fontSize="8.0" vTextAlign="Middle">
 			<expression><![CDATA["ONE:ONE Quotation — " + $P{OrderName}]]></expression>
 		</element>
 	</pageFooter>
-	<summary height="402" splitType="Prevent">
+	<summary height="402" splitType="Immediate">
 		<element kind="rectangle" uuid="a0b1c2d3-e4f5-6a7b-8c9d-0e1f2a3b4c5d" x="0" y="22" width="555" height="95">
 			<pen lineWidth="1.0" lineColor="#000000"/>
 		</element>
@@ -188,5 +210,6 @@
 		<element kind="staticText" uuid="d1e2f3a4-b5c6-7d8e-9f0a-1b2c3d4e5f6a" x="0" y="248" width="555" height="12" fontName="SansSerif" fontSize="7.0">
 			<text><![CDATA[VAT No: 4590312965 - Reg No. 2022/863083/07 - Tell No. 087 711 0660]]></text>
 		</element>
+		<property name="com.jaspersoft.studio.layout" value="com.jaspersoft.studio.editor.layout.spreadsheet.SpreadsheetLayout"/>
 	</summary>
 </jasperReport>

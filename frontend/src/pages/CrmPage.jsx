@@ -1,4 +1,5 @@
 import EmptyStateBanner from '../components/common/EmptyStateBanner';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import OneToOneLoader from '../components/common/OneToOneLoader';
 import React, { useState, useMemo, useEffect } from 'react';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
@@ -411,8 +412,8 @@ export default function CrmPage() {
         });
       });
 
-      const calculatedLtv = dynamicLtv > 0 ? Math.round(dynamicLtv) : Number(c.lifetimeRevenue || c.totalValue || 0);
-      const calculatedYtd = dynamicYtd > 0 ? Math.round(dynamicYtd) : Number(c.annualRevenue || 0);
+      const calculatedLtv = dynamicLtv > 0 ? roundCents(dynamicLtv) : Number(c.lifetimeRevenue || c.totalValue || 0);
+      const calculatedYtd = dynamicYtd > 0 ? roundCents(dynamicYtd) : Number(c.annualRevenue || 0);
 
       // Filter by Date Range if active
       let passDateFilter = true;
@@ -1005,7 +1006,7 @@ export default function CrmPage() {
                 {funnels.activeClients.length} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>accounts</span>
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-                R {Math.round(funnels.activeClients.reduce((a,c)=>a+(c.totalValue||0),0)).toLocaleString()} aggregate LTV
+                R {formatNum2(funnels.activeClients.reduce((a,c)=>a+(c.totalValue||0),0))} aggregate LTV
               </div>
             </div>
 
@@ -1181,7 +1182,7 @@ export default function CrmPage() {
                         </div>
                       </td>
                       <td style={{ fontWeight: 600, textAlign: 'center' }}>{c.projects}</td>
-                      <td style={{ fontWeight: 600 }}>R {(c.lifetimeRevenue || 0).toLocaleString()}</td>
+                      <td style={{ fontWeight: 600 }}>R {formatNum2((c.lifetimeRevenue || 0))}</td>
                       <td>{renderHealthBadge(c.health)}</td>
                       <td 
                         style={{ 
@@ -1554,7 +1555,7 @@ export default function CrmPage() {
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '4px' }}>Lifetime Value</div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>R {clientLtv.toLocaleString()}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>R {formatNum2(clientLtv)}</div>
         </div>
       </div>
 
@@ -1583,7 +1584,7 @@ export default function CrmPage() {
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
                         <span>2025 Calendar Spend (Historical)</span>
-                        <span>R {client2025Spend.toLocaleString()}</span>
+                        <span>R {formatNum2(client2025Spend)}</span>
                       </div>
                       <div style={{ height: '24px', background: 'var(--bg-secondary)', borderRadius: '6px', overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${clientLtv > 0 ? (client2025Spend / clientLtv) * 100 : 0}%`, background: 'linear-gradient(90deg, var(--text-info) 0%, rgba(24,95,165,0.7) 100%)', borderRadius: '6px', transition: 'width 0.8s ease' }}></div>
@@ -1593,7 +1594,7 @@ export default function CrmPage() {
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
                         <span>2026 YTD Spend (Active)</span>
-                        <span>R {clientYtd.toLocaleString()}</span>
+                        <span>R {formatNum2(clientYtd)}</span>
                       </div>
                       <div style={{ height: '24px', background: 'var(--bg-secondary)', borderRadius: '6px', overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${clientLtv > 0 ? (clientYtd / clientLtv) * 100 : 0}%`, background: 'linear-gradient(90deg, #22c55e 0%, rgba(34,197,94,0.7) 100%)', borderRadius: '6px', transition: 'width 0.8s ease' }}></div>
@@ -1631,8 +1632,8 @@ export default function CrmPage() {
                 <div className="section-label">Performance Indicators</div>
                 <div className="card">
                   <div className="card-body" style={{ padding: '16px' }}>
-                    <div className="kv"><span className="kv-key">YTD Spend</span><span className="kv-val" style={{ fontWeight: 700, color: '#22c55e' }}>R {clientYtd.toLocaleString()}</span></div>
-                    <div className="kv"><span className="kv-key">All-Time Spend</span><span className="kv-val" style={{ fontWeight: 700 }}>R {clientLtv.toLocaleString()}</span></div>
+                    <div className="kv"><span className="kv-key">YTD Spend</span><span className="kv-val" style={{ fontWeight: 700, color: '#22c55e' }}>R {formatNum2(clientYtd)}</span></div>
+                    <div className="kv"><span className="kv-key">All-Time Spend</span><span className="kv-val" style={{ fontWeight: 700 }}>R {formatNum2(clientLtv)}</span></div>
                     <div className="kv"><span className="kv-key">Velocity Rhythm</span><span className="kv-val">{velocityRhythm}</span></div>
                     <div className="kv">
                       <span className="kv-key">Last Completed Project</span>
@@ -2064,7 +2065,7 @@ export default function CrmPage() {
               if (oDate && oDate !== '—') {
                 systemEvents.push({
                   id: `sys-ord-${o.id || o.poNumber}`,
-                  text: `Order ${o.poNumber || o.name || ''} (${p.name}) — R ${Number(o.value || 0).toLocaleString()}`,
+                  text: `Order ${o.poNumber || o.name || ''} (${p.name}) — R ${formatNum2(Number(o.value || 0))}`,
                   date: oDate,
                   staff: 'Procurement',
                   type: 'System',
@@ -2370,15 +2371,15 @@ export default function CrmPage() {
             });
 
             return {
-              designVal: Math.round(designVal),
-              designPaid: Math.round(designPaid),
+              designVal: roundCents(designVal),
+              designPaid: roundCents(designPaid),
               designOut: Math.round(designOut),
-              orderVal: Math.round(orderVal),
-              orderPaid: Math.round(orderPaid),
+              orderVal: roundCents(orderVal),
+              orderPaid: roundCents(orderPaid),
               orderOut: Math.round(orderOut),
-              totalVal: Math.round(designVal + orderVal),
-              totalPaid: Math.round(designPaid + orderPaid),
-              totalOut: Math.round(designOut + orderOut)
+              totalVal: roundCents(designVal + orderVal),
+              totalPaid: roundCents(designPaid + orderPaid),
+              totalOut: roundCents(designOut + orderOut)
             };
           };
 
@@ -2491,19 +2492,19 @@ export default function CrmPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border)', paddingBottom: '4px' }}>
                       <span><strong>Design Fees:</strong></span>
-                      <span>R {allTimeSummary.designVal.toLocaleString()} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {allTimeSummary.designPaid.toLocaleString()})</span></span>
+                      <span>R {formatNum2(allTimeSummary.designVal)} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {formatNum2(allTimeSummary.designPaid)})</span></span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border)', paddingBottom: '4px' }}>
                       <span><strong>Product Orders:</strong></span>
-                      <span>R {allTimeSummary.orderVal.toLocaleString()} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {allTimeSummary.orderPaid.toLocaleString()})</span></span>
+                      <span>R {formatNum2(allTimeSummary.orderVal)} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {formatNum2(allTimeSummary.orderPaid)})</span></span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: 'var(--text-info)', fontSize: '13px', paddingTop: '4px' }}>
                       <span>Total Value:</span>
-                      <span>R {allTimeSummary.totalVal.toLocaleString()}</span>
+                      <span>R {formatNum2(allTimeSummary.totalVal)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                      <span>Total Paid: <strong style={{ color: 'var(--text-success)' }}>R {allTimeSummary.totalPaid.toLocaleString()}</strong></span>
-                      <span>Outstanding: <strong style={{color: allTimeSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)'}}>R {allTimeSummary.totalOut.toLocaleString()}</strong></span>
+                      <span>Total Paid: <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(allTimeSummary.totalPaid)}</strong></span>
+                      <span>Outstanding: <strong style={{color: allTimeSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)'}}>R {formatNum2(allTimeSummary.totalOut)}</strong></span>
                     </div>
                   </div>
                 </div>
@@ -2514,19 +2515,19 @@ export default function CrmPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border)', paddingBottom: '4px' }}>
                       <span><strong>Design Fees:</strong></span>
-                      <span>R {ytdSummary.designVal.toLocaleString()} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {ytdSummary.designPaid.toLocaleString()})</span></span>
+                      <span>R {formatNum2(ytdSummary.designVal)} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {formatNum2(ytdSummary.designPaid)})</span></span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border)', paddingBottom: '4px' }}>
                       <span><strong>Product Orders:</strong></span>
-                      <span>R {ytdSummary.orderVal.toLocaleString()} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {ytdSummary.orderPaid.toLocaleString()})</span></span>
+                      <span>R {formatNum2(ytdSummary.orderVal)} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {formatNum2(ytdSummary.orderPaid)})</span></span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: 'var(--text-success)', fontSize: '13px', paddingTop: '4px' }}>
                       <span>Total Value:</span>
-                      <span>R {ytdSummary.totalVal.toLocaleString()}</span>
+                      <span>R {formatNum2(ytdSummary.totalVal)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                      <span>Total Paid: <strong style={{ color: 'var(--text-success)' }}>R {ytdSummary.totalPaid.toLocaleString()}</strong></span>
-                      <span>Outstanding: <strong style={{color: ytdSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)'}}>R {ytdSummary.totalOut.toLocaleString()}</strong></span>
+                      <span>Total Paid: <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(ytdSummary.totalPaid)}</strong></span>
+                      <span>Outstanding: <strong style={{color: ytdSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)'}}>R {formatNum2(ytdSummary.totalOut)}</strong></span>
                     </div>
                   </div>
                 </div>
@@ -2538,19 +2539,19 @@ export default function CrmPage() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border)', paddingBottom: '4px' }}>
                         <span><strong>Design Fees:</strong></span>
-                        <span>R {filteredSummary.designVal.toLocaleString()} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {filteredSummary.designPaid.toLocaleString()})</span></span>
+                        <span>R {formatNum2(filteredSummary.designVal)} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {formatNum2(filteredSummary.designPaid)})</span></span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border)', paddingBottom: '4px' }}>
                         <span><strong>Product Orders:</strong></span>
-                        <span>R {filteredSummary.orderVal.toLocaleString()} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {filteredSummary.orderPaid.toLocaleString()})</span></span>
+                        <span>R {formatNum2(filteredSummary.orderVal)} <span style={{color:'var(--text-tertiary)'}}>(Paid: R {formatNum2(filteredSummary.orderPaid)})</span></span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: 'var(--text-info)', fontSize: '13px', paddingTop: '4px' }}>
                         <span>Total Value:</span>
-                        <span>R {filteredSummary.totalVal.toLocaleString()}</span>
+                        <span>R {formatNum2(filteredSummary.totalVal)}</span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                        <span>Total Paid: <strong style={{ color: 'var(--text-success)' }}>R {filteredSummary.totalPaid.toLocaleString()}</strong></span>
-                        <span>Outstanding: <strong style={{color: filteredSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)'}}>R {filteredSummary.totalOut.toLocaleString()}</strong></span>
+                        <span>Total Paid: <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(filteredSummary.totalPaid)}</strong></span>
+                        <span>Outstanding: <strong style={{color: filteredSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)'}}>R {formatNum2(filteredSummary.totalOut)}</strong></span>
                       </div>
                     </div>
                   </div>
@@ -2590,13 +2591,13 @@ export default function CrmPage() {
                           >
                             <td style={{ fontWeight: 600, color: 'var(--text-info)' }}>{p.name}</td>
                             <td>{pDateDisplay}</td>
-                            <td style={{ textAlign: 'right' }}>R {sums.designVal.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {sums.designPaid.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right', color: sums.designOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {sums.designOut.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right' }}>R {sums.orderVal.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {sums.orderPaid.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right', color: sums.orderOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {sums.orderOut.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 'bold', color: sums.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)' }}>R {sums.totalOut.toLocaleString()}</td>
+                            <td style={{ textAlign: 'right' }}>R {formatNum2(sums.designVal)}</td>
+                            <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {formatNum2(sums.designPaid)}</td>
+                            <td style={{ textAlign: 'right', color: sums.designOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {formatNum2(sums.designOut)}</td>
+                            <td style={{ textAlign: 'right' }}>R {formatNum2(sums.orderVal)}</td>
+                            <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {formatNum2(sums.orderPaid)}</td>
+                            <td style={{ textAlign: 'right', color: sums.orderOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {formatNum2(sums.orderOut)}</td>
+                            <td style={{ textAlign: 'right', fontWeight: 'bold', color: sums.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)' }}>R {formatNum2(sums.totalOut)}</td>
                           </tr>
                         );
                       })}
@@ -2604,13 +2605,13 @@ export default function CrmPage() {
                         <tr style={{ background: 'var(--bg-secondary)', fontWeight: 700, borderTop: '2px solid var(--border)' }}>
                           <td>TOTAL ({finFilteredProjects.length} Projects)</td>
                           <td>—</td>
-                          <td style={{ textAlign: 'right' }}>R {filteredSummary.designVal.toLocaleString()}</td>
-                          <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {filteredSummary.designPaid.toLocaleString()}</td>
-                          <td style={{ textAlign: 'right', color: filteredSummary.designOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {filteredSummary.designOut.toLocaleString()}</td>
-                          <td style={{ textAlign: 'right' }}>R {filteredSummary.orderVal.toLocaleString()}</td>
-                          <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {filteredSummary.orderPaid.toLocaleString()}</td>
-                          <td style={{ textAlign: 'right', color: filteredSummary.orderOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {filteredSummary.orderOut.toLocaleString()}</td>
-                          <td style={{ textAlign: 'right', color: filteredSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)' }}>R {filteredSummary.totalOut.toLocaleString()}</td>
+                          <td style={{ textAlign: 'right' }}>R {formatNum2(filteredSummary.designVal)}</td>
+                          <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {formatNum2(filteredSummary.designPaid)}</td>
+                          <td style={{ textAlign: 'right', color: filteredSummary.designOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {formatNum2(filteredSummary.designOut)}</td>
+                          <td style={{ textAlign: 'right' }}>R {formatNum2(filteredSummary.orderVal)}</td>
+                          <td style={{ textAlign: 'right', color: 'var(--text-success)' }}>R {formatNum2(filteredSummary.orderPaid)}</td>
+                          <td style={{ textAlign: 'right', color: filteredSummary.orderOut > 0 ? 'var(--text-danger)' : 'var(--text-secondary)' }}>R {formatNum2(filteredSummary.orderOut)}</td>
+                          <td style={{ textAlign: 'right', color: filteredSummary.totalOut > 0 ? 'var(--text-danger)' : 'var(--text-success)' }}>R {formatNum2(filteredSummary.totalOut)}</td>
                         </tr>
                       )}
                       {finFilteredProjects.length === 0 && (
@@ -2714,7 +2715,7 @@ export default function CrmPage() {
               <div>
                 <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 600, textTransform: 'uppercase' }}>Live Calculated Revenue (Orders + Design Fees)</div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  Lifetime Spend: <strong style={{ color: 'var(--text-primary)' }}>R {clientLtv.toLocaleString()}</strong> · YTD Spend: <strong style={{ color: 'var(--text-success)' }}>R {clientYtd.toLocaleString()}</strong>
+                  Lifetime Spend: <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(clientLtv)}</strong> · YTD Spend: <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(clientYtd)}</strong>
                 </div>
               </div>
             </div>

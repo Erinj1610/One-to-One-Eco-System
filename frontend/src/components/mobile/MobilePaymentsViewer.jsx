@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { Search, CreditCard, CheckCircle2, Clock, AlertCircle, ChevronRight } from 'lucide-react';
 import MobilePaymentDetailDrawer from './MobilePaymentDetailDrawer';
 
@@ -164,7 +165,7 @@ export default function MobilePaymentsViewer({ payments = [], summary = {}, onRe
                 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Receipt Amount</span>
                   <strong style={{ color: 'var(--text-success)', fontSize: '13px' }}>
-                    R {Math.round(amount).toLocaleString()}
+                    R {formatNum2(amount)}
                   </strong>
                 </div>
               </div>
