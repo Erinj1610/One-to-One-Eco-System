@@ -180,8 +180,14 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                             paragraph_child.tag = f"{ns_prefix}paragraph"
                             txt_elem.append(paragraph_child)
 
-                        # In JasperReports schema, textElement MUST come BEFORE textFieldExpression / patternExpression
-                        child.insert(1, txt_elem)
+                        # In JasperReports 6.x schema, child order MUST be: reportElement -> box -> textElement -> textFieldExpression/text
+                        box_idx = None
+                        for idx, existing_c in enumerate(list(child)):
+                            if existing_c.tag.endswith("box"):
+                                box_idx = idx
+                                break
+                        insert_pos = (box_idx + 1) if box_idx is not None else 1
+                        child.insert(insert_pos, txt_elem)
 
                     # Move expression to textFieldExpression or imageExpression
                     expr = None
