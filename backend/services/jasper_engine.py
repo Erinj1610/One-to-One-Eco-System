@@ -110,7 +110,12 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                         if a in child.attrib:
                             rep_elem.attrib[a] = child.attrib.pop(a)
 
-                    # In JasperReports 6.x schema, printWhenExpression is a child of reportElement!
+                    # In JasperReports 6.x schema, property and printWhenExpression are children of reportElement!
+                    for c in list(child):
+                        if c.tag.endswith("property"):
+                            child.remove(c)
+                            c.tag = f"{ns_prefix}property"
+                            rep_elem.append(c)
                     for c in list(child):
                         if c.tag.endswith("printWhenExpression"):
                             child.remove(c)
@@ -158,7 +163,7 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                                     font_val = "Monospaced"
                                 elif font_val in ["Times New Roman", "Times", "serif"]:
                                     font_val = "Serif"
-                                elif font_val in ["Arial", "Helvetica", "sans-serif"]:
+                                elif font_val not in ["Monospaced", "Serif", "SansSerif", "Dialog", "DialogInput"]:
                                     font_val = "SansSerif"
                                 f_elem.attrib["fontName"] = font_val
                             if "fontSize" in child.attrib:
