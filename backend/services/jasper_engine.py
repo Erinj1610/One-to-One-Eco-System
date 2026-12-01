@@ -264,6 +264,27 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                         band.append(c)
                     sec.append(band)
 
+    # Auto-expand band heights if any element's bottom (y + height) exceeds band height
+    # (Runs after Studio 7 section->band wrapping so all bands are covered)
+    for elem in tree.iter():
+        tag_name = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+        if tag_name == "band" and "height" in elem.attrib:
+            try:
+                band_h = int(float(elem.attrib["height"]))
+                max_bottom = band_h
+                for child in elem:
+                    for sub in child.iter():
+                        sub_name = sub.tag.split("}")[-1] if "}" in sub.tag else sub.tag
+                        if sub_name == "reportElement":
+                            ey = int(float(sub.attrib.get("y", 0)))
+                            eh = int(float(sub.attrib.get("height", 0)))
+                            if ey + eh > max_bottom:
+                                max_bottom = ey + eh
+                if max_bottom > band_h:
+                    elem.attrib["height"] = str(max_bottom)
+            except (ValueError, TypeError):
+                pass
+
     fd, temp_norm = tempfile.mkstemp(suffix=".jrxml")
     os.close(fd)
     ET.ElementTree(tree).write(temp_norm, encoding="utf-8", xml_declaration=True)
