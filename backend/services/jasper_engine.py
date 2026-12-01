@@ -105,12 +105,22 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
 
                     # Create reportElement child
                     rep_elem = ET.Element(f"{ns_prefix}reportElement")
-                    rep_attribs = ["x", "y", "width", "height", "uuid", "forecolor", "backcolor", "mode", "key"]
+                    rep_attribs = [
+                        "x", "y", "width", "height", "uuid", "forecolor", "backcolor", "mode", "key",
+                        "stretchType", "positionType", "printWhenGroupChanges",
+                        "isRemoveLineWhenBlank", "isPrintInFirstWholeBand",
+                        "isPrintWhenDetailOverflows", "isPrintRepeatedValues", "style"
+                    ]
                     for a in rep_attribs:
                         if a in child.attrib:
                             rep_elem.attrib[a] = child.attrib.pop(a)
 
-                    # In JasperReports 6.x schema, printWhenExpression is a child of reportElement!
+                    # In JasperReports 6.x schema, property and printWhenExpression are children of reportElement!
+                    for c in list(child):
+                        if c.tag.endswith("property"):
+                            child.remove(c)
+                            c.tag = f"{ns_prefix}property"
+                            rep_elem.append(c)
                     for c in list(child):
                         if c.tag.endswith("printWhenExpression"):
                             child.remove(c)
@@ -158,7 +168,7 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                                     font_val = "Monospaced"
                                 elif font_val in ["Times New Roman", "Times", "serif"]:
                                     font_val = "Serif"
-                                elif font_val in ["Arial", "Helvetica", "sans-serif"]:
+                                elif font_val not in ["Monospaced", "Serif", "SansSerif", "Dialog", "DialogInput"]:
                                     font_val = "SansSerif"
                                 f_elem.attrib["fontName"] = font_val
                             if "fontSize" in child.attrib:
@@ -175,8 +185,14 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                             paragraph_child.tag = f"{ns_prefix}paragraph"
                             txt_elem.append(paragraph_child)
 
-                        # In JasperReports schema, textElement MUST come BEFORE textFieldExpression / patternExpression
-                        child.insert(1, txt_elem)
+                        # In JasperReports 6.x schema, child order MUST be: reportElement -> box -> textElement -> textFieldExpression/text
+                        box_idx = None
+                        for idx, existing_c in enumerate(list(child)):
+                            if existing_c.tag.endswith("box"):
+                                box_idx = idx
+                                break
+                        insert_pos = (box_idx + 1) if box_idx is not None else 1
+                        child.insert(insert_pos, txt_elem)
 
                     # Move expression to textFieldExpression or imageExpression
                     expr = None
@@ -247,6 +263,27 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                         sec.remove(c)
                         band.append(c)
                     sec.append(band)
+
+    # Auto-expand band heights if any element's bottom (y + height) exceeds band height
+    # (Runs after Studio 7 section->band wrapping so all bands are covered)
+    for elem in tree.iter():
+        tag_name = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+        if tag_name == "band" and "height" in elem.attrib:
+            try:
+                band_h = int(float(elem.attrib["height"]))
+                max_bottom = band_h
+                for child in elem:
+                    for sub in child.iter():
+                        sub_name = sub.tag.split("}")[-1] if "}" in sub.tag else sub.tag
+                        if sub_name == "reportElement":
+                            ey = int(float(sub.attrib.get("y", 0)))
+                            eh = int(float(sub.attrib.get("height", 0)))
+                            if ey + eh > max_bottom:
+                                max_bottom = ey + eh
+                if max_bottom > band_h:
+                    elem.attrib["height"] = str(max_bottom)
+            except (ValueError, TypeError):
+                pass
 
     fd, temp_norm = tempfile.mkstemp(suffix=".jrxml")
     os.close(fd)

@@ -3077,7 +3077,7 @@ export default function InvoicesPage() {
                         required
                       >
                         <option value="">-- Select Destination Project --</option>
-                        {filteredManualProjects.map(p => (
+                        {filteredBatchProjects.map(p => (
                           <option key={p.key || p.id} value={p.id ? String(p.id) : (p.key || '')}>{p.name}</option>
                         ))}
                       </select>
@@ -3801,7 +3801,7 @@ export default function InvoicesPage() {
                         }}
                       >
                         <option value="">-- Choose Project --</option>
-                        {filteredBatchProjects.map(p => (
+                        {filteredManualProjects.map(p => (
                           <option key={p.key || p.id} value={p.id ? String(p.id) : (p.key || '')}>{p.name}</option>
                         ))}
                       </select>
