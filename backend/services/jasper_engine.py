@@ -105,7 +105,12 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
 
                     # Create reportElement child
                     rep_elem = ET.Element(f"{ns_prefix}reportElement")
-                    rep_attribs = ["x", "y", "width", "height", "uuid", "forecolor", "backcolor", "mode", "key"]
+                    rep_attribs = [
+                        "x", "y", "width", "height", "uuid", "forecolor", "backcolor", "mode", "key",
+                        "stretchType", "positionType", "printWhenGroupChanges",
+                        "isRemoveLineWhenBlank", "isPrintInFirstWholeBand",
+                        "isPrintWhenDetailOverflows", "isPrintRepeatedValues", "style"
+                    ]
                     for a in rep_attribs:
                         if a in child.attrib:
                             rep_elem.attrib[a] = child.attrib.pop(a)
