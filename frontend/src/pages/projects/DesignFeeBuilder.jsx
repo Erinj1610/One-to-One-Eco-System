@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { useStore } from '../../context/StoreContext';
 import { API_BASE } from '../../api_config';
 
@@ -13,7 +14,7 @@ function buildTokens({
   depositValue, archSubtotalRaw, siteSupportCost, commissioningCost,
   absoluteProjectBudget, usdConv,
 }) {
-  const fmt = (v) => (v !== undefined && v !== null && !isNaN(v)) ? `R ${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+  const fmt = (v) => (v !== undefined && v !== null && !isNaN(v)) ? `R ${formatNum2(Number(v))}` : '—';
   const fmtUSD = (v) => (v !== undefined && v !== null && !isNaN(v)) ? `$ ${(Number(v) / usdConv).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
   const today = new Date().toLocaleDateString('en-ZA', { year: 'numeric', month: 'long', day: 'numeric' });
   const proposalNum = `DFP-${Date.now().toString().slice(-6)}`;
@@ -317,7 +318,7 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
   const depositValue = ConceptCost;
   const absoluteProjectBudget = designNet + archSubtotalRaw + siteSupportCost + commissioningCost;
 
-  const formatZAR = (val) => `R${val.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+  const formatZAR = (val) => `R${formatNum2(val)}`;
   const formatUSD = (val) => `$${(val / usdConv).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
   // --- PREVIEW GENERATOR (GOOGLE DOCS BRIDGE) ---

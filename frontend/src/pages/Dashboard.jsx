@@ -1,4 +1,5 @@
 import React from 'react';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import { 
   Briefcase, 
   DollarSign, 
@@ -327,7 +328,7 @@ export default function Dashboard() {
                         </span>
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
-                        R {Math.round(pVal).toLocaleString()}
+                        R {formatNum2(pVal)}
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'center' }}>
                         <button

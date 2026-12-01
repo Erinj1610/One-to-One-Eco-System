@@ -1,4 +1,5 @@
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import ClientPeekCard from '../components/common/ClientPeekCard';
 import TableViewOptions from '../components/common/TableViewOptions';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -1717,7 +1718,7 @@ export default function InvoicesPage() {
               {invoicingSummary.total_documents.toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 500, fontFamily: 'inherit', color: '#64748b' }}>docs</span>
             </div>
             <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-              Total: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {Number(invoicingSummary.total_invoiced_value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (Excl)
+              Total: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(Number(invoicingSummary.total_invoiced_value || 0))}</strong> (Excl)
             </div>
           </div>
         </div>
@@ -1757,7 +1758,7 @@ export default function InvoicesPage() {
                   {selectedDocument.reference && (
                     <div>Project Ref: <strong style={{ color: '#0f172a' }}>{selectedDocument.reference}</strong></div>
                   )}
-                  <div>Total (Excl): <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {Number(selectedDocument.total_value_excl || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+                  <div>Total (Excl): <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(Number(selectedDocument.total_value_excl || 0))}</strong>
                     {selectedDocument.is_foreign_currency && (
                       <span style={{ fontSize: '10.5px', background: '#f8fafc', color: '#0284c7', border: '1px solid #e0f2fe', padding: '2px 6px', borderRadius: '4px', marginLeft: '6px', fontWeight: 600 }}>
                         {selectedDocument.currency_code} {Number(selectedDocument.foreign_document_subtotal || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} (@ {selectedDocument.exchange_rate})
@@ -1765,7 +1766,7 @@ export default function InvoicesPage() {
                     )}
                   </div>
                   {selectedDocument.document_discount > 0 && (
-                    <div>Doc Discount: <strong style={{ color: '#059669', fontFamily: 'monospace' }}>-R {Number(selectedDocument.document_discount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></div>
+                    <div>Doc Discount: <strong style={{ color: '#059669', fontFamily: 'monospace' }}>-R {formatNum2(Number(selectedDocument.document_discount))}</strong></div>
                   )}
                 </div>
               </div>
@@ -2048,7 +2049,7 @@ export default function InvoicesPage() {
                           {/* Unit Price Excl */}
                           <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 600 }}>
                             <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                              <span>R {Number(line.effective_unit_price_excl || line.unit_price_excl || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                              <span>R {formatNum2(Number(line.effective_unit_price_excl || line.unit_price_excl || 0))}</span>
                               {(line.line_disc_perc > 0 || (line.effective_unit_price_excl && line.effective_unit_price_excl < line.unit_price_excl)) && (
                                 <span style={{ fontSize: '9.5px', color: '#059669', fontWeight: 700 }}>
                                   {line.line_disc_perc > 0 ? `-${line.line_disc_perc}% off` : 'Discounted'}
@@ -2294,7 +2295,7 @@ export default function InvoicesPage() {
                           Document Total ({sortedDocumentLines.length} lines)
                         </td>
                         <td style={{ padding: '11px 12px', textAlign: 'right', fontWeight: 700, fontSize: '12.5px', color: '#0f172a', fontFamily: 'monospace' }}>
-                          R {totalDocVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2(totalDocVal)}
                         </td>
                         <td style={{ padding: '11px 12px', textAlign: 'center', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
                           {totalInvoicedQty}
@@ -2638,7 +2639,7 @@ export default function InvoicesPage() {
 
                           {/* Total Value */}
                           <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <div>R {Number(doc.total_value_excl || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                            <div>R {formatNum2(Number(doc.total_value_excl || 0))}</div>
                             {doc.is_foreign_currency && (
                               <div style={{ fontSize: '10px', color: '#3b82f6', fontWeight: 600 }}>
                                 {doc.currency_code} {Number(doc.foreign_document_subtotal || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -2795,7 +2796,7 @@ export default function InvoicesPage() {
                           {pageTotalLines} <span style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 500, fontFamily: 'inherit' }}>items</span> • {pageTotalUnits} <span style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 500, fontFamily: 'inherit' }}>units</span>
                         </td>
                         <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700, fontSize: '12.5px', color: '#0f172a', fontFamily: 'monospace' }}>
-                          R {pageTotalVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2(pageTotalVal)}
                         </td>
                         <td colSpan={2}></td>
                       </tr>
@@ -3196,7 +3197,7 @@ export default function InvoicesPage() {
                                 <td style={{ padding: '8px 10px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-primary)' }}>{l.item_code}</td>
                                 <td style={{ padding: '8px 10px', color: 'var(--text-secondary)', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.item_description}</td>
                                 <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700, color: '#f59e0b' }}>{l.unallocated_qty}</td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>R {Number((l.unallocated_qty || 0) * (l.unit_price_excl || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                                <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>R {formatNum2(Number((l.unallocated_qty || 0) * (l.unit_price_excl || 0)))}</td>
                                 {isOrderSelected && (
                                   <td style={{ padding: '6px 10px' }}>
                                     {status === 'matched' && (
@@ -3576,7 +3577,7 @@ export default function InvoicesPage() {
                       type="text"
                       className="form-control"
                       style={{ height: '34px', fontSize: '12px', background: 'var(--bg-secondary)', fontWeight: 600, color: 'var(--text-primary)' }}
-                      value={`R ${Number(allocTargetItem.unit_price_excl || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+                      value={`R ${formatNum2(Number(allocTargetItem.unit_price_excl || 0))}`}
                       disabled
                     />
                   </div>
@@ -4552,7 +4553,7 @@ export default function InvoicesPage() {
                               {rem}
                             </td>
                             <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>
-                              R {Math.round(row.unit_price).toLocaleString()}
+                              R {formatNum2(row.unit_price)}
                             </td>
                             <td style={{ padding: '4px' }}>
                               <input
@@ -4660,7 +4661,7 @@ export default function InvoicesPage() {
                   const totalVal = checkedRows.reduce((acc, r) => acc + (Number(r.qty_invoiced) * r.unit_price), 0);
                   return (
                     <span>
-                      Ready to record: <strong style={{ color: 'var(--text-primary)' }}>{checkedRows.length} lines</strong> across <strong style={{ color: '#f59e0b' }}>{distinctInvoices.size} invoice(s)</strong> totaling <strong style={{ color: '#10b981' }}>R {Math.round(totalVal).toLocaleString()}</strong>
+                      Ready to record: <strong style={{ color: 'var(--text-primary)' }}>{checkedRows.length} lines</strong> across <strong style={{ color: '#f59e0b' }}>{distinctInvoices.size} invoice(s)</strong> totaling <strong style={{ color: '#10b981' }}>R {formatNum2(totalVal)}</strong>
                     </span>
                   );
                 })()}

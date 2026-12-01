@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import {
   RotateCcw,
   X,
@@ -420,10 +421,10 @@ export default function ItemSwapModal({
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', paddingTop: '6px', borderTop: '1px dashed var(--border)', fontSize: '11.5px' }}>
                   <span>
-                    Baseline: <strong>{Number(item.qty) || 0}</strong> &bull; Swap Out: <strong style={{ color: 'var(--text-danger)' }}>-{effectiveSwapQty}</strong> &times; R {origRetail.toLocaleString()}
+                    Baseline: <strong>{Number(item.qty) || 0}</strong> &bull; Swap Out: <strong style={{ color: 'var(--text-danger)' }}>-{effectiveSwapQty}</strong> &times; R {formatNum2(origRetail)}
                   </span>
                   <span style={{ fontWeight: 700, color: 'var(--text-danger)' }}>
-                    -R {Math.round(minusLineVal).toLocaleString()}
+                    -R {formatNum2(minusLineVal)}
                   </span>
                 </div>
               </div>
@@ -450,9 +451,9 @@ export default function ItemSwapModal({
                   {repDesc || 'Description will appear here'}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', paddingTop: '6px', borderTop: '1px dashed var(--border)', fontSize: '11.5px' }}>
-                  <span>Qty: <strong style={{ color: 'var(--text-success)' }}>+{currentRepQty}</strong> &times; R {currentRepRetail.toLocaleString()}</span>
+                  <span>Qty: <strong style={{ color: 'var(--text-success)' }}>+{currentRepQty}</strong> &times; R {formatNum2(currentRepRetail)}</span>
                   <span style={{ fontWeight: 700, color: 'var(--text-success)' }}>
-                    +R {Math.round(plusLineVal).toLocaleString()}
+                    +R {formatNum2(plusLineVal)}
                   </span>
                 </div>
               </div>
@@ -543,7 +544,7 @@ export default function ItemSwapModal({
                         </div>
                         <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <span style={{ fontWeight: 700, color: '#10b981', fontSize: '12.5px' }}>
-                            R {Number(p.retail_price !== undefined ? p.retail_price : p.price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            R {formatNum2(Number(p.retail_price !== undefined ? p.retail_price : p.price || 0))}
                           </span>
                           <span style={{ display: 'block', fontSize: '10px', color: 'var(--text-tertiary)' }}>Retail Ex VAT</span>
                         </div>
@@ -803,7 +804,7 @@ export default function ItemSwapModal({
                 fontWeight: 700,
                 color: deltaVal > 0 ? 'var(--text-success)' : deltaVal < 0 ? 'var(--text-danger)' : 'var(--text-primary)'
               }}>
-                {deltaVal > 0 ? `+R ${Math.round(deltaVal).toLocaleString()}` : deltaVal < 0 ? `-R ${Math.abs(Math.round(deltaVal)).toLocaleString()}` : 'R 0 (Even Swap)'}
+                {deltaVal > 0 ? `+R ${formatNum2(deltaVal)}` : deltaVal < 0 ? `-R ${formatNum2(Math.abs(roundCents(deltaVal)))}` : 'R 0 (Even Swap)'}
                 <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-secondary)', marginLeft: '4px' }}>Ex VAT</span>
               </span>
             </div>

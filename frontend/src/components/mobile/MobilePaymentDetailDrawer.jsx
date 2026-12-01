@@ -1,4 +1,5 @@
 import React from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { X, CreditCard, CheckCircle2, Clock, AlertCircle, DollarSign, Calendar, User, Hash, FileText } from 'lucide-react';
 
 export default function MobilePaymentDetailDrawer({ payment, onClose }) {
@@ -65,17 +66,17 @@ export default function MobilePaymentDetailDrawer({ payment, onClose }) {
               Receipt Amount Ingested
             </span>
             <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-success)', marginTop: '4px' }}>
-              R {Math.round(amount).toLocaleString()}
+              R {formatNum2(amount)}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border)', fontSize: '12px' }}>
               <div>
                 <span style={{ color: 'var(--text-secondary)' }}>Allocated: </span>
-                <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(allocatedAmount).toLocaleString()}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(allocatedAmount)}</strong>
               </div>
               <div>
                 <span style={{ color: 'var(--text-secondary)' }}>Unallocated: </span>
                 <strong style={{ color: unallocatedAmount > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>
-                  R {Math.round(unallocatedAmount).toLocaleString()}
+                  R {formatNum2(unallocatedAmount)}
                 </strong>
               </div>
             </div>

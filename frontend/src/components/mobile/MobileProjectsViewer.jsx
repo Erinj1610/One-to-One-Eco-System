@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { useNavigate } from 'react-router-dom';
 import { Search, ChevronRight, Briefcase, DollarSign, AlertCircle, ArrowRight } from 'lucide-react';
 
@@ -185,7 +186,7 @@ export default function MobileProjectsViewer({ projects = {}, onRefresh }) {
                       Budget / Fee
                     </span>
                     <strong style={{ color: 'var(--text-primary)', fontSize: '12px' }}>
-                      R {Math.round(feeVal).toLocaleString()}
+                      R {formatNum2(feeVal)}
                     </strong>
                   </div>
 
@@ -194,7 +195,7 @@ export default function MobileProjectsViewer({ projects = {}, onRefresh }) {
                       Paid
                     </span>
                     <strong style={{ color: 'var(--text-success)', fontSize: '12px' }}>
-                      R {Math.round(paidVal).toLocaleString()}
+                      R {formatNum2(paidVal)}
                     </strong>
                   </div>
 
@@ -203,7 +204,7 @@ export default function MobileProjectsViewer({ projects = {}, onRefresh }) {
                       Outstanding
                     </span>
                     <strong style={{ color: outstanding > 0 ? 'var(--text-warning)' : 'var(--text-success)', fontSize: '12px' }}>
-                      R {Math.round(outstanding).toLocaleString()}
+                      R {formatNum2(outstanding)}
                     </strong>
                   </div>
                 </div>

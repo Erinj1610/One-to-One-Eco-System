@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { 
   History, 
   RotateCcw, 
@@ -264,7 +265,7 @@ export default function AuditHistoryTab({
             <DollarSign size={15} color={kpis.netVariance > 0 ? '#f59e0b' : kpis.netVariance < 0 ? '#10b981' : '#64748b'} />
           </div>
           <div style={{ fontSize: '19px', fontWeight: 800, color: kpis.netVariance > 0 ? '#d97706' : kpis.netVariance < 0 ? '#059669' : '#0f172a' }}>
-            {kpis.netVariance > 0 ? `+R ${Math.round(kpis.netVariance).toLocaleString()}` : kpis.netVariance < 0 ? `-R ${Math.abs(Math.round(kpis.netVariance)).toLocaleString()}` : 'R 0.00'}
+            {kpis.netVariance > 0 ? `+R ${formatNum2(kpis.netVariance)}` : kpis.netVariance < 0 ? `-R ${formatNum2(Math.abs(roundCents(kpis.netVariance)))}` : 'R 0.00'}
             <span style={{ fontSize: '11px', fontWeight: 500, color: '#64748b', marginLeft: '6px' }}>Ex VAT</span>
           </div>
           <div style={{ marginTop: '6px', fontSize: '11px', color: '#64748b', borderTop: '1px dashed #e2e8f0', paddingTop: '6px' }}>
@@ -300,7 +301,7 @@ export default function AuditHistoryTab({
             {kpis.subOrdersCount} <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>Phases Spawned</span>
           </div>
           <div style={{ marginTop: '6px', fontSize: '11px', color: '#64748b', borderTop: '1px dashed #e2e8f0', paddingTop: '6px' }}>
-            Allocated value: <strong>R {Math.round(kpis.subOrdersVal).toLocaleString()}</strong>
+            Allocated value: <strong>R {formatNum2(kpis.subOrdersVal)}</strong>
           </div>
         </div>
 
@@ -717,12 +718,12 @@ export default function AuditHistoryTab({
                       </div>
                       <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px', lineHeight: 1.3 }}>
                         {meta.original_unit_retail 
-                          ? `R ${Number(meta.original_unit_retail).toLocaleString(undefined, { minimumFractionDigits: 2 })} ea` 
+                          ? `R ${formatNum2(Number(meta.original_unit_retail))} ea` 
                           : log.item_description || 'Original fixture specification'}
                       </div>
                       {log.previous_value && (
                         <div style={{ fontSize: '11px', color: '#dc2626', fontWeight: 600, marginTop: '4px' }}>
-                          Total Deducted: -R {Math.abs(Number(log.previous_value)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          Total Deducted: -R {formatNum2(Math.abs(Number(log.previous_value)))}
                         </div>
                       )}
                     </div>
@@ -754,7 +755,7 @@ export default function AuditHistoryTab({
                           border: '1px solid',
                           borderColor: log.delta_value > 0 ? '#fde68a' : log.delta_value < 0 ? '#bbf7d0' : '#e2e8f0'
                         }}>
-                          {log.delta_value > 0 ? `+R ${Math.round(log.delta_value).toLocaleString()}` : log.delta_value < 0 ? `-R ${Math.abs(Math.round(log.delta_value)).toLocaleString()}` : 'R 0.00'}
+                          {log.delta_value > 0 ? `+R ${formatNum2(log.delta_value)}` : log.delta_value < 0 ? `-R ${formatNum2(Math.abs(roundCents(log.delta_value)))}` : 'R 0.00'}
                         </span>
                       )}
                     </div>
@@ -779,12 +780,12 @@ export default function AuditHistoryTab({
                       </div>
                       <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px', lineHeight: 1.3 }}>
                         {meta.replacement_unit_retail 
-                          ? `R ${Number(meta.replacement_unit_retail).toLocaleString(undefined, { minimumFractionDigits: 2 })} ea` 
+                          ? `R ${formatNum2(Number(meta.replacement_unit_retail))} ea` 
                           : 'Replacement fixture specification'}
                       </div>
                       {log.new_value && (
                         <div style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600, marginTop: '4px' }}>
-                          Total Added: +R {Math.abs(Number(log.new_value)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          Total Added: +R {formatNum2(Math.abs(Number(log.new_value)))}
                         </div>
                       )}
                     </div>
@@ -816,7 +817,7 @@ export default function AuditHistoryTab({
                       <div style={{ textAlign: 'right' }}>
                         <span style={{ fontSize: '10.5px', color: '#6b21a8', display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Allocated Contract Value</span>
                         <span style={{ fontSize: '15px', fontWeight: 800, color: '#581c87' }}>
-                          R {Math.round(Number(meta.sub_order_value)).toLocaleString()}
+                          R {formatNum2(Number(meta.sub_order_value))}
                         </span>
                       </div>
                     )}
@@ -847,7 +848,7 @@ export default function AuditHistoryTab({
                     {log.delta_value && (
                       <div style={{ textAlign: 'right' }}>
                         <span style={{ fontSize: '15px', fontWeight: 800, color: '#15803d' }}>
-                          +R {Math.abs(Number(log.delta_value)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          +R {formatNum2(Math.abs(Number(log.delta_value)))}
                         </span>
                       </div>
                     )}

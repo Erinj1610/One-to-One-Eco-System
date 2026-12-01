@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { useNavigate } from 'react-router-dom';
 import {
   FileSpreadsheet,
@@ -40,7 +41,7 @@ const DIVISIONS = [
 ];
 
 const fmtZAR = (v) =>
-  `R ${Number(v || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `R ${formatNum2(Number(v || 0))}`;
 
 export default function WeeklyReportsWorkspace({ initialMode = 'reports' }) {
   const navigate = useNavigate();

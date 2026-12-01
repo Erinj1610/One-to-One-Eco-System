@@ -1,4 +1,5 @@
 import React from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { X, FileText, CheckCircle2, Clock, AlertCircle, DollarSign, Calendar, User, Hash, Layers } from 'lucide-react';
 
 export default function MobileInvoiceDetailDrawer({ invoice, onClose }) {
@@ -61,16 +62,16 @@ export default function MobileInvoiceDetailDrawer({ invoice, onClose }) {
               Invoice Total Amount
             </span>
             <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '4px' }}>
-              R {Math.round(amount).toLocaleString()}
+              R {formatNum2(amount)}
             </div>
             <div style={{ display: 'flex', gap: '16px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border)', fontSize: '12px' }}>
               <div>
                 <span style={{ color: 'var(--text-secondary)' }}>Net Ex VAT: </span>
-                <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(amount / 1.15).toLocaleString()}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(amount / 1.15)}</strong>
               </div>
               <div>
                 <span style={{ color: 'var(--text-secondary)' }}>15% VAT: </span>
-                <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(amount - (amount / 1.15)).toLocaleString()}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(amount - (amount / 1.15))}</strong>
               </div>
             </div>
           </div>
@@ -118,11 +119,11 @@ export default function MobileInvoiceDetailDrawer({ invoice, onClose }) {
                     <div key={idx} style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '8px', fontSize: '12px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-info)' }}>{sku}</span>
-                        <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(lineTotal).toLocaleString()}</strong>
+                        <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(lineTotal)}</strong>
                       </div>
                       {desc && <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>{desc}</div>}
                       <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                        {qty} unit(s) @ R {price.toLocaleString()}
+                        {qty} unit(s) @ R {formatNum2(price)}
                       </div>
                     </div>
                   );

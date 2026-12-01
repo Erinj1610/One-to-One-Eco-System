@@ -1,5 +1,6 @@
 // Bump chunk v1.0.1
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import ClientPeekCard from '../components/common/ClientPeekCard';
 import TableViewOptions from '../components/common/TableViewOptions';
 import EmptyStateBanner from '../components/common/EmptyStateBanner';
@@ -1397,8 +1398,8 @@ export default function SalesTracker() {
             orderSupplierCostTotal += q * suppCost;
           });
 
-          const resolvedCostValue = o.costValue !== undefined && o.costValue !== null ? Number(o.costValue) : Math.round(orderCostTotal);
-          const resolvedSupplierCostValue = orderSupplierCostTotal > 0 ? Math.round(orderSupplierCostTotal) : resolvedCostValue;
+          const resolvedCostValue = o.costValue !== undefined && o.costValue !== null ? Number(o.costValue) : roundCents(orderCostTotal);
+          const resolvedSupplierCostValue = orderSupplierCostTotal > 0 ? roundCents(orderSupplierCostTotal) : resolvedCostValue;
 
           list.push({
             ...o,
@@ -2550,11 +2551,11 @@ export default function SalesTracker() {
           status: orderStatus,
           eta: orderEta,
           items: itemsCount,
-          value: Math.round(discountedValue),
-          costValue: Math.round(totalCostTotal),
+          value: roundCents(discountedValue),
+          costValue: roundCents(totalCostTotal),
           discount: Number(orderDiscount) || 0,
           paid: Number(orderPaidAmount) || 0,
-          outstanding: Math.round(balanceOutstanding),
+          outstanding: roundCents(balanceOutstanding),
           itemsList: activeOrderItems,
           // Save order-specific adjusted metadata fields
           clientCompany,
@@ -2664,7 +2665,7 @@ export default function SalesTracker() {
           stock_available: Number(item.stock_available ?? item.stockAvailable ?? 0),
           is_credit: !!(item.isCredit || item.is_credit),
           item_type: item.itemType || item.item_type || "Hardware",
-          sort_order: Math.round(Number(item.sortOrder !== undefined ? item.sortOrder : (item.sort_order !== undefined ? item.sort_order : idx)) || 0)
+          sort_order: roundCents(Number(item.sortOrder !== undefined ? item.sortOrder : (item.sort_order !== undefined ? item.sort_order : idx)) || 0)
         }));
 
         const batchRes = await fetch(`${API_BASE}/api/orders/${selectedOrderId}/items/batch`, {
@@ -2736,7 +2737,7 @@ export default function SalesTracker() {
       }
     })();
 
-    alert(`Quotation Workspace Brain Synced & Saved to Cloud SQL!\n- Billed Value: R ${Math.round(discountedValue).toLocaleString()}\n- Total Cost: R ${Math.round(totalCostTotal).toLocaleString()}\n- Recalculated dynamic project blended margins to ${blendedMargin}%.`);
+    alert(`Quotation Workspace Brain Synced & Saved to Cloud SQL!\n- Billed Value: R ${formatNum2(discountedValue)}\n- Total Cost: R ${formatNum2(totalCostTotal)}\n- Recalculated dynamic project blended margins to ${blendedMargin}%.`);
     setSelectedOrderId(null);
   };
 
@@ -3802,7 +3803,7 @@ export default function SalesTracker() {
                 id: ref,
                 project: newOrder.projectName || projObj.projName,
                 client: newOrder.clientCompany || projObj.clientCompany || '—',
-                amount: `R ${Math.round(totalValue).toLocaleString()}`,
+                amount: `R ${formatNum2(totalValue)}`,
                 issued: date,
                 due: date,
                 status: 'Unpaid',
@@ -4171,7 +4172,7 @@ export default function SalesTracker() {
       // e.g. "Singita (Gym Lighting)" -> project: "Singita", quote: "Gym Lighting"
       let parsedProjPart = '';
       let parsedQuotePart = '';
-      const parenMatch = rawName.match(/^(.*?)\((.*?)\)(.*)$/);
+      const parenMatch = rawName.match(/^(.*)\((.*)\)(.*)$/);
       if (parenMatch) {
         parsedProjPart = parenMatch[1].trim();
         parsedQuotePart = (parenMatch[2] + ' ' + (parenMatch[3] || '')).trim();
@@ -4842,11 +4843,11 @@ export default function SalesTracker() {
                 </span>
               </div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', fontFamily: 'monospace' }}>
-                R {kpis.all.value.toLocaleString()}
+                R {formatNum2(kpis.all.value)}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: '6px' }}>
-                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {kpis.all.paid.toLocaleString()}</strong></span>
-                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {kpis.all.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(kpis.all.paid)}</strong></span>
+                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {formatNum2(kpis.all.outstanding)}</strong></span>
               </div>
             </div>
 
@@ -4881,11 +4882,11 @@ export default function SalesTracker() {
                 </span>
               </div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', fontFamily: 'monospace' }}>
-                R {kpis.pending.value.toLocaleString()}
+                R {formatNum2(kpis.pending.value)}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: '6px' }}>
-                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {kpis.pending.paid.toLocaleString()}</strong></span>
-                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {kpis.pending.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(kpis.pending.paid)}</strong></span>
+                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {formatNum2(kpis.pending.outstanding)}</strong></span>
               </div>
             </div>
 
@@ -4920,11 +4921,11 @@ export default function SalesTracker() {
                 </span>
               </div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', fontFamily: 'monospace' }}>
-                R {kpis.active.value.toLocaleString()}
+                R {formatNum2(kpis.active.value)}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: '6px' }}>
-                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {kpis.active.paid.toLocaleString()}</strong></span>
-                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {kpis.active.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(kpis.active.paid)}</strong></span>
+                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {formatNum2(kpis.active.outstanding)}</strong></span>
               </div>
             </div>
 
@@ -4959,11 +4960,11 @@ export default function SalesTracker() {
                 </span>
               </div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', fontFamily: 'monospace' }}>
-                R {kpis.complete.value.toLocaleString()}
+                R {formatNum2(kpis.complete.value)}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: '6px' }}>
-                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {kpis.complete.paid.toLocaleString()}</strong></span>
-                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {kpis.complete.outstanding.toLocaleString()}</strong></span>
+                <span>Paid: <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(kpis.complete.paid)}</strong></span>
+                <span>Bal: <strong style={{ color: '#64748b', fontFamily: 'monospace' }}>R {formatNum2(kpis.complete.outstanding)}</strong></span>
               </div>
             </div>
           </div>
@@ -5364,10 +5365,10 @@ export default function SalesTracker() {
                             {margin}% {isLowMargin && !isSupplierMarginMode && <AlertTriangle size={12} style={{ display: 'inline', marginLeft: '3px' }} />}
                             {isSupplierMarginMode && <Lock size={11} style={{ display: 'inline', marginLeft: '4px' }} />}
                           </td>
-                          <td style={{ fontWeight: 600 }}>R {retail.toLocaleString()}</td>
-                          <td style={{ color: 'var(--text-success)' }}>R {(o.paid || 0).toLocaleString()}</td>
+                          <td style={{ fontWeight: 600 }}>R {formatNum2(retail)}</td>
+                          <td style={{ color: 'var(--text-success)' }}>R {formatNum2((o.paid || 0))}</td>
                           <td style={{ fontWeight: 600, color: (o.outstanding || 0) > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                            R {(o.outstanding || 0).toLocaleString()}
+                            R {formatNum2((o.outstanding || 0))}
                           </td>
                           <td>
                             <span className={`badge ${statusColor[o.status] || 'b-default'}`}>{o.status}</span>
@@ -5453,10 +5454,10 @@ export default function SalesTracker() {
                               <td style={{ fontWeight: 700, color: subMargin < 39 ? 'var(--text-danger)' : 'var(--text-success)' }}>
                                 {subMargin}%
                               </td>
-                              <td style={{ fontWeight: 600 }}>R {subRetail.toLocaleString()}</td>
-                              <td style={{ color: 'var(--text-success)' }}>R {(sub.paid || 0).toLocaleString()}</td>
+                              <td style={{ fontWeight: 600 }}>R {formatNum2(subRetail)}</td>
+                              <td style={{ color: 'var(--text-success)' }}>R {formatNum2((sub.paid || 0))}</td>
                               <td style={{ fontWeight: 600, color: (sub.outstanding || 0) > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                                R {(sub.outstanding || 0).toLocaleString()}
+                                R {formatNum2((sub.outstanding || 0))}
                               </td>
                               <td>
                                 <span className={`badge ${statusColor[sub.status] || 'b-default'}`}>{sub.status}</span>
@@ -5608,13 +5609,13 @@ export default function SalesTracker() {
                   <div style={{ background: 'var(--bg-primary)', padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border)', textAlign: 'right' }}>
                     <div style={{ fontSize: '10px', textTransform: 'uppercase', color: 'var(--text-tertiary)', fontWeight: 700 }}>Total Order Value (Ex-VAT)</div>
                     <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                      R {preDepositOrders.reduce((sum, o) => sum + (Number(o.value) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      R {formatNum2(preDepositOrders.reduce((sum, o) => sum + (Number(o.value) || 0), 0))}
                     </div>
                   </div>
                   <div style={{ background: 'var(--bg-primary)', padding: '8px 14px', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.4)', textAlign: 'right' }}>
                     <div style={{ fontSize: '10px', textTransform: 'uppercase', color: '#f59e0b', fontWeight: 700 }}>Projected Deposit (Ex-VAT)</div>
                     <div style={{ fontSize: '16px', fontWeight: 800, color: '#f59e0b' }}>
-                      R {preDepositOrders.reduce((sum, o) => sum + getOrderDepositInfo(o).depositValue, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      R {formatNum2(preDepositOrders.reduce((sum, o) => sum + getOrderDepositInfo(o).depositValue, 0))}
                     </div>
                   </div>
                   <div style={{ background: 'var(--bg-primary)', padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border)', textAlign: 'right' }}>
@@ -5801,10 +5802,10 @@ export default function SalesTracker() {
                             {div}
                           </td>
                           <td style={{ fontWeight: 600, textAlign: 'right', color: 'var(--text-primary)' }}>
-                            R {retail.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            R {formatNum2(retail)}
                           </td>
                           <td style={{ fontWeight: 700, textAlign: 'right', color: '#f59e0b', background: 'rgba(245, 158, 11, 0.03)' }}>
-                            <div>R {depVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                            <div>R {formatNum2(depVal)}</div>
                             <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 600 }}>({depPct}% deposit)</span>
                           </td>
                           <td style={{ textAlign: 'center' }}>
@@ -6115,7 +6116,7 @@ export default function SalesTracker() {
                     </div>
                     <div style={{ textAlign: 'center', borderRight: '1px solid #f1f5f9', paddingRight: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Order Value</span>
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(valueInclVat).toLocaleString()}</span>
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {formatNum2(valueInclVat)}</span>
                     </div>
                     {totalCreditVal > 0 && (
                       <div 
@@ -6124,16 +6125,16 @@ export default function SalesTracker() {
                         title="Click to view Credited Items & Returns"
                       >
                         <span style={{ fontSize: '9px', color: '#b91c1c', textTransform: 'uppercase', display: 'block', fontWeight: 700, letterSpacing: '0.04em' }}>Credits</span>
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#b91c1c', display: 'block', marginTop: '1px', fontFamily: 'monospace' }}>-R {Math.round(totalCreditVal).toLocaleString()}</span>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#b91c1c', display: 'block', marginTop: '1px', fontFamily: 'monospace' }}>-R {formatNum2(totalCreditVal)}</span>
                       </div>
                     )}
                     <div style={{ textAlign: 'center', borderRight: '1px solid #f1f5f9', paddingRight: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Paid</span>
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(orderPaidAmount).toLocaleString()}</span>
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {formatNum2(orderPaidAmount)}</span>
                     </div>
                     <div style={{ textAlign: 'center', borderRight: '1px solid #f1f5f9', paddingRight: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Outstanding</span>
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: balanceOutstanding > 0 ? '#b45309' : '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {Math.round(balanceOutstanding).toLocaleString()}</span>
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: balanceOutstanding > 0 ? '#b45309' : '#0f172a', display: 'block', marginTop: '2px', fontFamily: 'monospace' }}>R {formatNum2(balanceOutstanding)}</span>
                     </div>
                     <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                       <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'uppercase', display: 'block', fontWeight: 600, letterSpacing: '0.04em' }}>Margin</span>
@@ -6840,8 +6841,8 @@ export default function SalesTracker() {
                                         )}
                                       </div>
                                     </td>
-                                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {Math.round(item.unitRetail || 0).toLocaleString()}</td>
-                                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {Math.round(item.qty * (item.unitRetail || 0)).toLocaleString()}</td>
+                                    <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(item.unitRetail || 0)}</td>
+                                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(item.qty * (item.unitRetail || 0))}</td>
                                     <td style={{ borderRight: '1px solid var(--border-strong)', padding: '4px 6px', verticalAlign: 'middle' }}>
                                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '10px' }}>
                                         {/* Procured Badge */}
@@ -6878,10 +6879,10 @@ export default function SalesTracker() {
                                     {activeTab === 'order' && (
                                       <>
                                         <td style={{ textAlign: 'right', fontFamily: 'monospace', color: isSupplierMarginMode ? '#ef4444' : 'inherit' }}>
-                                          R {Math.round(effectiveUnitCost).toLocaleString()}
+                                          R {formatNum2(effectiveUnitCost)}
                                         </td>
                                         <td style={{ textAlign: 'right', fontFamily: 'monospace', color: isSupplierMarginMode ? '#ef4444' : 'inherit' }}>
-                                          R {Math.round(item.qty * effectiveUnitCost).toLocaleString()}
+                                          R {formatNum2(item.qty * effectiveUnitCost)}
                                         </td>
                                         <td style={{ textAlign: 'center', fontWeight: 700, color: isSupplierMarginMode ? '#ef4444' : (isLowMargin ? 'var(--text-danger)' : 'var(--text-success)') }}>
                                           {Math.round(lineMargin)}%
@@ -6960,7 +6961,7 @@ export default function SalesTracker() {
                                           {receivedDateVal || '—'}
                                         </td>
                                         <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, borderRight: '1px solid var(--border-strong)', color: 'var(--text-success)', paddingRight: '10px' }}>
-                                          R {Math.round(calculatedValueReceived).toLocaleString()}
+                                          R {formatNum2(calculatedValueReceived)}
                                         </td>
                                       </>
                                     )}
@@ -6977,10 +6978,10 @@ export default function SalesTracker() {
                                           {invoiceDateVal || '—'}
                                         </td>
                                         <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, paddingRight: '10px' }}>
-                                          R {Math.round(invoiceValueVal).toLocaleString()}
+                                          R {formatNum2(invoiceValueVal)}
                                         </td>
                                         <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, borderRight: '1px solid var(--border-strong)', color: calculatedOutstandingInvoiceValue > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', paddingRight: '10px' }}>
-                                          R {Math.round(calculatedOutstandingInvoiceValue).toLocaleString()}
+                                          R {formatNum2(calculatedOutstandingInvoiceValue)}
                                         </td>
                                       </>
                                     )}
@@ -7116,10 +7117,10 @@ export default function SalesTracker() {
                                           {item.description}
                                         </td>
                                         <td style={{ textAlign: 'right', padding: '8px 12px', fontFamily: 'monospace' }}>
-                                          R {item.unitRetail?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                          R {formatNum2(item.unitRetail)}
                                         </td>
                                         <td style={{ textAlign: 'right', color: 'var(--text-danger)', fontWeight: 'bold', padding: '8px 12px', fontFamily: 'monospace' }}>
-                                          -R {Math.abs(item.totalRetail || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                          -R {formatNum2(Math.abs(item.totalRetail || 0))}
                                         </td>
                                         <td style={{ padding: '8px 12px', fontSize: '11px', color: 'var(--text-tertiary)' }}>
                                           {item.allocatedBy || 'Palladium ERP'}
@@ -7239,10 +7240,10 @@ export default function SalesTracker() {
                                   </span>
                                   {!showMilestones && (
                                     <div style={{ display: 'flex', gap: '15px', color: 'var(--text-secondary)' }}>
-                                      <span><strong>Sub Total:</strong> R {Math.round(subTotal).toLocaleString()}</span>
-                                      <span><strong>Excl. VAT:</strong> R {Math.round(priceExVat).toLocaleString()}</span>
-                                      <span><strong>Total Incl. VAT:</strong> <strong style={{ color: 'var(--text-info)' }}>R {Math.round(totalPriceInclVat).toLocaleString()}</strong></span>
-                                      <span><strong>Outstanding Balance:</strong> <strong style={{ color: outstandingBalance > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {Math.round(outstandingBalance).toLocaleString()}</strong></span>
+                                      <span><strong>Sub Total:</strong> R {formatNum2(subTotal)}</span>
+                                      <span><strong>Excl. VAT:</strong> R {formatNum2(priceExVat)}</span>
+                                      <span><strong>Total Incl. VAT:</strong> <strong style={{ color: 'var(--text-info)' }}>R {formatNum2(totalPriceInclVat)}</strong></span>
+                                      <span><strong>Outstanding Balance:</strong> <strong style={{ color: outstandingBalance > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {formatNum2(outstandingBalance)}</strong></span>
                                     </div>
                                   )}
                                 </div>
@@ -7293,7 +7294,7 @@ export default function SalesTracker() {
                                           style={{ width: '100%', height: '32px', fontSize: '12px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', border: '1px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-info)' }}
                                           onClick={() => setShowPaymentViewer(true)}
                                         >
-                                          🔍 View Payments (R {Math.round(orderPaidAmount).toLocaleString()} Paid)
+                                          🔍 View Payments (R {formatNum2(orderPaidAmount)} Paid)
                                         </button>
                                       </div>
                                     </div>
@@ -7312,13 +7313,13 @@ export default function SalesTracker() {
                                         {/* Sub Total */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
                                           <span style={{ color: 'var(--text-secondary)' }}>SUB TOTAL</span>
-                                          <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(subTotal).toLocaleString()}</strong>
+                                          <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(subTotal)}</strong>
                                         </div>
 
                                         {totalCreditDeduction > 0 && (
                                           <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
                                             <span style={{ color: 'var(--text-danger)', fontSize: '11px' }}>LESS: CREDITED (CN)</span>
-                                            <strong style={{ fontFamily: 'monospace', color: 'var(--text-danger)' }}>- R {Math.round(totalCreditDeduction).toLocaleString()}</strong>
+                                            <strong style={{ fontFamily: 'monospace', color: 'var(--text-danger)' }}>- R {formatNum2(totalCreditDeduction)}</strong>
                                           </div>
                                         )}
 
@@ -7335,14 +7336,14 @@ export default function SalesTracker() {
                                             />
                                           </div>
                                           <span style={{ fontFamily: 'monospace', color: discountVal > 0 ? 'var(--text-warning)' : 'var(--text-secondary)' }}>
-                                            R {Math.round(discountVal).toLocaleString()}
+                                            R {formatNum2(discountVal)}
                                           </span>
                                         </div>
 
                                         {/* Price Excl VAT */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
                                           <span style={{ color: 'var(--text-secondary)' }}>PRICE EXCL. VAT</span>
-                                          <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(priceExVat).toLocaleString()}</strong>
+                                          <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(priceExVat)}</strong>
                                         </div>
 
                                         {/* VAT */}
@@ -7357,34 +7358,34 @@ export default function SalesTracker() {
                                               onChange={e => setOrderVatRate(Math.max(0, parseFloat(e.target.value) || 0))}
                                             />
                                           </div>
-                                          <span style={{ fontFamily: 'monospace', color: 'var(--text-secondary)' }}>R {Math.round(calculatedVat).toLocaleString()}</span>
+                                          <span style={{ fontFamily: 'monospace', color: 'var(--text-secondary)' }}>R {formatNum2(calculatedVat)}</span>
                                         </div>
 
                                         {/* Total Price Incl VAT */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '2px solid var(--border-strong)' }}>
                                           <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>TOTAL PRICE INCL. VAT</span>
                                           <strong style={{ fontSize: '13px', color: 'var(--text-info)', fontFamily: 'monospace' }}>
-                                            R {Math.round(totalPriceInclVat).toLocaleString()}
+                                            R {formatNum2(totalPriceInclVat)}
                                           </strong>
                                         </div>
 
                                         {/* Deposit Incl VAT */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
-                                          <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Deposit Paid (70% Target: R {Math.round(totalPriceInclVat * 0.7).toLocaleString()})</span>
-                                          <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)', fontWeight: 600 }}>R {Math.round(depositPaidVal).toLocaleString()}</span>
+                                          <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Deposit Paid (70% Target: R {formatNum2(totalPriceInclVat * 0.7)})</span>
+                                          <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)', fontWeight: 600 }}>R {formatNum2(depositPaidVal)}</span>
                                         </div>
 
                                         {/* Balance Payment */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
-                                          <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Balance Paid (30% Target: R {Math.round(totalPriceInclVat * 0.3).toLocaleString()})</span>
-                                          <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)', fontWeight: 600 }}>R {Math.round(balancePaidVal).toLocaleString()}</span>
+                                          <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Balance Paid (30% Target: R {formatNum2(totalPriceInclVat * 0.3)})</span>
+                                          <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)', fontWeight: 600 }}>R {formatNum2(balancePaidVal)}</span>
                                         </div>
 
                                         {/* Interim Payment */}
                                         {interimPaidVal > 0 && (
                                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '4px', borderBottom: '1px solid var(--border)' }}>
                                             <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Interim Payment Paid</span>
-                                            <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)', fontWeight: 600 }}>R {Math.round(interimPaidVal).toLocaleString()}</span>
+                                            <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)', fontWeight: 600 }}>R {formatNum2(interimPaidVal)}</span>
                                           </div>
                                         )}
 
@@ -7392,7 +7393,7 @@ export default function SalesTracker() {
                                         <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '4px' }}>
                                           <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Outstanding Balance</span>
                                           <strong style={{ fontSize: '13px', color: outstandingBalance > 0 ? 'var(--text-warning)' : 'var(--text-success)', fontFamily: 'monospace' }}>
-                                            R {Math.round(outstandingBalance).toLocaleString()}
+                                            R {formatNum2(outstandingBalance)}
                                           </strong>
                                         </div>
                                       </div>
@@ -7415,11 +7416,11 @@ export default function SalesTracker() {
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
                                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                                 <span style={{ color: 'var(--text-secondary)' }}>Total Cost:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(specCost).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(specCost)}</strong>
                                               </div>
                                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                                 <span style={{ color: 'var(--text-secondary)' }}>Total Retail:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(specRetail).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(specRetail)}</strong>
                                               </div>
                                               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: '8px', marginTop: '4px' }}>
                                                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Blended Margin:</span>
@@ -7453,11 +7454,11 @@ export default function SalesTracker() {
                                               </div>
                                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                                 <span style={{ color: 'var(--text-secondary)' }}>Received Value:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(valueReceived).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(valueReceived)}</strong>
                                               </div>
                                               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: '8px', marginTop: '4px' }}>
                                                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Outstanding:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: valueOutstandingRec > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {Math.round(valueOutstandingRec).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: valueOutstandingRec > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {formatNum2(valueOutstandingRec)}</strong>
                                               </div>
                                             </div>
                                           </div>
@@ -7479,11 +7480,11 @@ export default function SalesTracker() {
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
                                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                                 <span style={{ color: 'var(--text-secondary)' }}>Invoiced Value:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(valueInvoiced).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(valueInvoiced)}</strong>
                                               </div>
                                               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: '8px', marginTop: '4px' }}>
                                                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Still to Invoice:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: valueStillToInvoice > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {Math.round(valueStillToInvoice).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: valueStillToInvoice > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {formatNum2(valueStillToInvoice)}</strong>
                                               </div>
                                             </div>
                                           </div>
@@ -7505,11 +7506,11 @@ export default function SalesTracker() {
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
                                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                                 <span style={{ color: 'var(--text-secondary)' }}>Delivered Value:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {Math.round(valueDelivered).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>R {formatNum2(valueDelivered)}</strong>
                                               </div>
                                               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: '8px', marginTop: '4px' }}>
                                                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Still to Deliver:</span>
-                                                <strong style={{ fontFamily: 'monospace', color: valueStillToDeliver > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {Math.round(valueStillToDeliver).toLocaleString()}</strong>
+                                                <strong style={{ fontFamily: 'monospace', color: valueStillToDeliver > 0 ? 'var(--text-warning)' : 'var(--text-success)' }}>R {formatNum2(valueStillToDeliver)}</strong>
                                               </div>
                                             </div>
                                           </div>
@@ -7771,30 +7772,30 @@ export default function SalesTracker() {
                                                         {gridSubTab === 'receiving' && (
                                                           <>
                                                             <td style={{ padding: '8px 12px', textAlign: 'right', color: inv.expectedRec > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontFamily: 'monospace' }}>
-                                                              R {Math.round(inv.expectedRec).toLocaleString()}
+                                                              R {formatNum2(inv.expectedRec)}
                                                             </td>
                                                             <td style={{ padding: '8px 12px', textAlign: 'right', color: inv.received > 0 ? 'var(--text-success)' : 'var(--text-tertiary)', fontFamily: 'monospace' }}>
-                                                              R {Math.round(inv.received).toLocaleString()}
+                                                              R {formatNum2(inv.received)}
                                                             </td>
                                                           </>
                                                         )}
                                                         {gridSubTab === 'invoicing' && (
                                                           <>
                                                             <td style={{ padding: '8px 12px', textAlign: 'right', color: inv.expectedInv > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontFamily: 'monospace' }}>
-                                                              R {Math.round(inv.expectedInv).toLocaleString()}
+                                                              R {formatNum2(inv.expectedInv)}
                                                             </td>
                                                             <td style={{ padding: '8px 12px', textAlign: 'right', color: inv.invoiced > 0 ? 'var(--text-success)' : 'var(--text-tertiary)', fontFamily: 'monospace' }}>
-                                                              R {Math.round(inv.invoiced).toLocaleString()}
+                                                              R {formatNum2(inv.invoiced)}
                                                             </td>
                                                           </>
                                                         )}
                                                         {gridSubTab === 'delivery' && (
                                                           <>
                                                             <td style={{ padding: '8px 12px', textAlign: 'right', color: inv.expectedDel > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)', fontFamily: 'monospace' }}>
-                                                              R {Math.round(inv.expectedDel).toLocaleString()}
+                                                              R {formatNum2(inv.expectedDel)}
                                                             </td>
                                                             <td style={{ padding: '8px 12px', textAlign: 'right', color: inv.delivered > 0 ? 'var(--text-success)' : 'var(--text-tertiary)', fontFamily: 'monospace' }}>
-                                                              R {Math.round(inv.delivered).toLocaleString()}
+                                                              R {formatNum2(inv.delivered)}
                                                             </td>
                                                           </>
                                                         )}
@@ -8356,12 +8357,12 @@ export default function SalesTracker() {
 
                             {/* Unit Price */}
                             <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace', color: 'var(--text-secondary)' }}>
-                              R {Math.round(tr.unitPrice || 0).toLocaleString()}
+                              R {formatNum2(tr.unitPrice || 0)}
                             </td>
 
                             {/* Net Value */}
                             <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: valColor }}>
-                              {isNegative ? '-' : ''}R {Math.abs(Math.round(tr.total || 0)).toLocaleString()}
+                              {isNegative ? '-' : ''}R {formatNum2(Math.abs(roundCents(tr.total || 0)))}
                             </td>
 
                             {/* Direct Deep-link Action Button */}
@@ -8412,7 +8413,7 @@ export default function SalesTracker() {
                           Net Value:
                         </td>
                         <td style={{ padding: '12px', textAlign: 'right', color: 'var(--text-primary)', fontSize: '13px', fontFamily: 'monospace' }}>
-                          R {Math.round(netTotalVal).toLocaleString()}
+                          R {formatNum2(netTotalVal)}
                         </td>
                         <td style={{ padding: '12px' }}></td>
                       </tr>
@@ -8501,7 +8502,7 @@ export default function SalesTracker() {
                         </td>
                         <td style={{ padding: '8px', color: 'var(--text-secondary)' }}>{p.notes || p.reference || '—'}</td>
                         <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: 'var(--text-success)', fontFamily: 'monospace' }}>
-                          R {(Number(p.amount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          R {formatNum2((Number(p.amount) || 0))}
                         </td>
                       </tr>
                     ))
@@ -8511,7 +8512,7 @@ export default function SalesTracker() {
               
               <div style={{ background: 'var(--bg-primary)', borderRadius: '6px', padding: '12px', display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: 600 }}>
                 <span>Total Paid to Date:</span>
-                <span style={{ color: 'var(--text-success)', fontFamily: 'monospace' }}>R {(Number(orderPaidAmount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span style={{ color: 'var(--text-success)', fontFamily: 'monospace' }}>R {formatNum2((Number(orderPaidAmount) || 0))}</span>
               </div>
             </div>
 

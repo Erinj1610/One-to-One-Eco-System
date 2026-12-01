@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
 import { 
@@ -63,7 +64,7 @@ export default function DesignTracker() {
       const pDesignFees = p.designFees || [];
       pDesignFees.forEach(f => {
         const designFeeExcl = f.feeValue || 0;
-        const designFeeIncl = Math.round(designFeeExcl * 1.15);
+        const designFeeIncl = roundCents(designFeeExcl * 1.15);
         const designFeePaid = f.paid || 0;
         const refundVal = p.refundAmount || 0;
         const designFeeOutstanding = Math.max(0, designFeeExcl - designFeePaid - refundVal);
@@ -75,7 +76,7 @@ export default function DesignTracker() {
         const completedDateVal = p.completedDate || '—';
         const completionDaysVal = p.completionDays || '—';
         const isPaidInFull = p.paidInFull || ((designFeeOutstanding === 0 && productTotalOutstanding === 0) ? 'Yes' : 'No');
-        const stillToReceiveVal = p.stillToReceive !== undefined ? p.stillToReceive : `R ${productTotalOutstanding.toLocaleString()}`;
+        const stillToReceiveVal = p.stillToReceive !== undefined ? p.stillToReceive : `R ${formatNum2(productTotalOutstanding)}`;
         const prodApprovedVal = p.prodApproved || (p.orders && p.orders.length > 0 ? 'Yes' : 'No');
 
         rows.push({
@@ -487,11 +488,11 @@ export default function DesignTracker() {
             {kpiData.total.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
           </div>
           <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-info)', marginTop: '2px' }}>
-            R {kpiData.total.val.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+            R {formatNum2(kpiData.total.val)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
           </div>
           <div style={{ borderTop: '0.5px solid var(--border)', marginTop: '8px', paddingTop: '6px', fontSize: '10px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
-            <span>Paid: <strong>R {kpiData.total.paid.toLocaleString()}</strong></span>
-            <span>Outstanding: <strong>R {kpiData.total.out.toLocaleString()}</strong></span>
+            <span>Paid: <strong>R {formatNum2(kpiData.total.paid)}</strong></span>
+            <span>Outstanding: <strong>R {formatNum2(kpiData.total.out)}</strong></span>
           </div>
         </div>
 
@@ -509,11 +510,11 @@ export default function DesignTracker() {
             {kpiData.pending.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
           </div>
           <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-warning)', marginTop: '2px' }}>
-            R {kpiData.pending.out.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+            R {formatNum2(kpiData.pending.out)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
           </div>
           <div style={{ borderTop: '0.5px solid var(--border)', marginTop: '8px', paddingTop: '6px', fontSize: '10px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
-            <span>Paid: <strong>R {kpiData.pending.paid.toLocaleString()}</strong></span>
-            <span>Outstanding: <strong>R {kpiData.pending.out.toLocaleString()}</strong></span>
+            <span>Paid: <strong>R {formatNum2(kpiData.pending.paid)}</strong></span>
+            <span>Outstanding: <strong>R {formatNum2(kpiData.pending.out)}</strong></span>
           </div>
         </div>
 
@@ -531,11 +532,11 @@ export default function DesignTracker() {
             {kpiData.active.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
           </div>
           <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-success)', marginTop: '2px' }}>
-            R {kpiData.active.val.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+            R {formatNum2(kpiData.active.val)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
           </div>
           <div style={{ borderTop: '0.5px solid var(--border)', marginTop: '8px', paddingTop: '6px', fontSize: '10px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
-            <span>Paid: <strong>R {kpiData.active.paid.toLocaleString()}</strong></span>
-            <span>Outstanding: <strong>R {kpiData.active.out.toLocaleString()}</strong></span>
+            <span>Paid: <strong>R {formatNum2(kpiData.active.paid)}</strong></span>
+            <span>Outstanding: <strong>R {formatNum2(kpiData.active.out)}</strong></span>
           </div>
         </div>
 
@@ -553,10 +554,10 @@ export default function DesignTracker() {
             {kpiData.collected.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
           </div>
           <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
-            R {kpiData.collected.val.toLocaleString()} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
+            R {formatNum2(kpiData.collected.val)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
           </div>
           <div style={{ borderTop: '0.5px solid var(--border)', marginTop: '8px', paddingTop: '6px', fontSize: '10px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
-            <span>Paid: <strong>R {kpiData.collected.val.toLocaleString()}</strong></span>
+            <span>Paid: <strong>R {formatNum2(kpiData.collected.val)}</strong></span>
             <span>Outstanding: <strong>R 0</strong></span>
           </div>
         </div>
@@ -761,7 +762,7 @@ export default function DesignTracker() {
 
                     {/* 8. Design Fee Total INCL. VAT (Calculated) */}
                     <td style={{ textAlign: 'right', padding: '6px 12px', color: 'var(--text-secondary)' }}>
-                      R {row.designFeeIncl.toLocaleString()}
+                      R {formatNum2(row.designFeeIncl)}
                     </td>
 
                     {/* 9. Design Fee Paid */}
@@ -798,7 +799,7 @@ export default function DesignTracker() {
 
                     {/* 11. Design Fee Outstanding (Calculated) */}
                     <td style={{ textAlign: 'right', padding: '6px 12px', color: row.designFeeOutstanding > 0 ? 'var(--text-warning)' : 'var(--text-secondary)', fontWeight: 600 }}>
-                      R {row.designFeeOutstanding.toLocaleString()}
+                      R {formatNum2(row.designFeeOutstanding)}
                     </td>
 
                     {/* 12. Estimated Product Total EXCL. VAT */}

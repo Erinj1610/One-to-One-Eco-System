@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { 
   X, Package, Box, Tag, Zap, Compass, CheckCircle2, AlertCircle, 
   Download, Layers, FileText, Image as ImageIcon, ExternalLink, 
@@ -513,20 +514,20 @@ export default function MobileProductDetailDrawer({ product, onClose }) {
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Retail Price</span>
                     <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                      {retail > 0 ? `R ${Math.round(retail).toLocaleString()}` : 'Custom Quote'}
+                      {retail > 0 ? `R ${formatNum2(retail)}` : 'Custom Quote'}
                     </div>
                   </div>
                   <div>
                     <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Trade Price</span>
                     <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-info)', marginTop: '2px' }}>
-                      {trade > 0 ? `R ${Math.round(trade).toLocaleString()}` : '—'}
+                      {trade > 0 ? `R ${formatNum2(trade)}` : '—'}
                     </div>
                   </div>
                   {cost > 0 && (
                     <div>
                       <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Unit Cost</span>
                       <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-warning)', marginTop: '2px' }}>
-                        R {Math.round(cost).toLocaleString()}
+                        R {formatNum2(cost)}
                       </div>
                     </div>
                   )}
@@ -644,7 +645,7 @@ export default function MobileProductDetailDrawer({ product, onClose }) {
                         </div>
                         {accPrice > 0 && (
                           <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                            Retail: <strong style={{ color: 'var(--text-primary)' }}>R {Math.round(accPrice).toLocaleString()}</strong>
+                            Retail: <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(accPrice)}</strong>
                           </div>
                         )}
                       </div>

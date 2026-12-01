@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import { useStore } from '../context/StoreContext';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -218,7 +219,7 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
   const getWeightedValue = (lead) => {
     const total = (lead.designValue || 0) + (lead.productValue || 0);
     const prob = (lead.probability || 0) / 100;
-    return Math.round(total * prob);
+    return roundCents(total * prob);
   };
 
   // Automation Engine Trigger Listener
@@ -397,7 +398,7 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
       pm: lead.owner || 'Dani',
       sqm: '—',
       feeValue: lead.value,
-      feeExcl: `R ${lead.value.toLocaleString()}`,
+      feeExcl: `R ${formatNum2(lead.value)}`,
     });
     setLeads(prev => ({
       ...prev,
@@ -938,11 +939,11 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
           
           {/* Prominent display of weighted value */}
           <div className="stat-value" style={{ fontSize: '17.5px', fontWeight: 800, color: 'var(--text-primary)' }}>
-            R {stats.pipeline.weighted?.toLocaleString()}
+            R {formatNum2(stats.pipeline.weighted)}
           </div>
           
           <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column' }}>
-            <span>Raw Pipeline: <strong style={{ color: 'var(--text-secondary)' }}>R {stats.pipeline.total?.toLocaleString()}</strong></span>
+            <span>Raw Pipeline: <strong style={{ color: 'var(--text-secondary)' }}>R {formatNum2(stats.pipeline.total)}</strong></span>
             <span>Active Deals count: <strong>{stats.pipeline.qty} Leads</strong></span>
           </div>
           
@@ -1122,7 +1123,7 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
                 <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--text-primary)' }}>{col.month}</div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
                   <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)' }}>Weighted Total:</span>
-                  <span style={{ fontWeight: 800, fontSize: '13px', color: 'var(--text-info)' }}>R {col.weightedTotal?.toLocaleString()}</span>
+                  <span style={{ fontWeight: 800, fontSize: '13px', color: 'var(--text-info)' }}>R {formatNum2(col.weightedTotal)}</span>
                 </div>
                 <div style={{ fontSize: '9px', color: 'var(--text-tertiary)', textAlign: 'right', marginTop: '2px' }}>
                   {col.leads.length} Active Deals
@@ -1171,11 +1172,11 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-info)', fontWeight: 600, marginTop: '2px' }}>
                           <span>Weighted:</span>
-                          <strong>R {getWeightedValue(lead)?.toLocaleString()}</strong>
+                          <strong>R {formatNum2(getWeightedValue(lead))}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '10px', marginTop: '2px' }}>
                           <span>Raw Contract:</span>
-                          <span>R {lead.value?.toLocaleString()}</span>
+                          <span>R {formatNum2(lead.value)}</span>
                         </div>
                       </div>
 
@@ -1346,19 +1347,19 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
                         {/* Weighted Value & Raw Values Breakdown */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: 'var(--text-tertiary)', marginBottom: '8px' }}>
                           <span>Est Approval: <strong>{lead.estimateApprovalDate || 'TBD'}</strong></span>
-                          <span>Weighted: <strong style={{ color: 'var(--text-info)' }}>R {getWeightedValue(lead)?.toLocaleString()}</strong></span>
+                          <span>Weighted: <strong style={{ color: 'var(--text-info)' }}>R {formatNum2(getWeightedValue(lead))}</strong></span>
                         </div>
 
                         {/* Values Card splits */}
                         <div style={{ padding: '6px 8px', background: 'var(--bg-secondary)', borderRadius: '6px', fontSize: '10.5px', marginBottom: '10px', border: '0.5px solid var(--border)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
-                          <div>Design: <strong style={{ color: 'var(--text-info)' }}>R {lead.designValue?.toLocaleString()}</strong></div>
-                          <div style={{ textAlign: 'right' }}>Product: <strong style={{ color: 'var(--text-success)' }}>R {lead.productValue?.toLocaleString()}</strong></div>
+                          <div>Design: <strong style={{ color: 'var(--text-info)' }}>R {formatNum2(lead.designValue)}</strong></div>
+                          <div style={{ textAlign: 'right' }}>Product: <strong style={{ color: 'var(--text-success)' }}>R {formatNum2(lead.productValue)}</strong></div>
                         </div>
 
                         {/* Card Footer */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '0.5px solid var(--border)' }}>
                           <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '12px' }}>
-                            R {lead.value?.toLocaleString()}
+                            R {formatNum2(lead.value)}
                           </div>
                           
                           {/* Method B: Quick-move cluster menu */}
@@ -1478,11 +1479,11 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
               <div style={{ display: 'flex', gap: '16px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <span style={{ fontSize: '9px', textTransform: 'uppercase', color: 'var(--text-tertiary)' }}>Design Value</span>
-                  <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-info)' }}>R {selected.lead.designValue?.toLocaleString()}</span>
+                  <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-info)' }}>R {formatNum2(selected.lead.designValue)}</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', borderLeft: '1px solid var(--border)', paddingLeft: '16px' }}>
                   <span style={{ fontSize: '9px', textTransform: 'uppercase', color: 'var(--text-tertiary)' }}>Potential Product Value</span>
-                  <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-success)' }}>R {selected.lead.productValue?.toLocaleString()}</span>
+                  <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-success)' }}>R {formatNum2(selected.lead.productValue)}</span>
                 </div>
               </div>
               
@@ -1490,11 +1491,11 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
               <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                   <span style={{ fontSize: '9px', textTransform: 'uppercase', color: 'var(--text-info)', fontWeight: 600 }}>Weighted Forecast</span>
-                  <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-info)' }}>R {getWeightedValue(selected.lead)?.toLocaleString()}</span>
+                  <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-info)' }}>R {formatNum2(getWeightedValue(selected.lead))}</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', borderLeft: '1px solid var(--border)', paddingLeft: '16px' }}>
                   <span style={{ fontSize: '9px', textTransform: 'uppercase', color: 'var(--text-tertiary)' }}>Raw Value</span>
-                  <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)' }}>R {selected.lead.value?.toLocaleString()}</span>
+                  <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)' }}>R {formatNum2(selected.lead.value)}</span>
                 </div>
               </div>
             </div>
@@ -1652,10 +1653,10 @@ export default function PipelinePage({ clientFilter = null, isEmbedded = false }
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         <div className="kv"><span className="kv-key">Project Title</span><span className="kv-val">{selected.lead.title}</span></div>
                         <div className="kv"><span className="kv-key">Client / Contact</span><span className="kv-val">{selected.lead.client}</span></div>
-                        <div className="kv"><span className="kv-key">Design Fee Value</span><span className="kv-val">R {selected.lead.designValue?.toLocaleString()}</span></div>
-                        <div className="kv"><span className="kv-key">Potential Product Value</span><span className="kv-val">R {selected.lead.productValue?.toLocaleString()}</span></div>
-                        <div className="kv"><span className="kv-key">Total Estimated Deal Value</span><span className="kv-val" style={{ fontWeight: 700 }}>R {selected.lead.value?.toLocaleString()}</span></div>
-                        <div className="kv"><span className="kv-key">Weighted Projections Value</span><span className="kv-val" style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {getWeightedValue(selected.lead)?.toLocaleString()}</span></div>
+                        <div className="kv"><span className="kv-key">Design Fee Value</span><span className="kv-val">R {formatNum2(selected.lead.designValue)}</span></div>
+                        <div className="kv"><span className="kv-key">Potential Product Value</span><span className="kv-val">R {formatNum2(selected.lead.productValue)}</span></div>
+                        <div className="kv"><span className="kv-key">Total Estimated Deal Value</span><span className="kv-val" style={{ fontWeight: 700 }}>R {formatNum2(selected.lead.value)}</span></div>
+                        <div className="kv"><span className="kv-key">Weighted Projections Value</span><span className="kv-val" style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {formatNum2(getWeightedValue(selected.lead))}</span></div>
                         <div className="kv"><span className="kv-key">Offering Offering</span><span className="kv-val">{selected.lead.offering}</span></div>
                         <div className="kv"><span className="kv-key">Project Manager (Owner)</span><span className="kv-val">{selected.lead.owner}</span></div>
                         <div className="kv"><span className="kv-key">Probability (Chance of project)</span><span className="kv-val">{selected.lead.probability}%</span></div>

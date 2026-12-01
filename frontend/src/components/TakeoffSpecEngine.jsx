@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../utils/currency';
 import { 
   Plus, 
   Trash2, 
@@ -377,7 +378,7 @@ export default function TakeoffSpecEngine({
       supplier_name: customSupplier || 'ELDC',
       cost_price: costVal,
       retail_price: retailVal,
-      trade_price: Math.round(retailVal * 0.9),
+      trade_price: roundCents(retailVal * 0.9),
       stock_level: 0,
       reorder_level: 10,
       lead_time: '4-6 Weeks',
@@ -600,9 +601,9 @@ export default function TakeoffSpecEngine({
       }
     });
 
-    totalFittingUnits = Math.round(totalFittingUnits);
+    totalFittingUnits = roundCents(totalFittingUnits);
     totalLinearMeters = Math.round(totalLinearMeters * 100) / 100;
-    totalFirstFixCount = Math.round(totalFirstFixCount);
+    totalFirstFixCount = roundCents(totalFirstFixCount);
 
     const configuredTags = uniqueTags.filter(ut => {
       const spec = specifications[ut.tag];
@@ -5421,8 +5422,8 @@ export default function TakeoffSpecEngine({
                         accsRetail += (totalAccQty * r);
                       });
 
-                      const totalRunCost = Math.round((profileMeters * profileCost) + (stripMeters * stripCost) + totalDriversCost + accsCost);
-                      const totalRunRetail = Math.round((profileMeters * profileRetail) + (stripMeters * stripRetail) + totalDriversRetail + accsRetail);
+                      const totalRunCost = roundCents((profileMeters * profileCost) + (stripMeters * stripCost) + totalDriversCost + accsCost);
+                      const totalRunRetail = roundCents((profileMeters * profileRetail) + (stripMeters * stripRetail) + totalDriversRetail + accsRetail);
                       const marginPct = totalRunRetail > 0 ? Math.round(((totalRunRetail - totalRunCost) / totalRunRetail) * 100) : 0;
 
                       return (
@@ -5692,7 +5693,7 @@ export default function TakeoffSpecEngine({
                                     </div>
 
                                     <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(profileMeters * profileRetail).toLocaleString()}</span>
+                                      Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(profileMeters * profileRetail)}</span>
                                     </div>
                                   </div>
                                 </>
@@ -5880,7 +5881,7 @@ export default function TakeoffSpecEngine({
                                     </div>
 
                                     <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(stripMeters * stripRetail).toLocaleString()}</span>
+                                      Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(stripMeters * stripRetail)}</span>
                                     </div>
                                   </div>
                                 </>
@@ -6042,7 +6043,7 @@ export default function TakeoffSpecEngine({
                                           </div>
 
                                           <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                            Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(drv.totalQty * drv.retail).toLocaleString()}</span>
+                                            Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(drv.totalQty * drv.retail)}</span>
                                           </div>
                                         </div>
                                       </div>
@@ -6188,7 +6189,7 @@ export default function TakeoffSpecEngine({
                                             </div>
 
                                             <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                                              Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(accUnits * accRetail).toLocaleString()}</span>
+                                              Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(accUnits * accRetail)}</span>
                                             </div>
                                           </div>
                                         </div>
@@ -6210,14 +6211,14 @@ export default function TakeoffSpecEngine({
                               alignItems: 'center'
                             }}>
                               <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                                Est. Assembly Cost: <strong style={{ color: 'var(--text-primary)' }}>R {totalRunCost.toLocaleString()}</strong>
+                                Est. Assembly Cost: <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(totalRunCost)}</strong>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <span style={{ fontSize: '10px', background: marginPct >= 30 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', color: marginPct >= 30 ? 'var(--text-success)' : 'var(--text-warning)', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
                                   {marginPct}% Margin
                                 </span>
                                 <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-success)' }}>
-                                  R {totalRunRetail.toLocaleString()}
+                                  R {formatNum2(totalRunRetail)}
                                 </div>
                               </div>
                             </div>
@@ -6529,7 +6530,7 @@ export default function TakeoffSpecEngine({
                                     </div>
 
                                     <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(railMeters * railRetail).toLocaleString()}</span>
+                                      Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(railMeters * railRetail)}</span>
                                     </div>
                                   </div>
                                 </>
@@ -6717,7 +6718,7 @@ export default function TakeoffSpecEngine({
                                           </div>
 
                                           <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                                            Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round((sp.qty || 1) * (sp.retail_price || 0)).toLocaleString()}</span>
+                                            Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2((sp.qty || 1) * (sp.retail_price || 0))}</span>
                                           </div>
                                         </div>
                                       </div>
@@ -6901,7 +6902,7 @@ export default function TakeoffSpecEngine({
                                     </div>
 
                                     <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(driverQty * driverRetail).toLocaleString()}</span>
+                                      Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(driverQty * driverRetail)}</span>
                                     </div>
                                   </div>
                                 </>
@@ -7044,7 +7045,7 @@ export default function TakeoffSpecEngine({
                                             </div>
 
                                             <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                                              Total: <span style={{ color: 'var(--text-info)' }}>R {Math.round(accUnits * accRetail).toLocaleString()}</span>
+                                              Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(accUnits * accRetail)}</span>
                                             </div>
                                           </div>
                                         </div>
@@ -7066,14 +7067,14 @@ export default function TakeoffSpecEngine({
                               alignItems: 'center'
                             }}>
                               <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                                Est. Track System Cost: <strong style={{ color: 'var(--text-primary)' }}>R {totalTrackCost.toLocaleString()}</strong>
+                                Est. Track System Cost: <strong style={{ color: 'var(--text-primary)' }}>R {formatNum2(totalTrackCost)}</strong>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <span style={{ fontSize: '10px', background: marginPct >= 30 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', color: marginPct >= 30 ? 'var(--text-success)' : 'var(--text-warning)', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
                                   {marginPct}% Margin
                                 </span>
                                 <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-success)' }}>
-                                  R {totalTrackRetail.toLocaleString()}
+                                  R {formatNum2(totalTrackRetail)}
                                 </div>
                               </div>
                             </div>
@@ -7174,7 +7175,7 @@ export default function TakeoffSpecEngine({
                 <div style={{ background: 'var(--bg-primary)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border)' }}>
                   <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Est. Cost (EX VAT)</span>
                   <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                    R {Math.round(curStats.cost).toLocaleString()}
+                    R {formatNum2(curStats.cost)}
                   </div>
                   <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
                     {isFixtures ? 'Fittings + Accessories' : isLeds ? 'Profiles, Tape, Drivers, Acc' : isTracks ? 'Rails, Spots, Drivers, Acc' : 'All Components & Hardware'}
@@ -7184,7 +7185,7 @@ export default function TakeoffSpecEngine({
                 <div style={{ background: 'var(--bg-primary)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border)' }}>
                   <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Est. Retail Total (EX VAT)</span>
                   <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-info)', marginTop: '2px' }}>
-                    R {Math.round(curStats.retail).toLocaleString()}
+                    R {formatNum2(curStats.retail)}
                   </div>
                   <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>Before volume discount</span>
                 </div>
@@ -7317,7 +7318,7 @@ export default function TakeoffSpecEngine({
                           rowSum += q;
                           const isFixture = (specifications[ut.tag]?.itemType || ut.itemType) === 'fixture';
                           const isLed = (specifications[ut.tag]?.itemType || ut.itemType) === 'linear_led';
-                          const displayVal = q > 0 ? (isFixture ? Math.round(q) : `${Math.round(q * 100) / 100}m`) : null;
+                          const displayVal = q > 0 ? (isFixture ? roundCents(q) : `${Math.round(q * 100) / 100}m`) : null;
                           return (
                             <td key={ut.tag} style={{ padding: '4px 6px', textAlign: 'center' }}>
                               <input
@@ -7470,7 +7471,7 @@ export default function TakeoffSpecEngine({
                 </strong>
                 {takeoffSwapTarget.currentProduct?.retail_price && (
                   <span style={{ marginLeft: '8px', color: 'var(--text-info)', fontWeight: 600 }}>
-                    (R {Number(takeoffSwapTarget.currentProduct.retail_price).toLocaleString()} ea)
+                    (R {formatNum2(Number(takeoffSwapTarget.currentProduct.retail_price))} ea)
                   </span>
                 )}
               </div>
@@ -7822,10 +7823,10 @@ export default function TakeoffSpecEngine({
                     <div style={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-success)' }}>
-                          R {Number(prod.retail_price || 0).toLocaleString()}
+                          R {formatNum2(Number(prod.retail_price || 0))}
                         </div>
                         <div style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
-                          Cost: R {Number(prod.cost_price || 0).toLocaleString()}
+                          Cost: R {formatNum2(Number(prod.cost_price || 0))}
                         </div>
                       </div>
 
@@ -8067,15 +8068,15 @@ export default function TakeoffSpecEngine({
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', fontSize: '12px' }}>
                     <div>
                       <span style={{ color: 'var(--text-tertiary)' }}>Cost Price:</span>
-                      <div style={{ fontWeight: 600 }}>R {Number(inspectedProduct.cost_price || 0).toLocaleString()}</div>
+                      <div style={{ fontWeight: 600 }}>R {formatNum2(Number(inspectedProduct.cost_price || 0))}</div>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-tertiary)' }}>Trade Price:</span>
-                      <div style={{ fontWeight: 600 }}>R {Number(inspectedProduct.trade_price || 0).toLocaleString()}</div>
+                      <div style={{ fontWeight: 600 }}>R {formatNum2(Number(inspectedProduct.trade_price || 0))}</div>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-tertiary)' }}>Retail Price:</span>
-                      <div style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {Number(inspectedProduct.retail_price || 0).toLocaleString()}</div>
+                      <div style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {formatNum2(Number(inspectedProduct.retail_price || 0))}</div>
                     </div>
                   </div>
                 </div>

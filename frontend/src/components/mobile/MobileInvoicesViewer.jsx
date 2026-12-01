@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { Search, FileText, CheckCircle2, Clock, AlertCircle, DollarSign, ChevronRight } from 'lucide-react';
 import MobileInvoiceDetailDrawer from './MobileInvoiceDetailDrawer';
 
@@ -161,7 +162,7 @@ export default function MobileInvoicesViewer({ docs = [], summary = {}, onRefres
                 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Invoice Value</span>
                   <strong style={{ color: 'var(--text-primary)', fontSize: '13px' }}>
-                    R {Math.round(amount).toLocaleString()}
+                    R {formatNum2(amount)}
                   </strong>
                 </div>
               </div>

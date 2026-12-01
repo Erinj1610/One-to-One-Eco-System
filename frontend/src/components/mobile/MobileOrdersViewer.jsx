@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { roundCents, formatNum2, formatZAR } from '../../utils/currency';
 import { Search, ChevronRight, Filter, AlertCircle, CheckCircle2 } from 'lucide-react';
 import MobileOrderDetailDrawer from './MobileOrderDetailDrawer';
 
@@ -144,7 +145,7 @@ export default function MobileOrdersViewer({ orders = [], onRefresh }) {
                       Total Value
                     </span>
                     <strong style={{ color: 'var(--text-primary)', fontSize: '12px' }}>
-                      R {Math.round(valueInclVat).toLocaleString()}
+                      R {formatNum2(valueInclVat)}
                     </strong>
                   </div>
 
@@ -153,7 +154,7 @@ export default function MobileOrdersViewer({ orders = [], onRefresh }) {
                       Paid
                     </span>
                     <strong style={{ color: 'var(--text-success)', fontSize: '12px' }}>
-                      R {Math.round(paid).toLocaleString()}
+                      R {formatNum2(paid)}
                     </strong>
                   </div>
 
@@ -162,7 +163,7 @@ export default function MobileOrdersViewer({ orders = [], onRefresh }) {
                       Balance
                     </span>
                     <strong style={{ color: balance > 0 ? 'var(--text-warning)' : 'var(--text-success)', fontSize: '12px' }}>
-                      R {Math.round(balance).toLocaleString()}
+                      R {formatNum2(balance)}
                     </strong>
                   </div>
                 </div>
