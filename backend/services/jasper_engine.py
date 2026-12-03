@@ -164,11 +164,15 @@ def normalize_jrxml_for_engine(source_jrxml_path: str) -> str:
                             if "fontName" in child.attrib:
                                 font_val = child.attrib.pop("fontName")
                                 # Standard Java headless JVM font mappings (avoid JRFontNotFoundException)
+                                allowed_fonts = {
+                                    "Monospaced", "Serif", "SansSerif", "Dialog", "DialogInput",
+                                    "TT Norms", "TT Norms Regular", "TT Norms Medium", "TT Norms Bold", "TT Norms Light"
+                                }
                                 if font_val in ["Courier New", "Courier", "monospace"]:
                                     font_val = "Monospaced"
                                 elif font_val in ["Times New Roman", "Times", "serif"]:
                                     font_val = "Serif"
-                                elif font_val not in ["Monospaced", "Serif", "SansSerif", "Dialog", "DialogInput"]:
+                                elif font_val not in allowed_fonts:
                                     font_val = "SansSerif"
                                 f_elem.attrib["fontName"] = font_val
                             if "fontSize" in child.attrib:

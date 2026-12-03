@@ -294,6 +294,12 @@ class OrderItemSchema(BaseModel):
     firstFix: Optional[str] = None
     sub_order_ref: Optional[str] = None
     subOrderRef: Optional[str] = None
+    parent_item_id: Optional[str] = None
+    parentItemId: Optional[str] = None
+    supply_status: Optional[str] = "1TO1"
+    supplyStatus: Optional[str] = None
+    supply_note: Optional[str] = None
+    supplyNote: Optional[str] = None
     revision_status: Optional[str] = "Active"
     revisionStatus: Optional[str] = None
     swap_parent_id: Optional[str] = None
@@ -558,8 +564,14 @@ def delete_order(po_number: str, db: Session = Depends(get_db)):
     order = db.query(Order).filter(Order.po_number == po_number).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
-    
-    # Cascade delete items first
+
+    # Release any Master Order items tagged with this sub-order reference
+    db.query(OrderItem).filter(OrderItem.sub_order_ref == po_number).update(
+        {OrderItem.sub_order_ref: None},
+        synchronize_session=False
+    )
+
+    # Cascade delete items belonging to this order
     db.query(OrderItem).filter(OrderItem.order_id == po_number).delete()
     db.delete(order)
     db.commit()
@@ -961,6 +973,12 @@ def get_order_items(po_number: str, db: Session = Depends(get_db)):
 
         item_dict['sub_order_ref'] = getattr(item, 'sub_order_ref', None)
         item_dict['subOrderRef'] = getattr(item, 'sub_order_ref', None)
+        item_dict['parent_item_id'] = getattr(item, 'parent_item_id', None)
+        item_dict['parentItemId'] = getattr(item, 'parent_item_id', None)
+        item_dict['supply_status'] = getattr(item, 'supply_status', '1TO1') or '1TO1'
+        item_dict['supplyStatus'] = item_dict['supply_status']
+        item_dict['supply_note'] = getattr(item, 'supply_note', None)
+        item_dict['supplyNote'] = getattr(item, 'supply_note', None)
         item_dict['revision_status'] = getattr(item, 'revision_status', 'Active') or 'Active'
         item_dict['revisionStatus'] = item_dict['revision_status']
         item_dict['swap_parent_id'] = getattr(item, 'swap_parent_id', None)
@@ -1072,6 +1090,9 @@ def create_order_items_batch(po_number: str, items_data: List[OrderItemSchema], 
             existing.notes = item_data.notes
             existing.first_fix = item_data.first_fix or item_data.firstFix or "No"
             existing.sub_order_ref = item_data.sub_order_ref or item_data.subOrderRef or existing.sub_order_ref
+            existing.parent_item_id = item_data.parent_item_id if item_data.parent_item_id is not None else (item_data.parentItemId if item_data.parentItemId is not None else existing.parent_item_id)
+            existing.supply_status = item_data.supply_status or item_data.supplyStatus or existing.supply_status or "1TO1"
+            existing.supply_note = item_data.supply_note if item_data.supply_note is not None else (item_data.supplyNote if item_data.supplyNote is not None else existing.supply_note)
             existing.revision_status = item_data.revision_status or item_data.revisionStatus or existing.revision_status or 'Active'
             existing.swap_parent_id = item_data.swap_parent_id or item_data.swapParentId or existing.swap_parent_id
             existing.swap_reason = item_data.swap_reason or item_data.swapReason or existing.swap_reason
@@ -1128,6 +1149,9 @@ def create_order_items_batch(po_number: str, items_data: List[OrderItemSchema], 
                 notes=item_data.notes,
                 first_fix=item_data.first_fix or item_data.firstFix or "No",
                 sub_order_ref=item_data.sub_order_ref or item_data.subOrderRef,
+                parent_item_id=item_data.parent_item_id or item_data.parentItemId,
+                supply_status=item_data.supply_status or item_data.supplyStatus or "1TO1",
+                supply_note=item_data.supply_note or item_data.supplyNote,
                 revision_status=item_data.revision_status or item_data.revisionStatus or "Active",
                 swap_parent_id=item_data.swap_parent_id or item_data.swapParentId,
                 swap_reason=item_data.swap_reason or item_data.swapReason
@@ -1135,26 +1159,38 @@ def create_order_items_batch(po_number: str, items_data: List[OrderItemSchema], 
             db.add(new_item)
 
     # Automatic Sync: Push specification & pricing updates from Master Order down to child Sub-Orders
-    sub_refs = {it.sub_order_ref for it in items_data if it.sub_order_ref}
-    if sub_refs:
-        master_by_code = {it.one_one_code: it for it in items_data if it.one_one_code}
-        for ref in sub_refs:
-            sub_items = db.query(OrderItem).filter(OrderItem.order_id == ref).all()
-            for s_it in sub_items:
-                m_match = master_by_code.get(s_it.one_one_code)
-                if m_match:
-                    s_it.code = m_match.code
-                    s_it.description = m_match.description
-                    s_it.brand = m_match.brand
-                    s_it.supplier = m_match.supplier
-                    s_it.unit_cost = m_match.unit_cost
-                    s_it.unit_retail = m_match.unit_retail
-                    s_it.unit_trade = m_match.unit_trade
-                    s_it.dimming = m_match.dimming
-                    s_it.first_fix = m_match.first_fix or m_match.firstFix or 'No'
-                    s_it.floor = m_match.floor
-                    s_it.area = m_match.area
-                    db.add(s_it)
+    # Never run when saving a Sub-Order itself
+    order_obj = db.query(Order).filter(Order.po_number == po_number).first()
+    if order_obj and not getattr(order_obj, 'is_sub_order', False):
+        sub_refs = {it.sub_order_ref for it in items_data if it.sub_order_ref and it.sub_order_ref != po_number}
+        if sub_refs:
+            master_by_1to1 = {it.one_one_code: it for it in items_data if it.one_one_code and str(it.one_one_code).strip()}
+            master_by_key = {
+                (str(it.code or '').strip(), str(it.floor or '').strip(), str(it.area or '').strip()): it
+                for it in items_data if it.code and str(it.code).strip()
+            }
+            for ref in sub_refs:
+                sub_items = db.query(OrderItem).filter(OrderItem.order_id == ref).all()
+                for s_it in sub_items:
+                    m_match = None
+                    if s_it.one_one_code and str(s_it.one_one_code).strip() in master_by_1to1:
+                        m_match = master_by_1to1[str(s_it.one_one_code).strip()]
+                    elif s_it.code:
+                        k = (str(s_it.code or '').strip(), str(s_it.floor or '').strip(), str(s_it.area or '').strip())
+                        m_match = master_by_key.get(k)
+                    if m_match:
+                        s_it.code = m_match.code
+                        s_it.description = m_match.description
+                        s_it.brand = m_match.brand
+                        s_it.supplier = m_match.supplier
+                        s_it.unit_cost = m_match.unit_cost
+                        s_it.unit_retail = m_match.unit_retail
+                        s_it.unit_trade = m_match.unit_trade
+                        s_it.dimming = m_match.dimming
+                        s_it.first_fix = m_match.first_fix or m_match.firstFix or 'No'
+                        s_it.supply_status = m_match.supply_status or m_match.supplyStatus or '1TO1'
+                        s_it.supply_note = m_match.supply_note or m_match.supplyNote
+                        db.add(s_it)
 
     db.commit()
     return {"status": "ok", "saved_count": len(items_data)}
@@ -1703,20 +1739,45 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
     db.flush()
 
     sub_total_value = 0.0
-    sub_items_count = 0
+    sub_items_count = 0.0
     allocated_master_items = []
+    sub_id_map = {}       # master_item.id -> new sub_item.id
+    split_id_map = {}     # master_item.id -> new split_m_item.id
+    created_sub_items = []
+    created_split_items = []
 
+    # Build requested list and auto-bundle any un-listed linked child components proportionally
+    requested_map = {}
     for it_req in payload.items:
-        m_item_id = str(it_req.get("item_id") or it_req.get("id"))
-        alloc_qty = int(it_req.get("qty") or it_req.get("qty_to_allocate") or 0)
+        m_id = str(it_req.get("item_id") or it_req.get("id"))
+        qty_val = float(it_req.get("qty") or it_req.get("qty_to_allocate") or 0)
+        if qty_val > 0:
+            requested_map[m_id] = qty_val
+
+    for m_id, alloc_qty in list(requested_map.items()):
+        m_obj = db.query(OrderItem).filter(OrderItem.id == m_id).first()
+        if not m_obj or not m_obj.qty:
+            continue
+        children = db.query(OrderItem).filter(
+            OrderItem.order_id == master_order.po_number,
+            OrderItem.parent_item_id == m_id
+        ).all()
+        ratio = min(1.0, float(alloc_qty) / float(m_obj.qty))
+        for ch in children:
+            if ch.id not in requested_map and (ch.qty or 0) > 0:
+                scaled_qty = round(float(ch.qty) * ratio, 2)
+                if scaled_qty > 0:
+                    requested_map[ch.id] = scaled_qty
+
+    for m_item_id, alloc_qty in requested_map.items():
         if alloc_qty <= 0:
             continue
 
         master_item = db.query(OrderItem).filter(OrderItem.id == m_item_id).first()
-        if not master_item:
+        if not master_item or master_item.sub_order_ref:
             continue
 
-        if alloc_qty >= master_item.qty:
+        if alloc_qty >= (master_item.qty or 0) - 0.0001:
             master_item.sub_order_ref = sub_po_number
             db.add(master_item)
 
@@ -1744,14 +1805,19 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
                 notes=master_item.notes,
                 sort_order=master_item.sort_order,
                 sub_order_ref=sub_po_number,
+                parent_item_id=master_item.parent_item_id,
+                supply_status=getattr(master_item, 'supply_status', '1TO1') or '1TO1',
+                supply_note=getattr(master_item, 'supply_note', None),
                 revision_status="Active"
             )
             db.add(sub_item)
+            sub_id_map[master_item.id] = sub_item_id
+            created_sub_items.append(sub_item)
             sub_total_value += alloc_qty * float(master_item.unit_retail or 0.0)
             sub_items_count += alloc_qty
             allocated_master_items.append(master_item.id)
         else:
-            remaining_qty = master_item.qty - alloc_qty
+            remaining_qty = round(float(master_item.qty) - alloc_qty, 2)
             master_item.qty = remaining_qty
             db.add(master_item)
 
@@ -1779,9 +1845,14 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
                 notes=master_item.notes,
                 sort_order=(master_item.sort_order or 0) + 1,
                 sub_order_ref=sub_po_number,
+                parent_item_id=master_item.parent_item_id,
+                supply_status=getattr(master_item, 'supply_status', '1TO1') or '1TO1',
+                supply_note=getattr(master_item, 'supply_note', None),
                 revision_status="Active"
             )
             db.add(split_m_item)
+            split_id_map[master_item.id] = split_m_id
+            created_split_items.append(split_m_item)
 
             sub_item_id = f"sub_{uuid.uuid4().hex[:10]}"
             sub_item = OrderItem(
@@ -1807,12 +1878,25 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
                 notes=master_item.notes,
                 sort_order=master_item.sort_order,
                 sub_order_ref=sub_po_number,
+                parent_item_id=master_item.parent_item_id,
+                supply_status=getattr(master_item, 'supply_status', '1TO1') or '1TO1',
+                supply_note=getattr(master_item, 'supply_note', None),
                 revision_status="Active"
             )
             db.add(sub_item)
+            sub_id_map[master_item.id] = sub_item_id
+            created_sub_items.append(sub_item)
             sub_total_value += alloc_qty * float(master_item.unit_retail or 0.0)
             sub_items_count += alloc_qty
             allocated_master_items.append(split_m_id)
+
+    # Remap parent_item_id on newly created sub-order and split items
+    for s_it in created_sub_items:
+        if s_it.parent_item_id and s_it.parent_item_id in sub_id_map:
+            s_it.parent_item_id = sub_id_map[s_it.parent_item_id]
+    for sp_it in created_split_items:
+        if sp_it.parent_item_id and sp_it.parent_item_id in split_id_map:
+            sp_it.parent_item_id = split_id_map[sp_it.parent_item_id]
 
     sub_order.value = round(sub_total_value, 2)
     sub_order.items_count = sub_items_count

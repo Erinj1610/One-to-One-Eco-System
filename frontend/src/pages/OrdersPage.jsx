@@ -930,7 +930,7 @@ export default function OrdersPage() {
   };
 
   // Workspace View State (BOQ Spreadsheet vs Document Generator)
-  const [workspaceSubTab, setWorkspaceSubTab] = useState('takeoff'); // 'boq' | 'doc_gen'
+  const [workspaceSubTab, setWorkspaceSubTab] = useState('pr'); // 'pr' | 'takeoff' | 'boq' | 'doc_gen' | 'files' | 'operations' | 'audits'
   const [showVoidedLogisticsDocs, setShowVoidedLogisticsDocs] = useState(false);
   const [creditsSectionOpen, setCreditsSectionOpen] = useState(true);
   const [interactiveCreditsOpen, setInteractiveCreditsOpen] = useState(true);
@@ -1097,8 +1097,9 @@ export default function OrdersPage() {
   };
 
   const buildOrderDocumentTokens = () => {
-    const totalCost = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitCost || item.unit_cost) || 0)), 0);
-    const totalRetail = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)), 0);
+    const isZeroSupply = (it) => (it.supplyStatus || it.supply_status || '1TO1') !== '1TO1';
+    const totalCost = activeOrderItems.reduce((s, item) => s + (isZeroSupply(item) ? 0 : ((Number(item.qty) || 0) * (Number(item.unitCost || item.unit_cost) || 0))), 0);
+    const totalRetail = activeOrderItems.reduce((s, item) => s + (isZeroSupply(item) ? 0 : ((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0))), 0);
     const discountedRetail = Math.max(0, totalRetail * (1 - (Number(orderDiscount) || 0) / 100));
     const effectiveVatPercent = orderVatPercent !== null && orderVatPercent !== undefined ? Number(orderVatPercent) : 15;
     const vatAmount = discountedRetail * (effectiveVatPercent / 100);
@@ -1106,19 +1107,57 @@ export default function OrdersPage() {
 
     const finalItems = activeOrderItems.map((item, idx) => {
       const isSpacer = !!(item.isSpacer || item.type === 'SPACER');
+      const supplyStatus = item.supplyStatus || item.supply_status || '1TO1';
+      const supplyNote = (item.supplyNote || item.supply_note || '').trim();
+      const isTbc = !isSpacer && supplyStatus === 'TBC';
+      const isByOthers = !isSpacer && ['BY_INTERIOR_DESIGNER', 'BY_CLIENT', 'BY_OTHERS'].includes(supplyStatus);
+      const byOthersLabel = supplyStatus === 'BY_INTERIOR_DESIGNER'
+        ? 'By Interior Designer'
+        : (supplyStatus === 'BY_CLIENT' ? 'By Client' : (supplyNote || 'By Others'));
+
       const rawCode = (item.code || item.oneOneCode || item.one_one_code || '').trim();
       const rawDesc = (item.description || item.client_description || item.clientDescription || '').trim();
-      const isUnconfirmed = !isSpacer && (!rawCode || rawDesc.toLowerCase().includes('unassigned'));
+      const isUnconfirmed = !isSpacer && !isTbc && !isByOthers && (!rawCode || rawDesc.toLowerCase().includes('unassigned'));
 
-      const displayCode = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : (item.oneOneCode || item.one_one_code || item.code || ''));
-      const displayDesc = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : rawDesc);
-      const displayRetail = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : `R ${formatNum2((Number(item.unitRetail || item.unit_retail) || 0))}`);
-      const displayTotalRetail = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : `R ${formatNum2(((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)))}`);
-      const displayEta = isSpacer ? '' : (isUnconfirmed ? 'To be confirmed' : (item.eta || '4 weeks'));
+      const displayCode = isSpacer
+        ? ''
+        : (isTbc
+            ? (rawCode || 'TBC')
+            : (isByOthers
+                ? (rawCode || byOthersLabel)
+                : (isUnconfirmed ? 'To be confirmed' : (item.oneOneCode || item.one_one_code || item.code || ''))));
+
+      const baseDesc = rawDesc || (isTbc ? 'To Be Confirmed' : (isByOthers ? byOthersLabel : ''));
+      const statusSuffix = isTbc ? ' [TBC]' : (isByOthers ? ` [${byOthersLabel}]` : '');
+      const displayDesc = isSpacer
+        ? ''
+        : (isUnconfirmed
+            ? 'To be confirmed'
+            : (statusSuffix && !baseDesc.includes(statusSuffix.trim()) ? `${baseDesc}${statusSuffix}` : baseDesc));
+
+      const displayRetail = isSpacer
+        ? ''
+        : ((isTbc || isByOthers)
+            ? 'R 0.00'
+            : (isUnconfirmed ? 'To be confirmed' : `R ${formatNum2((Number(item.unitRetail || item.unit_retail) || 0))}`));
+      const displayTotalRetail = isSpacer
+        ? ''
+        : ((isTbc || isByOthers)
+            ? 'R 0.00'
+            : (isUnconfirmed ? 'To be confirmed' : `R ${formatNum2(((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)))}`));
+      const displayEta = isSpacer
+        ? ''
+        : (isTbc
+            ? 'TBC'
+            : (isByOthers
+                ? byOthersLabel
+                : (isUnconfirmed ? 'To be confirmed' : (item.eta || '4 weeks'))));
 
       return {
         index: (idx + 1).toString(),
         isSpacer,
+        supplyStatus,
+        supplyNote,
         code: displayCode,
         oneOneCode: displayCode,
         type: item.type || '',
@@ -1131,8 +1170,8 @@ export default function OrdersPage() {
         totalRetail: displayTotalRetail,
         floor: item.floor || '',
         area: item.area || '',
-        dimming: isUnconfirmed ? 'To be confirmed' : (item.dimming || 'Non-dim'),
-        stockStatus: isUnconfirmed ? 'To be confirmed' : (item.stockStatus || item.stock_status || 'In Stock'),
+        dimming: (isTbc || isByOthers) ? (isTbc ? 'TBC' : byOthersLabel) : (isUnconfirmed ? 'To be confirmed' : (item.dimming || 'Non-dim')),
+        stockStatus: isTbc ? 'TBC' : (isByOthers ? byOthersLabel : (isUnconfirmed ? 'To be confirmed' : (item.stockStatus || item.stock_status || 'In Stock'))),
         eta: displayEta,
       image_url: item.image_url || item.imageUrl || item.image || item.Image || item.photo || '',
       imageUrl: item.image_url || item.imageUrl || item.image || item.Image || item.photo || '',
@@ -1399,21 +1438,30 @@ export default function OrdersPage() {
     const grouped = {};
     (items || []).forEach(item => {
       if (item.isSpacer || item.type === 'SPACER') return;
-      const key = `${item.code || item.description || 'Custom'}_${item.unitRetail || 0}`;
+      const supplyStatus = item.supplyStatus || item.supply_status || '1TO1';
+      const isZero = supplyStatus !== '1TO1';
+      const byLabel = supplyStatus === 'TBC'
+        ? 'TBC'
+        : (supplyStatus === 'BY_INTERIOR_DESIGNER'
+            ? 'By Interior Designer'
+            : (supplyStatus === 'BY_CLIENT' ? 'By Client' : (item.supplyNote || item.supply_note || 'By Others')));
+      const unitRet = isZero ? 0 : (Number(item.unitRetail) || 0);
+      const key = `${item.code || item.description || 'Custom'}_${unitRet}_${supplyStatus}`;
       if (!grouped[key]) {
+        const desc = item.description || (isZero ? byLabel : '');
         grouped[key] = {
-          code: item.code || '',
-          description: item.description || '',
+          code: item.code || (isZero ? byLabel : ''),
+          description: isZero && !desc.includes(byLabel) ? `${desc} [${byLabel}]`.trim() : desc,
           qty: 0,
-          unitRetail: Number(item.unitRetail) || 0,
+          unitRetail: unitRet,
           totalRetail: 0,
           brand: item.brand || '',
-          eta: item.eta || '4 weeks'
+          eta: isZero ? byLabel : (item.eta || '4 weeks')
         };
       }
       const q = Number(item.qty) || 0;
       grouped[key].qty += q;
-      grouped[key].totalRetail += (q * (Number(item.unitRetail) || 0));
+      grouped[key].totalRetail += (q * unitRet);
     });
     return Object.values(grouped).map(g => ({
       ...g,
@@ -1932,7 +1980,10 @@ export default function OrdersPage() {
     React.startTransition(() => {
       setSelectedOrderId(order.id);
       setSelectedProjectKey(order.projectKey);
-      setWorkspaceSubTab('takeoff');
+      setScopeFilter('ALL');
+      setBoqSearchQuery('');
+      setRevisionStatusFilter('ACTIVE');
+      setWorkspaceSubTab(checkIsSubOrder(order) ? 'boq' : 'pr');
     const loadedItems = (order.itemsList || []).map(item => {
       let etaVal = item.eta;
       if (!etaVal) {
@@ -1947,7 +1998,13 @@ export default function OrdersPage() {
         stock_on_hand: item.stock_on_hand ?? item.stockOnHand,
         stockOnHand: item.stock_on_hand ?? item.stockOnHand,
         firstFix: item.first_fix || item.firstFix || 'No',
-        first_fix: item.first_fix || item.firstFix || 'No'
+        first_fix: item.first_fix || item.firstFix || 'No',
+        supplyStatus: item.supply_status || item.supplyStatus || '1TO1',
+        supply_status: item.supply_status || item.supplyStatus || '1TO1',
+        supplyNote: item.supply_note || item.supplyNote || '',
+        supply_note: item.supply_note || item.supplyNote || '',
+        parentItemId: item.parent_item_id || item.parentItemId || null,
+        parent_item_id: item.parent_item_id || item.parentItemId || null
       };
     });
     loadedItems.sort((a, b) => (a.sortOrder ?? a.sort_order ?? 0) - (b.sortOrder ?? b.sort_order ?? 0));
@@ -2001,8 +2058,8 @@ export default function OrdersPage() {
           }
         })
         .catch(() => {});
+      fetchCurrentOrderItems(orderIdToFetch);
     }
-    setWorkspaceSubTab('boq');
 
     // Retrieve linked project & contact info for automatic defaults
     const proj = projects[order.projectKey] || {};
@@ -2116,6 +2173,19 @@ export default function OrdersPage() {
         if (field === 'unitCost') updated.unitCost = Math.max(0, parseFloat(val) || 0);
         if (field === 'unitTrade') updated.unitTrade = Math.max(0, parseFloat(val) || 0);
         if (field === 'unitRetail') updated.unitRetail = Math.max(0, parseFloat(val) || 0);
+        if (field === 'supplyStatus') {
+          updated.supplyStatus = val || '1TO1';
+          updated.supply_status = val || '1TO1';
+          if (updated.supplyStatus !== '1TO1') {
+            updated.unitCost = 0;
+            updated.unitTrade = 0;
+            updated.unitRetail = 0;
+          }
+        }
+        if (field === 'supplyNote') {
+          updated.supplyNote = val;
+          updated.supply_note = val;
+        }
         
         return updated;
       }
@@ -2860,7 +2930,10 @@ export default function OrdersPage() {
       first_fix: item.firstFix || item.first_fix || 'No',
       sub_order_ref: item.sub_order_ref || item.subOrderRef || null,
       revision_status: item.revision_status || item.revisionStatus || 'Active',
-      swap_reason: item.swap_reason || item.swapReason || null
+      swap_reason: item.swap_reason || item.swapReason || null,
+      parent_item_id: item.parent_item_id || item.parentItemId || null,
+      supply_status: item.supply_status || item.supplyStatus || '1TO1',
+      supply_note: item.supply_note || item.supplyNote || null
     }));
 
     try {
@@ -3009,6 +3082,12 @@ export default function OrdersPage() {
             isTakeoffItem: true,
             firstFix: incoming.firstFix || incoming.first_fix || existing.firstFix || existing.first_fix || 'No',
             first_fix: incoming.firstFix || incoming.first_fix || existing.firstFix || existing.first_fix || 'No',
+            supplyStatus: incoming.supplyStatus || incoming.supply_status || existing.supplyStatus || existing.supply_status || '1TO1',
+            supply_status: incoming.supplyStatus || incoming.supply_status || existing.supplyStatus || existing.supply_status || '1TO1',
+            supplyNote: incoming.supplyNote ?? incoming.supply_note ?? existing.supplyNote ?? existing.supply_note ?? '',
+            supply_note: incoming.supplyNote ?? incoming.supply_note ?? existing.supplyNote ?? existing.supply_note ?? '',
+            parentItemId: incoming.parentItemId || incoming.parent_item_id || existing.parentItemId || existing.parent_item_id || null,
+            parent_item_id: incoming.parentItemId || incoming.parent_item_id || existing.parentItemId || existing.parent_item_id || null,
             // Retain operational tracking links
             po_ref: existing.po_ref || existing.poRef,
             po_qty_ordered: existing.po_qty_ordered,
@@ -4042,7 +4121,8 @@ export default function OrdersPage() {
             onNavigate={(path, state) => {
               if (path === '/orders' && state?.selectedOrderId) {
                 setSelectedOrderId(state.selectedOrderId);
-                setWorkspaceSubTab('takeoff');
+                const targetOrd = allOrders.find(o => String(o.id) === String(state.selectedOrderId));
+                setWorkspaceSubTab(targetOrd && checkIsSubOrder(targetOrd) ? 'boq' : 'pr');
                 if (state.selectedProjectKey) setSelectedProjectKey(state.selectedProjectKey);
               } else {
                 navigate(path, { state });
@@ -4403,6 +4483,26 @@ export default function OrdersPage() {
                   whiteSpace: 'nowrap', 
                   flexShrink: 0,
                   border: 'none',
+                  background: workspaceSubTab === 'pr' ? '#0f172a' : 'transparent',
+                  color: workspaceSubTab === 'pr' ? '#ffffff' : '#64748b',
+                  fontWeight: workspaceSubTab === 'pr' ? 600 : 500
+                }}
+                onClick={() => setWorkspaceSubTab('pr')}
+              >
+                <ClipboardList size={13} /> 📋 PR (Registration)
+              </button>
+              <button 
+                className="btn btn-sm"
+                style={{ 
+                  borderRadius: '6px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  padding: '6px 12px', 
+                  fontSize: '12px', 
+                  whiteSpace: 'nowrap', 
+                  flexShrink: 0,
+                  border: 'none',
                   background: workspaceSubTab === 'takeoff' ? '#0f172a' : 'transparent',
                   color: workspaceSubTab === 'takeoff' ? '#ffffff' : '#64748b',
                   fontWeight: workspaceSubTab === 'takeoff' ? 600 : 500
@@ -4513,57 +4613,10 @@ export default function OrdersPage() {
               </button>
             </div>
 
-            {/* SUB-TAB 0: TAKEOFF & SPECIFICATION ENGINE */}
-            {workspaceSubTab === 'takeoff' && (
-              isSubOrderWorkspace ? (
-                <div style={{
-                  padding: '48px 24px',
-                  textAlign: 'center',
-                  background: 'var(--bg-primary)',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  maxWidth: '680px',
-                  margin: '36px auto'
-                }}>
-                  <div style={{ fontSize: '38px', marginBottom: '12px' }}>🔒</div>
-                  <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Takeoff & Specification Locked for Sub-Orders
-                  </h3>
-                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 20px 0' }}>
-                    Fittings, quantities, and room specifications are centrally mastered on <strong>{masterPoRef}</strong>. Line item changes must be executed on the Master Order to prevent scope conflicts across phases.
-                  </p>
-                  <button
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      if (masterPoRef) {
-                        const masterObj = Object.values(projects || {}).flatMap(p => Array.isArray(p.orders) ? p.orders : Object.values(p.orders || {})).find(o => String(o.id) === String(masterPoRef) || String(o.po_number || o.poNumber) === String(masterPoRef));
-                        if (masterObj) handleOpenWorkspace(masterObj);
-                        else setSelectedOrderId(masterPoRef);
-                      }
-                    }}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    ↗ Switch to Master Order ({masterPoRef})
-                  </button>
-                </div>
-              ) : (
-                <TakeoffSpecEngine
-                  orderId={selectedOrderId}
-                  projectKey={selectedProjectKey}
-                  orderSupplier={orderSupplier}
-                  initialTakeoffData={takeoffData}
-                  orderNotes={orderNotes}
-                  onUpdateOrderNotes={setOrderNotes}
-                  onSaveTakeoffData={handleSaveTakeoffData}
-                  onGenerateBOQ={handleGenerateBOQFromTakeoff}
-                />
-              )
-            )}
-
-            {workspaceSubTab === 'boq' && (
-              
-              /* SUB-TAB 1: BOQ SPREADSHEET ENGINE */
+            {/* SUB-TAB: PROJECT REGISTRATION (PR) */}
+            {workspaceSubTab === 'pr' && (
               <div>
+                <fieldset disabled={isSubOrderWorkspace} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
                 {/* PROJECT REGISTRATION & METADATA VITALS COLLAPSIBLE BLOCK */}
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '16px', marginBottom: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border)', paddingBottom: '10px', marginBottom: '12px' }}>
@@ -4579,17 +4632,15 @@ export default function OrdersPage() {
                       >
                         <Sparkles size={11} /> ⚡ Populate from Takeoff & Spec
                       </button>
-                      <button 
-                        className="btn btn-ghost btn-xs" 
-                        onClick={() => setShowRegForm(!showRegForm)}
-                        style={{ padding: '2px 8px', fontSize: '11px', color: 'var(--text-secondary)' }}
-                      >
-                        {showRegForm ? 'Collapse Form ✕' : 'Expand Form ➔'}
-                      </button>
+                      {isSubOrderWorkspace && (
+                        <span style={{ fontSize: '11px', fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fde68a', padding: '2px 8px', borderRadius: '6px' }}>
+                          Read-Only (Inherited from Master Order)
+                        </span>
+                      )}
                     </div>
                   </div>
                   
-                  {showRegForm && (
+                  {true && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       {/* TOP ROW: REP & PM VITALS */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', background: 'rgba(139, 92, 246, 0.05)', padding: '10px', borderRadius: '4px', border: '1px solid rgba(139, 92, 246, 0.15)' }}>
@@ -5010,6 +5061,74 @@ export default function OrdersPage() {
                   )}
                 </div>
 
+                </fieldset>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
+                  {!isSubOrderWorkspace && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => setWorkspaceSubTab('takeoff')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      Continue to Takeoff & Spec →
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* SUB-TAB 0: TAKEOFF & SPECIFICATION ENGINE */}
+            {workspaceSubTab === 'takeoff' && (
+              isSubOrderWorkspace ? (
+                <div style={{
+                  padding: '48px 24px',
+                  textAlign: 'center',
+                  background: 'var(--bg-primary)',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  maxWidth: '680px',
+                  margin: '36px auto'
+                }}>
+                  <div style={{ fontSize: '38px', marginBottom: '12px' }}>🔒</div>
+                  <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Takeoff & Specification Locked for Sub-Orders
+                  </h3>
+                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 20px 0' }}>
+                    Fittings, quantities, and room specifications are centrally mastered on <strong>{masterPoRef}</strong>. Line item changes must be executed on the Master Order to prevent scope conflicts across phases.
+                  </p>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      if (masterPoRef) {
+                        const masterObj = Object.values(projects || {}).flatMap(p => Array.isArray(p.orders) ? p.orders : Object.values(p.orders || {})).find(o => String(o.id) === String(masterPoRef) || String(o.po_number || o.poNumber) === String(masterPoRef));
+                        if (masterObj) handleOpenWorkspace(masterObj);
+                        else setSelectedOrderId(masterPoRef);
+                      }
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    ↗ Switch to Master Order ({masterPoRef})
+                  </button>
+                </div>
+              ) : (
+                <TakeoffSpecEngine
+                  orderId={selectedOrderId}
+                  projectKey={selectedProjectKey}
+                  orderSupplier={orderSupplier}
+                  initialTakeoffData={takeoffData}
+                  orderNotes={orderNotes}
+                  onUpdateOrderNotes={setOrderNotes}
+                  onSaveTakeoffData={handleSaveTakeoffData}
+                  onGenerateBOQ={handleGenerateBOQFromTakeoff}
+                />
+              )
+            )}
+
+            {workspaceSubTab === 'boq' && (
+              
+              /* SUB-TAB 1: BOQ SPREADSHEET ENGINE */
+              <div>
+
                 {(() => {
                   const totalCost = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitCost || item.unit_cost) || 0)), 0);
                   const totalRetailGross = activeOrderItems.reduce((s, item) => s + ((Number(item.qty) || 0) * (Number(item.unitRetail || item.unit_retail) || 0)), 0);
@@ -5338,16 +5457,48 @@ export default function OrdersPage() {
                           >
                             <History size={13} color="var(--text-info)" /> Audit History
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            onClick={() => setShowSubOrderModal(true)}
-                            style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', border: 'none', color: '#fff' }}
-                          >
-                            <GitBranch size={13} /> ⚡ Create Sub-Order / Phase (-01)
-                          </button>
+                          {!isSubOrderWorkspace && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => setShowSubOrderModal(true)}
+                              style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', border: 'none', color: '#fff' }}
+                            >
+                              <GitBranch size={13} /> ⚡ Create Sub-Order / Phase (-01)
+                            </button>
+                          )}
                         </div>
                       </div>
+
+                      {isSubOrderWorkspace && (
+                        <div style={{
+                          background: 'rgba(139, 92, 246, 0.08)',
+                          border: '1px solid rgba(139, 92, 246, 0.3)',
+                          borderRadius: '8px',
+                          padding: '10px 14px',
+                          marginBottom: '14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          fontSize: '12px',
+                          color: 'var(--text-primary)'
+                        }}>
+                          <span>
+                            🔒 <strong>Sub-Order BOQ is View-Only</strong> — all scope, pricing, and item edits must be done on the Master Order ({masterPoRef}).
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-secondary"
+                            onClick={() => {
+                              const masterObj = allOrders.find(o => String(o.id) === String(masterPoRef) || String(o.po_number) === String(masterPoRef));
+                              if (masterObj) handleOpenWorkspace(masterObj);
+                            }}
+                          >
+                            Open Master Order
+                          </button>
+                        </div>
+                      )}
 
                       {/* TWO-COLUMN SPREADSHEET + AREA BREAKDOWN LAYOUT */}
                       <div style={{ display: 'grid', gridTemplateColumns: showAreaBreakdown ? '1fr 340px' : '1fr', gap: '20px', marginBottom: '20px' }}>
@@ -5358,6 +5509,7 @@ export default function OrdersPage() {
                           onKeyDown={handleGridKeyDown}
                           onPaste={handleGridPaste}
                         >
+                          <fieldset disabled={isSubOrderWorkspace} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
                           <table className="table boq-table" style={{ margin: 0, tableLayout: 'fixed', width: '100%', minWidth: '1300px', fontSize: '12px' }}>
                             <thead>
                               <tr style={{ background: 'rgba(0,0,0,0.03)' }}>
@@ -5387,6 +5539,9 @@ export default function OrdersPage() {
                                 <th style={{ width: widths.itemType, position: 'relative' }}>
                                   Item Type
                                   <div className="resize-handle" onMouseDown={e => onResizeStart('itemType', e)} />
+                                </th>
+                                <th style={{ width: '135px', position: 'relative' }}>
+                                  Supply Status
                                 </th>
                                 <th style={{ width: widths.code, position: 'relative' }}>
                                   Item Code
@@ -5480,12 +5635,17 @@ export default function OrdersPage() {
                                 const lineMargin = retail > 0 ? ((retail - cost) / retail) * 100 : 0;
                                 const isLowMargin = lineMargin < 39;
 
+                                const itemSupplyStatus = item.supplyStatus || item.supply_status || '1TO1';
                                 // Google Sheet & Revision Highlighting rules
                                 let rowStyle = {};
                                 if (item.revision_status === 'SwappedCredit') {
                                   rowStyle = { background: 'rgba(239, 68, 68, 0.06)' };
                                 } else if (item.revision_status === 'Swapped') {
                                   rowStyle = { background: 'rgba(239, 68, 68, 0.08)', opacity: 0.75, textDecoration: 'line-through' };
+                                } else if (itemSupplyStatus === 'TBC') {
+                                  rowStyle = { background: 'rgba(245, 158, 11, 0.09)' };
+                                } else if (itemSupplyStatus !== '1TO1') {
+                                  rowStyle = { background: 'rgba(100, 116, 139, 0.08)' };
                                 } else if (item.revision_status === 'Added') {
                                   rowStyle = { background: 'rgba(16, 185, 129, 0.08)' };
                                 } else if (item.stockStatus === 'In Stock') {
@@ -5532,7 +5692,7 @@ export default function OrdersPage() {
                                       >
                                         <GripVertical size={9} style={{ verticalAlign: 'middle', opacity: 0.5 }} />
                                       </td>
-                                      <td colSpan={19} style={{ background: 'rgba(0, 0, 0, 0.04)', height: '9px', padding: 0, borderTop: '1px solid rgba(0,0,0,0.08)', borderBottom: '1px solid rgba(0,0,0,0.08)' }}>
+                                      <td colSpan={20} style={{ background: 'rgba(0, 0, 0, 0.04)', height: '9px', padding: 0, borderTop: '1px solid rgba(0,0,0,0.08)', borderBottom: '1px solid rgba(0,0,0,0.08)' }}>
                                         <div style={{ height: '100%', width: '100%' }} />
                                       </td>
                                       <td style={{ textAlign: 'center', padding: '0 4px', verticalAlign: 'middle' }}>
@@ -5770,6 +5930,59 @@ export default function OrdersPage() {
                                       >
                                         {((item.itemType || item.item_type) === 'Service') ? '⚙ Service' : '🔩 Hardware'}
                                       </button>
+                                    </td>
+
+                                    {/* SUPPLY STATUS (DEDICATED COLUMN) */}
+                                    <td style={{ padding: '2px 4px', verticalAlign: 'middle' }}>
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                        <select
+                                          value={itemSupplyStatus}
+                                          onChange={e => handleUpdateSpreadsheetCell(item.id, 'supplyStatus', e.target.value)}
+                                          title="Supply Status (TBC / By Others zeroes item price to R 0.00)"
+                                          style={{
+                                            width: '100%',
+                                            fontSize: '10.5px',
+                                            fontWeight: 700,
+                                            padding: '2px 5px',
+                                            borderRadius: '4px',
+                                            border: itemSupplyStatus === 'TBC'
+                                              ? '1px solid #f59e0b'
+                                              : (itemSupplyStatus !== '1TO1' ? '1px solid #64748b' : '1px solid var(--border)'),
+                                            background: itemSupplyStatus === 'TBC'
+                                              ? 'rgba(245, 158, 11, 0.2)'
+                                              : (itemSupplyStatus !== '1TO1' ? 'rgba(100, 116, 139, 0.16)' : 'var(--bg-secondary)'),
+                                            color: itemSupplyStatus === 'TBC'
+                                              ? '#b45309'
+                                              : (itemSupplyStatus !== '1TO1' ? 'var(--text-primary)' : 'var(--text-secondary)'),
+                                            cursor: 'pointer',
+                                            height: '22px'
+                                          }}
+                                        >
+                                          <option value="1TO1">1TO1</option>
+                                          <option value="TBC">⚠️ TBC</option>
+                                          <option value="BY_INTERIOR_DESIGNER">🏷️ By Interior Designer</option>
+                                          <option value="BY_CLIENT">🏷️ By Client</option>
+                                          <option value="BY_OTHERS">🏷️ By Others</option>
+                                        </select>
+                                        {itemSupplyStatus === 'BY_OTHERS' && (
+                                          <input
+                                            type="text"
+                                            placeholder="Provider..."
+                                            value={item.supplyNote || item.supply_note || ''}
+                                            onChange={e => handleUpdateSpreadsheetCell(item.id, 'supplyNote', e.target.value)}
+                                            style={{
+                                              width: '100%',
+                                              height: '20px',
+                                              fontSize: '10px',
+                                              padding: '1px 4px',
+                                              borderRadius: '4px',
+                                              border: '1px solid var(--border)',
+                                              background: 'var(--bg-primary)',
+                                              color: 'var(--text-primary)'
+                                            }}
+                                          />
+                                        )}
+                                      </div>
                                     </td>
 
                                     {/* ITEM CODE SELECTOR / CUSTOM ENTRY */}
@@ -6011,6 +6224,7 @@ export default function OrdersPage() {
                               })}
                             </tbody>
                           </table>
+                          </fieldset>
 
                           {erpCreditedItems.length > 0 && (
                             <div style={{ marginTop: '20px', borderTop: '2px solid var(--border-danger)', paddingTop: '16px', paddingBottom: '16px' }}>
@@ -8499,8 +8713,8 @@ export default function OrdersPage() {
         onClose={() => setShowSubOrderModal(false)}
         masterOrder={currentOrderObj?.po_number ? currentOrderObj : { po_number: selectedOrderId, quote_name: quoteName }}
         items={activeOrderItems}
-        onSubOrderCreated={(res) => {
-          refreshProjects();
+        onSubOrderCreated={async (res) => {
+          if (refreshProjects) await refreshProjects();
           if (selectedOrderId) {
             fetchCurrentOrderItems(selectedOrderId);
           }

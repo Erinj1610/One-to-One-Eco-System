@@ -119,6 +119,7 @@ export default function TakeoffSpecEngine({
   // Bulk Paste Modal
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteRawText, setPasteRawText] = useState('');
+  const [pasteColumnOrder, setPasteColumnOrder] = useState('auto'); // 'auto' | 'natural' | 'tag_first'
 
   // CAD Drawing Ingestion Modal
   const [showCadModal, setShowCadModal] = useState(false);
@@ -456,10 +457,14 @@ export default function TakeoffSpecEngine({
     };
   }, [catalogModalOpen, catalogSearch, catalogCategory]);
 
-  // Derived: Unique tags extracted from Count-Up
+  // Track Builder: Link Count-Up Row Picker State
+  const [linkPickerTrackTag, setLinkPickerTrackTag] = useState(null);
+
+  // Derived: Unique tags extracted from Count-Up (excluding rows linked into a Track/Assembly)
   const uniqueTags = useMemo(() => {
     const tagsMap = new Map();
     countUpRows.forEach(row => {
+      if (row.linkedToTag) return;
       const t = (row.tag || '').trim().toUpperCase();
       if (t) {
         if (!tagsMap.has(t)) {
@@ -1021,16 +1026,21 @@ export default function TakeoffSpecEngine({
   };
 
   // Bulk Paste Parser (handles TSV from Excel, CSV, or spaces)
-  const handleProcessPaste = () => {
-    if (!pasteRawText.trim()) {
-      setShowPasteModal(false);
-      return;
-    }
-    const lines = pasteRawText.trim().split(/\r?\n/);
+  const parsePasteRows = (rawText, orderMode = pasteColumnOrder) => {
+    if (!rawText || !rawText.trim()) return [];
+    const lines = rawText.trim().split(/\r?\n/);
     const parsedRows = [];
-    
+
     // Header detection & index mapping
     let colMap = null; // { floor, area, tag, type, firstFix, qty, notes }
+
+    const isNumericOrMath = (val) => {
+      const s = String(val || '').trim();
+      if (!s) return false;
+      if (/^\d+(\.\d+)?$/.test(s)) return true;
+      if (s.includes('+') && s.split('+').every(p => /^\d+(\.\d+)?$/.test(p.trim()))) return true;
+      return false;
+    };
 
     lines.forEach((line, idx) => {
       if (!line.trim()) return;
@@ -1075,17 +1085,31 @@ export default function TakeoffSpecEngine({
         if (colMap.qty !== undefined) rawQty = parts[colMap.qty] || '1';
         if (colMap.notes !== undefined) notes = parts[colMap.notes] || '';
       } else {
-        // Fallback: Check if parts[0] looks like a Floor or a Tag
-        // Natural layout: Floor (0), Room (1), Tag (2), Type (3), FirstFix (4), Qty (5), Notes (6)
-        // Legacy layout: Tag (0), Floor (1), Room (2), Qty (3), Notes (4), Type (5)
-        const p0Upper = (parts[0] || '').toUpperCase();
-        const p2Upper = (parts[2] || '').toUpperCase();
-        const isNaturalLayout = parts.length >= 3 && (
-          ['GROUND', 'BASEMENT', 'FIRST', 'SECOND', 'LEVEL', 'ROOF', 'EXTERIOR'].some(f => p0Upper.includes(f)) ||
-          p2Upper.match(/^[A-Z]{1,4}[0-9]{0,3}$/)
-        );
+        // Determine layout: explicit user override or safe heuristic (avoiding 3-letter room names like "Gym")
+        let useNaturalLayout = false;
+        if (orderMode === 'natural') {
+          useNaturalLayout = true;
+        } else if (orderMode === 'tag_first') {
+          useNaturalLayout = false;
+        } else {
+          const p0Upper = (parts[0] || '').toUpperCase();
+          const p2Upper = (parts[2] || '').toUpperCase();
+          const hasFloorKeyword = ['GROUND', 'BASEMENT', 'FIRST', 'SECOND', 'THIRD', 'LEVEL', 'ROOF', 'EXTERIOR', 'GARAGE', 'LOFT', 'MEZZANINE'].some(f => p0Upper.includes(f));
+          const p3IsQty = isNumericOrMath(parts[3]);
+          const p5IsQty = isNumericOrMath(parts[5]);
+          const p2HasDigits = /^[A-Z]{1,4}[-]?[0-9]{1,3}[A-Z]?$/.test(p2Upper);
+          const p0HasDigits = /^[A-Z]{1,4}[-]?[0-9]{1,3}[A-Z]?$/.test(p0Upper);
 
-        if (isNaturalLayout) {
+          if (p3IsQty && !p5IsQty && !hasFloorKeyword) {
+            useNaturalLayout = false;
+          } else if (hasFloorKeyword || p5IsQty || (p2HasDigits && !p0HasDigits)) {
+            useNaturalLayout = parts.length >= 3;
+          } else {
+            useNaturalLayout = false;
+          }
+        }
+
+        if (useNaturalLayout) {
           floor = parts[0] || 'Ground';
           area = parts[1] || 'General';
           tag = (parts[2] || '').toUpperCase();
@@ -1155,6 +1179,16 @@ export default function TakeoffSpecEngine({
         });
       }
     });
+
+    return parsedRows;
+  };
+
+  const handleProcessPaste = () => {
+    if (!pasteRawText.trim()) {
+      setShowPasteModal(false);
+      return;
+    }
+    const parsedRows = parsePasteRows(pasteRawText, pasteColumnOrder);
 
     if (parsedRows.length > 0) {
       setCountUpRows(prev => [...prev, ...parsedRows]);
@@ -1448,6 +1482,31 @@ export default function TakeoffSpecEngine({
       setSpecifications(prev => {
         const current = prev[activeTag] || {};
         const trackConfig = current.trackConfig || {};
+        const existingRails = Array.isArray(trackConfig.rails)
+          ? trackConfig.rails
+          : (trackConfig.railProduct ? [{
+              id: 'rail-legacy-' + Date.now(),
+              product: trackConfig.railProduct,
+              name: trackConfig.railName || trackConfig.railProduct.client_description || trackConfig.railProduct.name,
+              sku: trackConfig.railSku || trackConfig.railProduct.sku || trackConfig.railProduct.one_to_one_code,
+              meters: trackConfig.railMeters !== undefined ? Number(trackConfig.railMeters) : 1,
+              cost_price: trackConfig.railCost !== undefined ? Number(trackConfig.railCost) : (trackConfig.railProduct.cost_price || 0),
+              trade_price: trackConfig.railTrade !== undefined ? Number(trackConfig.railTrade) : (trackConfig.railProduct.trade_price || 0),
+              retail_price: trackConfig.railRetail !== undefined ? Number(trackConfig.railRetail) : (trackConfig.railProduct.retail_price || 0),
+              image_url: trackConfig.railProduct.image_url || ''
+            }] : []);
+        const newRail = {
+          id: 'rail-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+          product,
+          name: product.client_description || product.name,
+          sku: product.sku || product.one_to_one_code,
+          meters: 1,
+          cost_price: product.cost_price !== undefined ? Number(product.cost_price) : 0,
+          trade_price: product.trade_price !== undefined ? Number(product.trade_price) : 0,
+          retail_price: product.retail_price !== undefined ? Number(product.retail_price) : 0,
+          image_url: product.image_url || ''
+        };
+        const nextRails = [...existingRails, newRail];
         return {
           ...prev,
           [activeTag]: {
@@ -1455,12 +1514,13 @@ export default function TakeoffSpecEngine({
             itemType: 'track_system',
             trackConfig: {
               ...trackConfig,
-              railProduct: product,
-              railName: product.client_description || product.name,
-              railSku: product.sku || product.one_to_one_code,
-              railCost: product.cost_price !== undefined ? Number(product.cost_price) : 0,
-              railTrade: product.trade_price !== undefined ? Number(product.trade_price) : 0,
-              railRetail: product.retail_price !== undefined ? Number(product.retail_price) : 0
+              rails: nextRails,
+              railProduct: nextRails[0].product,
+              railName: nextRails[0].name,
+              railSku: nextRails[0].sku,
+              railCost: nextRails[0].cost_price,
+              railTrade: nextRails[0].trade_price,
+              railRetail: nextRails[0].retail_price
             }
           }
         };
@@ -1532,6 +1592,33 @@ export default function TakeoffSpecEngine({
       setSpecifications(prev => {
         const current = prev[activeTag] || {};
         const trackConfig = current.trackConfig || {};
+        const existingDrivers = Array.isArray(trackConfig.drivers)
+          ? trackConfig.drivers
+          : (trackConfig.driverProduct ? [{
+              id: 'drv-legacy-' + Date.now(),
+              product: trackConfig.driverProduct,
+              name: trackConfig.driverName || trackConfig.driverProduct.client_description || trackConfig.driverProduct.name,
+              sku: trackConfig.driverSku || trackConfig.driverProduct.sku || trackConfig.driverProduct.one_to_one_code,
+              qty: trackConfig.driverQty !== undefined ? Number(trackConfig.driverQty) : 1,
+              wattage: parseFloat(trackConfig.driverProduct.wattage) || 150,
+              cost_price: trackConfig.driverCost !== undefined ? Number(trackConfig.driverCost) : (trackConfig.driverProduct.cost_price || 0),
+              trade_price: trackConfig.driverTrade !== undefined ? Number(trackConfig.driverTrade) : (trackConfig.driverProduct.trade_price || 0),
+              retail_price: trackConfig.driverRetail !== undefined ? Number(trackConfig.driverRetail) : (trackConfig.driverProduct.retail_price || 0),
+              image_url: trackConfig.driverProduct.image_url || ''
+            }] : []);
+        const newDrv = {
+          id: 'drv-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+          product,
+          name: product.client_description || product.name,
+          sku: product.sku || product.one_to_one_code,
+          qty: 1,
+          wattage: parseFloat(product.wattage) || 150,
+          cost_price: product.cost_price !== undefined ? Number(product.cost_price) : 0,
+          trade_price: product.trade_price !== undefined ? Number(product.trade_price) : 0,
+          retail_price: product.retail_price !== undefined ? Number(product.retail_price) : 0,
+          image_url: product.image_url || ''
+        };
+        const nextDrivers = [...existingDrivers, newDrv];
         return {
           ...prev,
           [activeTag]: {
@@ -1539,12 +1626,13 @@ export default function TakeoffSpecEngine({
             itemType: 'track_system',
             trackConfig: {
               ...trackConfig,
-              driverProduct: product,
-              driverName: product.client_description || product.name,
-              driverSku: product.sku || product.one_to_one_code,
-              driverCost: product.cost_price !== undefined ? Number(product.cost_price) : 0,
-              driverTrade: product.trade_price !== undefined ? Number(product.trade_price) : 0,
-              driverRetail: product.retail_price !== undefined ? Number(product.retail_price) : 0
+              drivers: nextDrivers,
+              driverProduct: nextDrivers[0].product,
+              driverName: nextDrivers[0].name,
+              driverSku: nextDrivers[0].sku,
+              driverCost: nextDrivers[0].cost_price,
+              driverTrade: nextDrivers[0].trade_price,
+              driverRetail: nextDrivers[0].retail_price
             }
           }
         };
@@ -1825,9 +1913,12 @@ export default function TakeoffSpecEngine({
   };
 
   const handleRemoveTrackSpot = (tag, spotId) => {
+    let unlinkedRowId = null;
     setSpecifications(prev => {
       const cur = prev[tag] || {};
       const trackConfig = cur.trackConfig || {};
+      const targetSpot = (trackConfig.spots || []).find(s => s.id === spotId);
+      if (targetSpot?.linkedRowId) unlinkedRowId = targetSpot.linkedRowId;
       const spots = (trackConfig.spots || []).filter(s => s.id !== spotId);
       return {
         ...prev,
@@ -1840,6 +1931,160 @@ export default function TakeoffSpecEngine({
         }
       };
     });
+    if (unlinkedRowId) {
+      setCountUpRows(prev => prev.map(r => r.id === unlinkedRowId ? { ...r, linkedToTag: null } : r));
+    }
+    setHasUnsavedChanges(true);
+  };
+
+  const handleUpdateTrackRail = (tag, railId, field, value) => {
+    setSpecifications(prev => {
+      const cur = prev[tag] || {};
+      const trackConfig = cur.trackConfig || {};
+      const rails = (trackConfig.rails || []).map(r => r.id === railId ? { ...r, [field]: value } : r);
+      return {
+        ...prev,
+        [tag]: {
+          ...cur,
+          trackConfig: {
+            ...trackConfig,
+            rails
+          }
+        }
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRemoveTrackRail = (tag, railId) => {
+    setSpecifications(prev => {
+      const cur = prev[tag] || {};
+      const trackConfig = cur.trackConfig || {};
+      const rails = (trackConfig.rails || []).filter(r => r.id !== railId);
+      return {
+        ...prev,
+        [tag]: {
+          ...cur,
+          trackConfig: {
+            ...trackConfig,
+            rails,
+            railProduct: rails[0]?.product || null,
+            railName: rails[0]?.name || '',
+            railSku: rails[0]?.sku || ''
+          }
+        }
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleUpdateTrackDriver = (tag, drvId, field, value) => {
+    setSpecifications(prev => {
+      const cur = prev[tag] || {};
+      const trackConfig = cur.trackConfig || {};
+      const drivers = (trackConfig.drivers || []).map(d => d.id === drvId ? { ...d, [field]: value } : d);
+      return {
+        ...prev,
+        [tag]: {
+          ...cur,
+          trackConfig: {
+            ...trackConfig,
+            drivers
+          }
+        }
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRemoveTrackDriver = (tag, drvId) => {
+    setSpecifications(prev => {
+      const cur = prev[tag] || {};
+      const trackConfig = cur.trackConfig || {};
+      const drivers = (trackConfig.drivers || []).filter(d => d.id !== drvId);
+      return {
+        ...prev,
+        [tag]: {
+          ...cur,
+          trackConfig: {
+            ...trackConfig,
+            drivers,
+            driverProduct: drivers[0]?.product || null,
+            driverName: drivers[0]?.name || '',
+            driverSku: drivers[0]?.sku || ''
+          }
+        }
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleLinkCountUpRowToTrack = (trackTag, countUpRow) => {
+    if (!countUpRow) return;
+    const srcTag = (countUpRow.tag || '').trim().toUpperCase();
+    const srcSpec = specifications[srcTag];
+    const prod = srcSpec?.product || null;
+
+    setCountUpRows(prev => prev.map(r => r.id === countUpRow.id ? { ...r, linkedToTag: trackTag } : r));
+    setSpecifications(prev => {
+      const cur = prev[trackTag] || {};
+      const trackConfig = cur.trackConfig || {};
+      const currentSpots = trackConfig.spots || [];
+      const linkedSpot = {
+        id: 'spot-link-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+        linkedRowId: countUpRow.id,
+        linkedTag: srcTag,
+        floor: countUpRow.floor || '',
+        area: countUpRow.area || '',
+        productId: prod?.id || null,
+        product: prod,
+        name: prod ? (prod.client_description || prod.name) : `${srcTag} (${countUpRow.area || 'Track Luminaire'})`,
+        sku: prod ? (prod.sku || prod.one_to_one_code) : srcTag,
+        qty: Math.max(1, Number(countUpRow.qty) || 1),
+        beamAngle: prod?.beam_angle || '24°',
+        cct: prod?.color_temperature || prod?.cct || '3000K',
+        wattage: parseFloat(prod?.wattage) || 12,
+        cost_price: srcSpec?.customCost !== undefined ? Number(srcSpec.customCost) : (prod?.cost_price || 0),
+        trade_price: srcSpec?.customTrade !== undefined ? Number(srcSpec.customTrade) : (prod?.trade_price || 0),
+        retail_price: srcSpec?.customRetail !== undefined ? Number(srcSpec.customRetail) : (prod?.retail_price || 0),
+        image_url: prod?.image_url || ''
+      };
+      return {
+        ...prev,
+        [trackTag]: {
+          ...cur,
+          itemType: 'track_system',
+          trackConfig: {
+            ...trackConfig,
+            spots: [...currentSpots, linkedSpot]
+          }
+        }
+      };
+    });
+    setLinkPickerTrackTag(null);
+    setHasUnsavedChanges(true);
+  };
+
+  const handleUnlinkCountUpRow = (rowId) => {
+    const targetRow = countUpRows.find(r => r.id === rowId);
+    const parentTrackTag = targetRow?.linkedToTag;
+    setCountUpRows(prev => prev.map(r => r.id === rowId ? { ...r, linkedToTag: null } : r));
+    if (parentTrackTag) {
+      setSpecifications(prev => {
+        const cur = prev[parentTrackTag];
+        if (!cur?.trackConfig?.spots) return prev;
+        return {
+          ...prev,
+          [parentTrackTag]: {
+            ...cur,
+            trackConfig: {
+              ...cur.trackConfig,
+              spots: cur.trackConfig.spots.filter(s => s.linkedRowId !== rowId)
+            }
+          }
+        };
+      });
+    }
     setHasUnsavedChanges(true);
   };
 
@@ -1856,6 +2101,24 @@ export default function TakeoffSpecEngine({
         }
       };
     });
+  };
+
+  const handleUpdateSupplyStatus = (tag, supplyStatus, supplyNote = undefined) => {
+    setSpecifications(prev => {
+      const cur = prev[tag] || {};
+      const nextNote = supplyNote !== undefined ? supplyNote : (cur.supplyNote || '');
+      const isNon1to1 = supplyStatus && supplyStatus !== '1TO1';
+      return {
+        ...prev,
+        [tag]: {
+          ...cur,
+          supplyStatus,
+          supplyNote: nextNote,
+          ...(isNon1to1 ? { customCost: 0, customTrade: 0, customRetail: 0 } : {})
+        }
+      };
+    });
+    setHasUnsavedChanges(true);
   };
 
   const handleResetSpecPrices = (tag) => {
@@ -2191,13 +2454,48 @@ export default function TakeoffSpecEngine({
           eta: '2 weeks'
         });
       }
-      items.forEach(it => {
+      items.forEach((it, idx) => {
+        if (idx > 0 && items[0]?.id) {
+          it.parent_item_id = items[0].id;
+          it.parentItemId = items[0].id;
+        }
         if (!it.firstFix) {
           it.firstFix = row.firstFix || "No";
           it.first_fix = row.firstFix || "No";
         }
       });
-      return items;
+      return items.map(it => applySupplyStatusToItem(it, spec));
+    };
+
+    const applySupplyStatusToItem = (it, spec) => {
+      const supStatus = spec?.supplyStatus || '1TO1';
+      if (!supStatus || supStatus === '1TO1') {
+        return { ...it, supplyStatus: '1TO1', supply_status: '1TO1', supplyNote: '', supply_note: '' };
+      }
+      const supNote = spec?.supplyNote || '';
+      const label = supStatus === 'TBC'
+        ? 'TBC'
+        : supStatus === 'BY_INTERIOR_DESIGNER'
+        ? 'Supplied by Interior Designer'
+        : supStatus === 'BY_CLIENT'
+        ? 'Supplied by Client'
+        : `Supplied by ${supNote || 'Others'}`;
+      const baseDesc = (it.description || '').replace(/^Unassigned Fixture/, '').trim();
+      const annotatedDesc = baseDesc
+        ? (baseDesc.startsWith(`[${label}]`) ? baseDesc : `[${label}] ${baseDesc}`)
+        : label;
+      return {
+        ...it,
+        description: annotatedDesc,
+        unitCost: 0,
+        unitTrade: 0,
+        unitRetail: 0,
+        stockStatus: supStatus === 'TBC' ? 'TBC' : 'By Others',
+        supplyStatus: supStatus,
+        supply_status: supStatus,
+        supplyNote: supNote,
+        supply_note: supNote
+      };
     };
 
     // Helper to generate track system hardware for a row
@@ -2207,40 +2505,55 @@ export default function TakeoffSpecEngine({
       const trackCfg = spec?.trackConfig || {};
       const len = Number(row.lengthMeters) || (row.unit === 'm' ? Number(row.qty) : (Number(row.qty) || 3));
       const cleanLen = Math.round(len * 100) / 100;
-      const railMeters = trackCfg.railMeters !== undefined ? Number(trackCfg.railMeters) : cleanLen;
-      const drvQty = trackCfg.driverQty !== undefined ? Number(trackCfg.driverQty) : 1;
 
-      // 1. Track Rails
-      const railCost = trackCfg.railCost !== undefined ? Number(trackCfg.railCost) : (trackCfg.railProduct?.cost_price || 450);
-      const railRetail = trackCfg.railRetail !== undefined ? Number(trackCfg.railRetail) : (trackCfg.railProduct?.retail_price || 850);
-      const railName = trackCfg.railName || trackCfg.railProduct?.client_description || trackCfg.railProduct?.name || 'Track Profile Rail';
-      items.push({
-        id: 'I-' + Date.now() + '-' + idSuffix + '-rail-' + Math.random().toString(36).substr(2, 4),
-        qty: railMeters,
-        type: tag,
-        itemType: 'Hardware',
-        oneOneCode: trackCfg.railProduct?.one_to_one_code || '',
-        code: trackCfg.railSku || 'TRACK-RAIL',
-        description: railName,
-        floor: row.floor || 'Ground',
-        area: row.area || 'General Area',
-        dimming: '—',
-        brand: trackCfg.railProduct?.brand || '',
-        supplier: trackCfg.railProduct?.supplier || orderSupplier || 'Molecule Dist.',
-        unitCost: railCost,
-        unitTrade: railRetail * 0.8,
-        unitRetail: railRetail,
-        selection: 'Track Rail',
-        stockStatus: 'Stock',
-        eta: '3 weeks',
-        image_url: trackCfg.railProduct?.image_url || '',
-        stock_available: trackCfg.railProduct?.stock_available ?? trackCfg.railProduct?.stock_on_hand ?? trackCfg.railProduct?.stock_level ?? 0,
-        stockAvailable: trackCfg.railProduct?.stock_available ?? trackCfg.railProduct?.stock_on_hand ?? trackCfg.railProduct?.stock_level ?? 0,
-        stock_on_hand: trackCfg.railProduct?.stock_on_hand ?? trackCfg.railProduct?.stock_level ?? 0,
-        stockOnHand: trackCfg.railProduct?.stock_on_hand ?? trackCfg.railProduct?.stock_level ?? 0
+      // 1. Track Rails (multi-rail support + legacy single rail fallback)
+      const railsList = Array.isArray(trackCfg.rails) && trackCfg.rails.length > 0
+        ? trackCfg.rails
+        : [{
+            id: 'rail-default',
+            product: trackCfg.railProduct,
+            name: trackCfg.railName || trackCfg.railProduct?.client_description || trackCfg.railProduct?.name || 'Track Profile Rail',
+            sku: trackCfg.railSku || trackCfg.railProduct?.sku || 'TRACK-RAIL',
+            meters: trackCfg.railMeters !== undefined ? Number(trackCfg.railMeters) : cleanLen,
+            cost_price: trackCfg.railCost !== undefined ? Number(trackCfg.railCost) : (trackCfg.railProduct?.cost_price || 450),
+            trade_price: trackCfg.railTrade !== undefined ? Number(trackCfg.railTrade) : ((trackCfg.railRetail || trackCfg.railProduct?.retail_price || 850) * 0.8),
+            retail_price: trackCfg.railRetail !== undefined ? Number(trackCfg.railRetail) : (trackCfg.railProduct?.retail_price || 850),
+            image_url: trackCfg.railProduct?.image_url || ''
+          }];
+
+      railsList.forEach((rail, rIdx) => {
+        const railQty = Math.max(0.01, Number(rail.meters) || Number(rail.qty) || cleanLen);
+        const railCost = Number(rail.cost_price) || 0;
+        const railRetail = Number(rail.retail_price) || 0;
+        const railProd = rail.product || {};
+        items.push({
+          id: 'I-' + Date.now() + '-' + idSuffix + '-rail-' + rIdx + '-' + Math.random().toString(36).substr(2, 4),
+          qty: railQty,
+          type: tag,
+          itemType: 'Hardware',
+          oneOneCode: railProd.one_to_one_code || '',
+          code: rail.sku || railProd.sku || 'TRACK-RAIL',
+          description: rail.name || railProd.client_description || railProd.name || 'Track Profile Rail',
+          floor: row.floor || 'Ground',
+          area: row.area || 'General Area',
+          dimming: '—',
+          brand: railProd.brand || '',
+          supplier: railProd.supplier || orderSupplier || 'Molecule Dist.',
+          unitCost: railCost,
+          unitTrade: rail.trade_price !== undefined ? Number(rail.trade_price) : railRetail * 0.8,
+          unitRetail: railRetail,
+          selection: 'Track Rail',
+          stockStatus: 'Stock',
+          eta: '3 weeks',
+          image_url: rail.image_url || railProd.image_url || '',
+          stock_available: railProd.stock_available ?? railProd.stock_on_hand ?? railProd.stock_level ?? 0,
+          stockAvailable: railProd.stock_available ?? railProd.stock_on_hand ?? railProd.stock_level ?? 0,
+          stock_on_hand: railProd.stock_on_hand ?? railProd.stock_level ?? 0,
+          stockOnHand: railProd.stock_on_hand ?? railProd.stock_level ?? 0
+        });
       });
 
-      // 2. Track-Mounted Spotlights / Luminaires
+      // 2. Track-Mounted Luminaires / Spotlights / Linear Inserts / Pendants (incl. Count-Up linked)
       if (Array.isArray(trackCfg.spots) && trackCfg.spots.length > 0) {
         trackCfg.spots.forEach((spot, spIdx) => {
           const spQty = Math.max(1, Number(spot.qty) || 1);
@@ -2254,9 +2567,9 @@ export default function TakeoffSpecEngine({
             itemType: 'Hardware',
             oneOneCode: spot.product?.one_to_one_code || '',
             code: spot.sku || 'TRACK-SPOT',
-            description: spotName,
-            floor: row.floor || 'Ground',
-            area: row.area || 'General Area',
+            description: spot.linkedTag ? `[${spot.linkedTag}] ${spotName}` : spotName,
+            floor: spot.floor || row.floor || 'Ground',
+            area: spot.area || row.area || 'General Area',
             dimming: spot.product?.dimming_protocol || 'DALI / 48V Dim',
             brand: spot.product?.brand || '',
             supplier: spot.product?.supplier || orderSupplier || 'Molecule Dist.',
@@ -2275,37 +2588,51 @@ export default function TakeoffSpecEngine({
         });
       }
 
-      // 3. Track Driver / Power Box
-      if (trackCfg.driverProduct || trackCfg.driverName) {
-        const drvCost = trackCfg.driverCost !== undefined ? Number(trackCfg.driverCost) : (trackCfg.driverProduct?.cost_price || 480);
-        const drvRetail = trackCfg.driverRetail !== undefined ? Number(trackCfg.driverRetail) : (trackCfg.driverProduct?.retail_price || 890);
-        const drvName = trackCfg.driverProduct?.client_description || trackCfg.driverProduct?.name || trackCfg.driverName || '48V DC Low-Voltage Track Power Supply Box';
+      // 3. Track Drivers / Power Boxes (multi-driver support + legacy single driver fallback)
+      const driversList = Array.isArray(trackCfg.drivers) && trackCfg.drivers.length > 0
+        ? trackCfg.drivers
+        : ((trackCfg.driverProduct || trackCfg.driverName) ? [{
+            id: 'drv-default',
+            product: trackCfg.driverProduct,
+            name: trackCfg.driverProduct?.client_description || trackCfg.driverProduct?.name || trackCfg.driverName || '48V DC Low-Voltage Track Power Supply Box',
+            sku: trackCfg.driverSku || 'TRACK-DRIVER-48V',
+            qty: trackCfg.driverQty !== undefined ? Number(trackCfg.driverQty) : 1,
+            cost_price: trackCfg.driverCost !== undefined ? Number(trackCfg.driverCost) : (trackCfg.driverProduct?.cost_price || 480),
+            retail_price: trackCfg.driverRetail !== undefined ? Number(trackCfg.driverRetail) : (trackCfg.driverProduct?.retail_price || 890),
+            image_url: trackCfg.driverProduct?.image_url || ''
+          }] : []);
+
+      driversList.forEach((drv, dIdx) => {
+        const drvQty = Math.max(1, Number(drv.qty) || 1);
+        const drvCost = Number(drv.cost_price) || 0;
+        const drvRetail = Number(drv.retail_price) || 0;
+        const drvProd = drv.product || {};
         items.push({
-          id: 'I-' + Date.now() + '-' + idSuffix + '-tr-drv-' + Math.random().toString(36).substr(2, 4),
+          id: 'I-' + Date.now() + '-' + idSuffix + '-tr-drv-' + dIdx + '-' + Math.random().toString(36).substr(2, 4),
           qty: drvQty,
           type: tag,
           itemType: 'Hardware',
-          oneOneCode: trackCfg.driverProduct?.one_to_one_code || '',
-          code: trackCfg.driverSku || 'TRACK-DRIVER-48V',
-          description: drvName,
+          oneOneCode: drvProd.one_to_one_code || '',
+          code: drv.sku || drvProd.sku || 'TRACK-DRIVER-48V',
+          description: drv.name || drvProd.client_description || drvProd.name || '48V DC Low-Voltage Track Power Supply Box',
           floor: row.floor || 'Ground',
           area: row.area || 'General Area',
-          dimming: '48V DALI / Dim',
-          brand: trackCfg.driverProduct?.brand || '',
-          supplier: trackCfg.driverProduct?.supplier || orderSupplier || 'Molecule Dist.',
+          dimming: drvProd.dimming_protocol || '48V DALI / Dim',
+          brand: drvProd.brand || '',
+          supplier: drvProd.supplier || orderSupplier || 'Molecule Dist.',
           unitCost: drvCost,
-          unitTrade: drvRetail * 0.8,
+          unitTrade: drv.trade_price !== undefined ? Number(drv.trade_price) : drvRetail * 0.8,
           unitRetail: drvRetail,
           selection: 'Driver',
           stockStatus: 'Stock',
           eta: '3 weeks',
-          image_url: trackCfg.driverProduct?.image_url || '',
-          stock_available: trackCfg.driverProduct?.stock_available ?? trackCfg.driverProduct?.stock_on_hand ?? trackCfg.driverProduct?.stock_level ?? 0,
-          stockAvailable: trackCfg.driverProduct?.stock_available ?? trackCfg.driverProduct?.stock_on_hand ?? trackCfg.driverProduct?.stock_level ?? 0,
-          stock_on_hand: trackCfg.driverProduct?.stock_on_hand ?? trackCfg.driverProduct?.stock_level ?? 0,
-          stockOnHand: trackCfg.driverProduct?.stock_on_hand ?? trackCfg.driverProduct?.stock_level ?? 0
+          image_url: drv.image_url || drvProd.image_url || '',
+          stock_available: drvProd.stock_available ?? drvProd.stock_on_hand ?? drvProd.stock_level ?? 0,
+          stockAvailable: drvProd.stock_available ?? drvProd.stock_on_hand ?? drvProd.stock_level ?? 0,
+          stock_on_hand: drvProd.stock_on_hand ?? drvProd.stock_level ?? 0,
+          stockOnHand: drvProd.stock_on_hand ?? drvProd.stock_level ?? 0
         });
-      }
+      });
 
       // 4. Dynamic Accessories / Track Hardware Kit
       if (Array.isArray(spec?.accessories) && spec.accessories.length > 0) {
@@ -2363,13 +2690,17 @@ export default function TakeoffSpecEngine({
           eta: '3 weeks'
         });
       }
-      items.forEach(it => {
+      items.forEach((it, idx) => {
+        if (idx > 0 && items[0]?.id) {
+          it.parent_item_id = items[0].id;
+          it.parentItemId = items[0].id;
+        }
         if (!it.firstFix) {
           it.firstFix = row.firstFix || "No";
           it.first_fix = row.firstFix || "No";
         }
       });
-      return items;
+      return items.map(it => applySupplyStatusToItem(it, spec));
     };
 
     // Helper to generate point fixture item
@@ -2383,7 +2714,7 @@ export default function TakeoffSpecEngine({
       const tradePrice = spec.customTrade !== undefined ? Number(spec.customTrade) : (product.trade_price || 0);
       const retailPrice = spec.customRetail !== undefined ? Number(spec.customRetail) : (product.retail_price || 0);
 
-      return {
+      return applySupplyStatusToItem({
         id: fixtureId,
         qty,
         revision_status: isMinus ? 'SwappedCredit' : (row.isSwapPlus ? 'Added' : 'Active'),
@@ -2428,17 +2759,19 @@ export default function TakeoffSpecEngine({
           : (product.stock_level !== undefined ? Number(product.stock_level) : 0),
         firstFix: row.firstFix || 'No',
         first_fix: row.firstFix || 'No'
-      };
+      }, spec);
     };
 
     // Helper to generate point fixture accessory item
-    const buildPointFixtureAccessoryItem = (acc, tag, accQty, product, idSuffix, floor = '', area = '') => {
+    const buildPointFixtureAccessoryItem = (acc, tag, accQty, product, idSuffix, floor = '', area = '', parentItemId = null, spec = null) => {
       const accId = 'I-' + Date.now() + '-' + idSuffix + '-' + Math.random().toString(36).substr(2, 4);
       const accCost = acc.customCost !== undefined ? Number(acc.customCost) : (acc.cost_price || 0);
       const accRetail = acc.customRetail !== undefined ? Number(acc.customRetail) : (acc.retail_price || 0);
 
-      return {
+      return applySupplyStatusToItem({
         id: accId,
+        parent_item_id: parentItemId,
+        parentItemId: parentItemId,
         qty: accQty,
         type: tag, // Type column holds Plan Code / Tag
         itemType: 'Hardware',
@@ -2477,16 +2810,16 @@ export default function TakeoffSpecEngine({
         stockOnHand: acc.stock_on_hand !== undefined && acc.stock_on_hand !== null
           ? Number(acc.stock_on_hand)
           : (acc.stock_level !== undefined ? Number(acc.stock_level) : (acc.product?.stock_on_hand ?? 0))
-      };
+      });
     };
 
     // Helper to generate unassigned placeholder item
-    const buildUnassignedItem = (row, tag, idSuffix) => {
+    const buildUnassignedItem = (row, tag, idSuffix, spec = null) => {
       const rawQty = Number(row.qty);
       const isMinus = Boolean(row.isSwapMinus) || rawQty < 0;
       const qty = isMinus ? -Math.max(1, Math.abs(rawQty) || 1) : Math.max(1, rawQty || 1);
       const fixtureId = 'I-' + Date.now() + '-' + idSuffix + '-' + Math.random().toString(36).substr(2, 4);
-      return {
+      return applySupplyStatusToItem({
         id: fixtureId,
         qty,
         revision_status: isMinus ? 'SwappedCredit' : (row.isSwapPlus ? 'Added' : 'Active'),
@@ -2515,7 +2848,7 @@ export default function TakeoffSpecEngine({
         image_url: '',
         technical_image_url: '',
         spec_sheet_url: ''
-      };
+      }, spec);
     };
 
     if (groupingMode === 'plan_code') {
@@ -2524,6 +2857,7 @@ export default function TakeoffSpecEngine({
       // -------------------------------------------------------------
       const rowsByTag = new Map();
       countUpRows.forEach(row => {
+        if (row.linkedToTag) return; // Linked into Track/Assembly; skip standalone
         const tag = (row.tag || '').trim().toUpperCase();
         if (!tag) return;
         if (!rowsByTag.has(tag)) {
@@ -2563,23 +2897,22 @@ export default function TakeoffSpecEngine({
             generatedItems.push(...buildLinearLedItems(row, spec, `tag-${tagIdx}-r-${rIdx}`));
           });
         } else if (itemType === 'track_system') {
-          // Track Systems stay itemized per run (each area retains rails, spots, driver, hardware kit)
-          // With blank spacer rows between each individual run
-          rows.forEach((row, rIdx) => {
-            if (includeRoomSpacers && rIdx > 0 && generatedItems.length > 0) {
-              generatedItems.push(makeBlankSpacer(`tag-${tagIdx}-trk-run-${rIdx}`));
-            }
-            generatedItems.push(...buildTrackSystemItems(row, spec, `tag-${tagIdx}-r-${rIdx}`));
-          });
+          // Track Systems combine all Count-Up runs for the same tag (e.g. 2m + 3m profiles) into ONE Track System
+          const totalLen = rows.reduce((s, r) => s + (Number(r.lengthMeters) || (r.unit === 'm' ? Number(r.qty) : (Number(r.qty) || 0))), 0);
+          const combinedRow = { ...rows[0], qty: totalLen > 0 ? totalLen : rows[0].qty };
+          generatedItems.push(...buildTrackSystemItems(combinedRow, spec, `tag-${tagIdx}`));
         } else if (product) {
           // Standard Point Fixture:
           // 1. Output all room location rows
           let totalTagQty = 0;
+          let firstParentId = null;
           rows.forEach((row, rIdx) => {
             const rawQ = Number(row.qty);
             const qty = (Boolean(row.isSwapMinus) || rawQ < 0) ? -Math.max(1, Math.abs(rawQ) || 1) : Math.max(1, rawQ || 1);
             totalTagQty += qty;
-            generatedItems.push(buildPointFixtureItem(row, spec, product, `tag-${tagIdx}-r-${rIdx}`));
+            const built = buildPointFixtureItem(row, spec, product, `tag-${tagIdx}-r-${rIdx}`);
+            if (!firstParentId) firstParentId = built.id;
+            generatedItems.push(built);
           });
 
           // 2. Output consolidated accessories directly beneath with blank floor & area
@@ -2591,14 +2924,14 @@ export default function TakeoffSpecEngine({
               const totalAccQty = totalTagQty * accUnits;
               // Blank floor and blank area space as requested
               generatedItems.push(buildPointFixtureAccessoryItem(
-                acc, tag, totalAccQty, product, `tag-${tagIdx}-acc-${accIdx}`, '', ''
+                acc, tag, totalAccQty, product, `tag-${tagIdx}-acc-${accIdx}`, '', '', firstParentId, spec
               ));
             });
           }
         } else {
-          // Unassigned tag
+          // Unassigned / TBC / By Others tag
           rows.forEach((row, rIdx) => {
-            generatedItems.push(buildUnassignedItem(row, tag, `tag-${tagIdx}-r-${rIdx}`));
+            generatedItems.push(buildUnassignedItem(row, tag, `tag-${tagIdx}-r-${rIdx}`, spec));
           });
         }
       });
@@ -2608,7 +2941,8 @@ export default function TakeoffSpecEngine({
       // OPTION 2: GROUP BY AREA / ROOM (CURRENT DEFAULT)
       // -------------------------------------------------------------
       const seenRooms = new Set();
-      const sortedRows = [...countUpRows].sort((a, b) => {
+      const compiledTrackTags = new Set();
+      const sortedRows = [...countUpRows].filter(r => !r.linkedToTag).sort((a, b) => {
         const floorComp = (a.floor || '').localeCompare(b.floor || '');
         if (floorComp !== 0) return floorComp;
         return (a.area || '').localeCompare(b.area || '');
@@ -2637,9 +2971,16 @@ export default function TakeoffSpecEngine({
         if (itemType === 'linear_led') {
           generatedItems.push(...buildLinearLedItems(row, spec, rowIdx));
         } else if (itemType === 'track_system') {
-          generatedItems.push(...buildTrackSystemItems(row, spec, rowIdx));
+          if (!compiledTrackTags.has(tag)) {
+            compiledTrackTags.add(tag);
+            const tagRows = countUpRows.filter(r => !r.linkedToTag && (r.tag || '').trim().toUpperCase() === tag);
+            const totalLen = tagRows.reduce((s, r) => s + (Number(r.lengthMeters) || (r.unit === 'm' ? Number(r.qty) : (Number(r.qty) || 0))), 0);
+            const combinedRow = { ...row, qty: totalLen > 0 ? totalLen : row.qty };
+            generatedItems.push(...buildTrackSystemItems(combinedRow, spec, rowIdx));
+          }
         } else if (product) {
-          generatedItems.push(buildPointFixtureItem(row, spec, product, rowIdx));
+          const mainItem = buildPointFixtureItem(row, spec, product, rowIdx);
+          generatedItems.push(mainItem);
           if (Array.isArray(spec.accessories) && spec.accessories.length > 0) {
             spec.accessories.forEach((acc, accIdx) => {
               const accUnits = acc.qtyPerFitting !== undefined 
@@ -2647,12 +2988,12 @@ export default function TakeoffSpecEngine({
                 : (acc.ratio ? Math.max(1, Math.round(Number(acc.ratio))) : 1);
               const accQty = qty * accUnits;
               generatedItems.push(buildPointFixtureAccessoryItem(
-                acc, tag, accQty, product, `${rowIdx}-acc-${accIdx}`, row.floor || 'Ground', row.area || 'General Area'
+                acc, tag, accQty, product, `${rowIdx}-acc-${accIdx}`, row.floor || 'Ground', row.area || 'General Area', mainItem.id, spec
               ));
             });
           }
         } else {
-          generatedItems.push(buildUnassignedItem(row, tag, rowIdx));
+          generatedItems.push(buildUnassignedItem(row, tag, rowIdx, spec));
         }
       });
     }
@@ -3889,6 +4230,7 @@ export default function TakeoffSpecEngine({
                     <th style={{ padding: '8px 10px', width: '110px' }}>Plan Tag</th>
                     <th style={{ padding: '8px 10px', width: '100px' }}>Type</th>
                     <th style={{ padding: '8px 10px', width: '90px', textAlign: 'center' }}>First Fix</th>
+                    <th style={{ padding: '8px 10px', width: '135px' }}>Supply Status</th>
                     <th style={{ padding: '8px 10px', width: '110px', textAlign: 'center' }}>Qty / Length</th>
                     <th style={{ padding: '8px 10px' }}>Mounting & Notes</th>
                     <th style={{ padding: '8px 10px', width: '170px' }}>Catalog Mapping</th>
@@ -3898,7 +4240,7 @@ export default function TakeoffSpecEngine({
                 <tbody>
                   {filteredCountUpRows.length === 0 ? (
                     <tr>
-                      <td colSpan={10} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                      <td colSpan={11} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
                         No count-up lines match active filters. Click <strong>+ Add Row</strong> or adjust search.
                       </td>
                     </tr>
@@ -3906,7 +4248,13 @@ export default function TakeoffSpecEngine({
                     filteredCountUpRows.map((row, index) => {
                       const tag = (row.tag || '').trim().toUpperCase();
                       const spec = specifications[tag];
-                      const isConfigured = Boolean(spec?.product || spec?.ledConfig?.profileProduct || spec?.trackConfig?.railProduct);
+                      const isConfigured = Boolean(
+                        spec?.product ||
+                        spec?.ledConfig?.profileProduct ||
+                        spec?.trackConfig?.railProduct ||
+                        (Array.isArray(spec?.trackConfig?.rails) && spec.trackConfig.rails.length > 0) ||
+                        (spec?.supplyStatus && spec.supplyStatus !== '1TO1')
+                      );
                       const currentType = spec?.itemType || row.itemType || 'fixture';
 
                       return (
@@ -4013,6 +4361,19 @@ export default function TakeoffSpecEngine({
                               onFocus={e => e.target.style.border = '1px solid var(--text-info)'}
                               onBlur={e => e.target.style.border = '1px solid transparent'}
                             />
+                            {row.linkedToTag && (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px', background: 'rgba(139, 92, 246, 0.14)', color: '#7c3aed', border: '1px solid rgba(139, 92, 246, 0.35)', borderRadius: '4px', padding: '1px 5px', fontSize: '9.5px', fontWeight: 700 }}>
+                                <span>🔗 Linked to {row.linkedToTag}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUnlinkCountUpRow(row.id)}
+                                  title={`Unlink from ${row.linkedToTag}`}
+                                  style={{ background: 'none', border: 'none', color: '#7c3aed', cursor: 'pointer', padding: 0, fontWeight: 800, lineHeight: 1 }}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            )}
                           </td>
 
                           {/* 5. TYPE SELECTOR */}
@@ -4069,6 +4430,64 @@ export default function TakeoffSpecEngine({
                               <option value="No">No</option>
                               <option value="Yes">Yes (FF)</option>
                             </select>
+                          </td>
+
+                          {/* 6b. SUPPLY STATUS */}
+                          <td style={{ padding: '4px 6px' }}>
+                            {(() => {
+                              const rowSupplyStatus = spec?.supplyStatus || '1TO1';
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                  <select
+                                    value={rowSupplyStatus}
+                                    onChange={e => tag && handleUpdateSupplyStatus(tag, e.target.value, spec?.supplyNote || '')}
+                                    disabled={!tag}
+                                    title="Supply Status (TBC / By Others zeroes item price to R 0.00)"
+                                    style={{
+                                      width: '100%',
+                                      fontSize: '11px',
+                                      fontWeight: 700,
+                                      padding: '4px 6px',
+                                      borderRadius: '6px',
+                                      border: rowSupplyStatus === 'TBC'
+                                        ? '1px solid #f59e0b'
+                                        : (rowSupplyStatus !== '1TO1' ? '1px solid #64748b' : '1px solid var(--border)'),
+                                      background: rowSupplyStatus === 'TBC'
+                                        ? 'rgba(245, 158, 11, 0.16)'
+                                        : (rowSupplyStatus !== '1TO1' ? 'rgba(100, 116, 139, 0.14)' : 'var(--bg-secondary)'),
+                                      color: rowSupplyStatus === 'TBC'
+                                        ? '#b45309'
+                                        : (rowSupplyStatus !== '1TO1' ? 'var(--text-primary)' : 'var(--text-secondary)'),
+                                      cursor: tag ? 'pointer' : 'not-allowed',
+                                      outline: 'none'
+                                    }}
+                                  >
+                                    <option value="1TO1">1TO1</option>
+                                    <option value="TBC">⚠️ TBC</option>
+                                    <option value="BY_INTERIOR_DESIGNER">🏷️ By ID</option>
+                                    <option value="BY_CLIENT">🏷️ By Client</option>
+                                    <option value="BY_OTHERS">🏷️ By Others</option>
+                                  </select>
+                                  {rowSupplyStatus === 'BY_OTHERS' && tag && (
+                                    <input
+                                      type="text"
+                                      placeholder="Provider..."
+                                      value={spec?.supplyNote || ''}
+                                      onChange={e => handleUpdateSupplyStatus(tag, 'BY_OTHERS', e.target.value)}
+                                      style={{
+                                        width: '100%',
+                                        fontSize: '10.5px',
+                                        padding: '2px 5px',
+                                        borderRadius: '4px',
+                                        border: '1px solid var(--border)',
+                                        background: 'var(--bg-primary)',
+                                        color: 'var(--text-primary)'
+                                      }}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* 7. QUANTITY / LENGTH INPUT (WITH MULTI-RUN MATH) */}
@@ -4387,7 +4806,13 @@ export default function TakeoffSpecEngine({
                               {roomGroup.rows.map((row, rIdx) => {
                                 const tag = (row.tag || '').trim().toUpperCase();
                                 const spec = specifications[tag];
-                                const isConfigured = Boolean(spec?.product || spec?.ledConfig?.profileProduct || spec?.trackConfig?.railProduct);
+                                const isConfigured = Boolean(
+                        spec?.product ||
+                        spec?.ledConfig?.profileProduct ||
+                        spec?.trackConfig?.railProduct ||
+                        (Array.isArray(spec?.trackConfig?.rails) && spec.trackConfig.rails.length > 0) ||
+                        (spec?.supplyStatus && spec.supplyStatus !== '1TO1')
+                      );
                                 const currentType = spec?.itemType || row.itemType || 'fixture';
 
                                 return (
@@ -4848,6 +5273,55 @@ export default function TakeoffSpecEngine({
 
                           {/* PRODUCT DETAILS & EDITABLE PRICING */}
                           <div style={{ padding: '14px', flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {/* SUPPLY / SPEC STATUS BAR (1TO1 / TBC / BY OTHERS) */}
+                            {(() => {
+                              const supStatus = spec?.supplyStatus || '1TO1';
+                              const supNote = spec?.supplyNote || '';
+                              const isTbc = supStatus === 'TBC';
+                              const isByOthers = supStatus !== '1TO1' && !isTbc;
+                              return (
+                                <div style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '6px',
+                                  padding: '8px 10px',
+                                  borderRadius: '6px',
+                                  background: isTbc ? 'rgba(245, 158, 11, 0.1)' : isByOthers ? 'rgba(139, 92, 246, 0.08)' : 'var(--bg-secondary)',
+                                  border: isTbc ? '1px solid rgba(245, 158, 11, 0.45)' : isByOthers ? '1px solid rgba(139, 92, 246, 0.35)' : '1px solid var(--border)'
+                                }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: isTbc ? '#b45309' : isByOthers ? '#6d28d9' : 'var(--text-secondary)', textTransform: 'uppercase' }}>
+                                      {isTbc ? '⚠️ TBC (To Be Confirmed)' : isByOthers ? '🏷️ Supplied By Others' : 'Supply Status'}
+                                    </span>
+                                    <select
+                                      value={supStatus}
+                                      onChange={e => handleUpdateSupplyStatus(tag, e.target.value)}
+                                      style={{ fontSize: '11px', fontWeight: 600, padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                                    >
+                                      <option value="1TO1">1-to-1 Supplied (Priced)</option>
+                                      <option value="TBC">⚠️ TBC — To Be Confirmed (R 0.00)</option>
+                                      <option value="BY_INTERIOR_DESIGNER">🏷️ By Interior Designer (R 0.00)</option>
+                                      <option value="BY_CLIENT">🏷️ By Client (R 0.00)</option>
+                                      <option value="BY_OTHERS">🏷️ By Others / Contractor (R 0.00)</option>
+                                    </select>
+                                  </div>
+                                  {supStatus === 'BY_OTHERS' && (
+                                    <input
+                                      type="text"
+                                      placeholder="Specify who supplies this (e.g. Pool Contractor, Joiner)..."
+                                      value={supNote}
+                                      onChange={e => handleUpdateSupplyStatus(tag, 'BY_OTHERS', e.target.value)}
+                                      style={{ fontSize: '11px', padding: '4px 8px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                                    />
+                                  )}
+                                  {supStatus !== '1TO1' && (
+                                    <div style={{ fontSize: '10.5px', color: isTbc ? '#b45309' : '#6d28d9', fontWeight: 600 }}>
+                                      Shown on Quote, BOQ & Schedule at R 0.00 (excluded from order totals & PO alerts).
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                             {product ? (
                               <div style={{ 
                                 background: 'var(--bg-secondary)', 
@@ -6254,13 +6728,52 @@ export default function TakeoffSpecEngine({
                       const meters = tagInfo.totalMeters || tagInfo.totalQty || 3;
                       const cleanLen = Math.round(meters * 100) / 100;
 
-                      const railMeters = trackCfg.railMeters !== undefined ? Number(trackCfg.railMeters) : cleanLen;
-                      const railCost = trackCfg.railCost !== undefined ? Number(trackCfg.railCost) : Number(trackCfg.railProduct?.cost_price || 0);
-                      const railRetail = trackCfg.railRetail !== undefined ? Number(trackCfg.railRetail) : Number(trackCfg.railProduct?.retail_price || 0);
+                      const railsList = Array.isArray(trackCfg.rails)
+                        ? trackCfg.rails
+                        : (trackCfg.railProduct
+                            ? [{
+                                id: 'rail-legacy',
+                                product: trackCfg.railProduct,
+                                name: trackCfg.railName || trackCfg.railProduct.client_description || trackCfg.railProduct.name,
+                                sku: trackCfg.railSku || trackCfg.railProduct.sku,
+                                meters: trackCfg.railMeters !== undefined ? Number(trackCfg.railMeters) : cleanLen,
+                                cost_price: trackCfg.railCost !== undefined ? Number(trackCfg.railCost) : Number(trackCfg.railProduct?.cost_price || 0),
+                                retail_price: trackCfg.railRetail !== undefined ? Number(trackCfg.railRetail) : Number(trackCfg.railProduct?.retail_price || 0),
+                                image_url: trackCfg.railProduct.image_url,
+                              }]
+                            : []);
 
-                      const driverQty = trackCfg.driverQty !== undefined ? Number(trackCfg.driverQty) : 1;
-                      const driverCost = trackCfg.driverCost !== undefined ? Number(trackCfg.driverCost) : Number(trackCfg.driverProduct?.cost_price || 0);
-                      const driverRetail = trackCfg.driverRetail !== undefined ? Number(trackCfg.driverRetail) : Number(trackCfg.driverProduct?.retail_price || 0);
+                      const driversList = Array.isArray(trackCfg.drivers)
+                        ? trackCfg.drivers
+                        : (trackCfg.driverProduct
+                            ? [{
+                                id: 'drv-legacy',
+                                product: trackCfg.driverProduct,
+                                name: trackCfg.driverName || trackCfg.driverProduct.client_description || trackCfg.driverProduct.name,
+                                sku: trackCfg.driverSku || trackCfg.driverProduct.sku,
+                                qty: trackCfg.driverQty !== undefined ? Number(trackCfg.driverQty) : 1,
+                                wattage: trackCfg.driverProduct.wattage || trackCfg.driverWattage,
+                                cost_price: trackCfg.driverCost !== undefined ? Number(trackCfg.driverCost) : Number(trackCfg.driverProduct?.cost_price || 0),
+                                retail_price: trackCfg.driverRetail !== undefined ? Number(trackCfg.driverRetail) : Number(trackCfg.driverProduct?.retail_price || 0),
+                                image_url: trackCfg.driverProduct.image_url,
+                              }]
+                            : []);
+
+                      let railsCost = 0;
+                      let railsRetail = 0;
+                      railsList.forEach(rl => {
+                        const m = Number(rl.meters !== undefined ? rl.meters : cleanLen) || 0;
+                        railsCost += m * Number(rl.cost_price || 0);
+                        railsRetail += m * Number(rl.retail_price || 0);
+                      });
+
+                      let driversCost = 0;
+                      let driversRetail = 0;
+                      driversList.forEach(dr => {
+                        const q = Math.max(1, parseInt(dr.qty, 10) || 1);
+                        driversCost += q * Number(dr.cost_price || 0);
+                        driversRetail += q * Number(dr.retail_price || 0);
+                      });
 
                       let spotsCost = 0;
                       let spotsRetail = 0;
@@ -6280,8 +6793,8 @@ export default function TakeoffSpecEngine({
                         accsRetail += (units * r);
                       });
 
-                      const totalTrackCost = Math.round((railMeters * railCost) + spotsCost + (driverQty * driverCost) + accsCost);
-                      const totalTrackRetail = Math.round((railMeters * railRetail) + spotsRetail + (driverQty * driverRetail) + accsRetail);
+                      const totalTrackCost = Math.round(railsCost + spotsCost + driversCost + accsCost);
+                      const totalTrackRetail = Math.round(railsRetail + spotsRetail + driversRetail + accsRetail);
                       const marginPct = totalTrackRetail > 0 ? Math.round(((totalTrackRetail - totalTrackCost) / totalTrackRetail) * 100) : 0;
 
                       return (
@@ -6289,7 +6802,7 @@ export default function TakeoffSpecEngine({
                           key={tag}
                           style={{ 
                             background: 'var(--bg-primary)', 
-                            border: (trackCfg.railProduct || spots.length > 0) ? '1px solid var(--border)' : '1.5px dashed var(--border-warning, #f59e0b)', 
+                            border: (railsList.length > 0 || spots.length > 0) ? '1px solid var(--border)' : '1.5px dashed var(--border-warning, #f59e0b)', 
                             borderRadius: '10px', 
                             overflow: 'hidden',
                             display: 'flex',
@@ -6368,175 +6881,184 @@ export default function TakeoffSpecEngine({
                             }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                  1. Track Profile Rail
+                                  1. Track Profiles & Rails ({railsList.length})
                                 </span>
-                                {!trackCfg.railProduct && (
-                                  <button 
-                                    className="btn btn-primary btn-xs"
-                                    onClick={() => openCatalogPicker(tag, 'track_rail', 'Track')}
-                                    style={{ fontSize: '11px' }}
-                                  >
-                                    + Select Rail
-                                  </button>
-                                )}
+                                <button
+                                  className="btn btn-primary btn-xs"
+                                  onClick={() => openCatalogPicker(tag, 'track_rail', 'Track')}
+                                  style={{ fontSize: '11px' }}
+                                >
+                                  + Add Profile / Rail
+                                </button>
                               </div>
 
-                              {trackCfg.railProduct ? (
-                                <>
-                                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                                    <div 
-                                      style={{ 
-                                        width: '56px', 
-                                        height: '56px', 
-                                        borderRadius: '6px', 
-                                        background: 'var(--bg-primary)', 
-                                        border: '1px solid var(--border)', 
-                                        overflow: 'hidden', 
-                                        display: 'flex', 
-                                        alignItems: 'center', 
-                                        justifyContent: 'center', 
-                                        flexShrink: 0,
-                                        cursor: 'pointer'
-                                      }}
-                                      onClick={() => handleInspectItem(trackCfg.railProduct, tag)}
-                                      title="Click to view full specs"
-                                    >
-                                      {trackCfg.railProduct.image_url ? (
-                                        <img 
-                                          src={trackCfg.railProduct.image_url.startsWith('http') ? trackCfg.railProduct.image_url : `${API_BASE}${trackCfg.railProduct.image_url}`} 
-                                          alt="rail" 
-                                          style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                                        />
-                                      ) : (
-                                        <span style={{ fontSize: '18px', opacity: 0.5 }}>🛤️</span>
-                                      )}
-                                    </div>
-
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <span style={{ fontWeight: 800, fontFamily: 'monospace', color: 'var(--text-info)', fontSize: '12.5px' }}>
-                                          {trackCfg.railSku || trackCfg.railProduct.sku || trackCfg.railProduct.one_to_one_code}
-                                        </span>
-                                        {trackCfg.railProduct.brand && (
-                                          <span style={{ fontSize: '10px', background: 'var(--bg-primary)', padding: '1px 6px', borderRadius: '3px', color: 'var(--text-secondary)' }}>
-                                            {trackCfg.railProduct.brand}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div style={{ fontSize: '12px', color: 'var(--text-primary)', marginTop: '2px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                        {trackCfg.railName || trackCfg.railProduct.client_description || trackCfg.railProduct.name}
-                                      </div>
-                                      <div style={{ display: 'flex', gap: '8px', fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '3px', flexWrap: 'wrap' }}>
-                                        {trackCfg.railProduct.color && <span>Finish: {trackCfg.railProduct.color}</span>}
-                                        <span>📏 Track Rail</span>
-                                      </div>
-                                    </div>
-
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
-                                      {(() => {
-                                        const avail = trackCfg.railProduct.stock_available !== undefined && trackCfg.railProduct.stock_available !== null
-                                          ? Number(trackCfg.railProduct.stock_available)
-                                          : (trackCfg.railProduct.stock_on_hand !== undefined && trackCfg.railProduct.stock_on_hand !== null
-                                              ? Number(trackCfg.railProduct.stock_on_hand)
-                                              : (trackCfg.railProduct.stock_level !== undefined ? Number(trackCfg.railProduct.stock_level) : 0));
-                                        return (
-                                          <span 
-                                            title={`Available Stock: ${avail}`}
-                                            style={{ 
-                                              fontSize: '10.5px', 
-                                              fontWeight: 700, 
-                                              padding: '2px 7px', 
-                                              borderRadius: '4px', 
-                                              background: avail > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)', 
-                                              color: avail > 0 ? 'var(--text-success)' : 'var(--text-warning)',
-                                              whiteSpace: 'nowrap'
+                              {railsList.length > 0 ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                  {railsList.map((rail) => {
+                                    const rProd = rail.product || {};
+                                    const rMeters = rail.meters !== undefined ? Number(rail.meters) : cleanLen;
+                                    const rCost = rail.cost_price !== undefined ? Number(rail.cost_price) : Number(rProd.cost_price || 0);
+                                    const rRetail = rail.retail_price !== undefined ? Number(rail.retail_price) : Number(rProd.retail_price || 0);
+                                    const avail = rProd.stock_available !== undefined && rProd.stock_available !== null
+                                      ? Number(rProd.stock_available)
+                                      : (rProd.stock_on_hand !== undefined && rProd.stock_on_hand !== null
+                                          ? Number(rProd.stock_on_hand)
+                                          : (rProd.stock_level !== undefined ? Number(rProd.stock_level) : 0));
+                                    return (
+                                      <div
+                                        key={rail.id}
+                                        style={{
+                                          background: 'var(--bg-primary)',
+                                          border: '1px solid var(--border)',
+                                          borderRadius: '6px',
+                                          padding: '10px',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          gap: '8px'
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                          <div
+                                            style={{
+                                              width: '48px',
+                                              height: '48px',
+                                              borderRadius: '6px',
+                                              background: 'var(--bg-secondary)',
+                                              border: '1px solid var(--border)',
+                                              overflow: 'hidden',
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              flexShrink: 0,
+                                              cursor: 'pointer'
                                             }}
+                                            onClick={() => handleInspectItem(rProd, tag)}
+                                            title="Click to view full specs"
                                           >
-                                            {avail} Avail
-                                          </span>
-                                        );
-                                      })()}
-                                      <button 
-                                        className="btn btn-secondary btn-xs"
-                                        onClick={() => openCatalogPicker(tag, 'track_rail', 'Track')}
-                                        style={{ fontSize: '11px', width: '100%' }}
-                                      >
-                                        Change
-                                      </button>
-                                      <button 
-                                        className="btn btn-ghost btn-xs"
-                                        onClick={() => handleInspectItem(trackCfg.railProduct, tag)}
-                                        style={{ fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px', width: '100%' }}
-                                      >
-                                        <Eye size={11} /> Specs
-                                      </button>
-                                      <button 
-                                        className="btn btn-ghost btn-xs"
-                                        onClick={() => handleClearTrackComponent(tag, 'rail')}
-                                        style={{ color: 'var(--text-danger)', fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px', width: '100%' }}
-                                        title="Clear rail"
-                                      >
-                                        <Trash2 size={11} /> Clear
-                                      </button>
-                                    </div>
-                                  </div>
+                                            {(rail.image_url || rProd.image_url) ? (
+                                              <img
+                                                src={(rail.image_url || rProd.image_url).startsWith('http') ? (rail.image_url || rProd.image_url) : `${API_BASE}${rail.image_url || rProd.image_url}`}
+                                                alt="rail"
+                                                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                                              />
+                                            ) : (
+                                              <span style={{ fontSize: '18px', opacity: 0.5 }}>🛤️</span>
+                                            )}
+                                          </div>
 
-                                  {/* EDITABLE RAIL METERS & PRICING BAR */}
-                                  <div style={{ 
-                                    borderTop: '1px solid var(--border)', 
-                                    paddingTop: '8px', 
-                                    display: 'flex', 
-                                    alignItems: 'center', 
-                                    justifyContent: 'space-between',
-                                    flexWrap: 'wrap',
-                                    gap: '8px'
-                                  }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Track Meters:</span>
-                                        <input 
-                                          type="number" 
-                                          step="0.1" 
-                                          value={railMeters} 
-                                          onChange={e => handleUpdateTrackConfig(tag, 'railMeters', parseFloat(e.target.value) || 0)}
-                                          style={{ width: '60px', height: '22px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
-                                        />
-                                        <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>m</span>
+                                          <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                              <span style={{ fontWeight: 800, fontFamily: 'monospace', color: 'var(--text-info)', fontSize: '12px' }}>
+                                                {rail.sku || rProd.sku || rProd.one_to_one_code}
+                                              </span>
+                                              {rProd.brand && (
+                                                <span style={{ fontSize: '10px', background: 'var(--bg-secondary)', padding: '1px 6px', borderRadius: '3px', color: 'var(--text-secondary)' }}>
+                                                  {rProd.brand}
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div style={{ fontSize: '12px', color: 'var(--text-primary)', marginTop: '2px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                              {rail.name || rProd.client_description || rProd.name}
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '8px', fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '3px', flexWrap: 'wrap' }}>
+                                              {rProd.color && <span>Finish: {rProd.color}</span>}
+                                              <span>📏 Track Rail</span>
+                                            </div>
+                                          </div>
+
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                                            <span
+                                              title={`Available Stock: ${avail}`}
+                                              style={{
+                                                fontSize: '10.5px',
+                                                fontWeight: 700,
+                                                padding: '2px 7px',
+                                                borderRadius: '4px',
+                                                background: avail > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                                                color: avail > 0 ? 'var(--text-success)' : 'var(--text-warning)',
+                                                whiteSpace: 'nowrap'
+                                              }}
+                                            >
+                                              {avail} Avail
+                                            </span>
+                                            <div style={{ display: 'flex', gap: '4px' }}>
+                                              <button
+                                                className="btn btn-ghost btn-xs"
+                                                onClick={() => handleInspectItem(rProd, tag)}
+                                                style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px' }}
+                                              >
+                                                <Eye size={11} /> Specs
+                                              </button>
+                                              <button
+                                                className="btn btn-ghost btn-xs"
+                                                onClick={() => handleRemoveTrackRail(tag, rail.id)}
+                                                style={{ color: 'var(--text-danger)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px' }}
+                                                title="Remove rail"
+                                              >
+                                                <Trash2 size={11} />
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div style={{
+                                          borderTop: '1px solid var(--border)',
+                                          paddingTop: '8px',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          flexWrap: 'wrap',
+                                          gap: '8px'
+                                        }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Meters:</span>
+                                              <input
+                                                type="number"
+                                                step="0.1"
+                                                value={rMeters}
+                                                onChange={e => handleUpdateTrackRail(tag, rail.id, 'meters', parseFloat(e.target.value) || 0)}
+                                                style={{ width: '60px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
+                                              />
+                                              <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>m</span>
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Cost/m:</span>
+                                              <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>R</span>
+                                              <input
+                                                type="number"
+                                                step="0.01"
+                                                value={rCost}
+                                                onChange={e => handleUpdateTrackRail(tag, rail.id, 'cost_price', parseFloat(e.target.value) || 0)}
+                                                style={{ width: '70px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
+                                              />
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Retail/m:</span>
+                                              <span style={{ fontSize: '11px', color: 'var(--text-success)' }}>R</span>
+                                              <input
+                                                type="number"
+                                                step="0.01"
+                                                value={rRetail}
+                                                onChange={e => handleUpdateTrackRail(tag, rail.id, 'retail_price', parseFloat(e.target.value) || 0)}
+                                                style={{ width: '75px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 700, color: 'var(--text-success)' }}
+                                              />
+                                            </div>
+                                          </div>
+
+                                          <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                                            Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(rMeters * rRetail)}</span>
+                                          </div>
+                                        </div>
                                       </div>
-
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Cost/m:</span>
-                                        <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>R</span>
-                                        <input 
-                                          type="number" 
-                                          step="0.01" 
-                                          value={railCost} 
-                                          onChange={e => handleUpdateTrackConfig(tag, 'railCost', parseFloat(e.target.value) || 0)}
-                                          style={{ width: '70px', height: '22px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
-                                        />
-                                      </div>
-
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Retail/m:</span>
-                                        <span style={{ fontSize: '11px', color: 'var(--text-success)' }}>R</span>
-                                        <input 
-                                          type="number" 
-                                          step="0.01" 
-                                          value={railRetail} 
-                                          onChange={e => handleUpdateTrackConfig(tag, 'railRetail', parseFloat(e.target.value) || 0)}
-                                          style={{ width: '75px', height: '22px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 700, color: 'var(--text-success)' }}
-                                        />
-                                      </div>
-                                    </div>
-
-                                    <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(railMeters * railRetail)}</span>
-                                    </div>
-                                  </div>
-                                </>
+                                    );
+                                  })}
+                                </div>
                               ) : (
                                 <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontStyle: 'italic', textAlign: 'center', padding: '10px' }}>
-                                  No track profile selected yet. Click "+ Select Rail" to choose from master catalog.
+                                  No track profile selected yet. Click "+ Add Profile / Rail" to add one or more profiles (e.g. 2m + 3m).
                                 </div>
                               )}
                             </div>
@@ -6551,24 +7073,106 @@ export default function TakeoffSpecEngine({
                               flexDirection: 'column',
                               gap: '10px'
                             }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                                 <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                  2. Mounted Spotlights & Track Heads ({spots.length})
+                                  2. Mounted Luminaires & Track Heads ({spots.length})
                                 </span>
-                                <button 
-                                  className="btn btn-secondary btn-xs"
-                                  onClick={() => openCatalogPicker(tag, 'track_spot', 'Spotlight')}
-                                  style={{ fontSize: '11px' }}
-                                >
-                                  + Add Spotlight
-                                </button>
+                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                  <button
+                                    className="btn btn-secondary btn-xs"
+                                    onClick={() => openCatalogPicker(tag, 'track_spot', 'All')}
+                                    style={{ fontSize: '11px' }}
+                                  >
+                                    + Add Luminaire
+                                  </button>
+                                  <button
+                                    className="btn btn-xs"
+                                    onClick={() => setLinkPickerTrackTag(prev => prev === tag ? null : tag)}
+                                    style={{
+                                      fontSize: '11px',
+                                      background: linkPickerTrackTag === tag ? '#185fa5' : 'var(--bg-primary)',
+                                      color: linkPickerTrackTag === tag ? '#fff' : '#185fa5',
+                                      border: '1px solid #185fa5',
+                                      fontWeight: 600,
+                                    }}
+                                    title="Link an existing Count-Up fitting row (e.g. SP) directly onto this track"
+                                  >
+                                    🔗 + Link from Count-Up
+                                  </button>
+                                </div>
                               </div>
+
+                              {linkPickerTrackTag === tag && (() => {
+                                const linkableRows = countUpRows.filter(r => !r.linkedToTag && r.tag && r.tag.trim().toUpperCase() !== tag.toUpperCase() && (Number(r.qty) > 0 || Number(r.length) > 0));
+                                return (
+                                  <div style={{
+                                    background: 'rgba(24, 95, 165, 0.06)',
+                                    border: '1px solid rgba(24, 95, 165, 0.25)',
+                                    borderRadius: '6px',
+                                    padding: '8px 10px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '6px'
+                                  }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#185fa5' }}>
+                                        Select Count-Up rows to mount onto {tag} (they stay visible in Count-Up as 🔗 Linked):
+                                      </span>
+                                      <button
+                                        className="btn btn-ghost btn-xs"
+                                        onClick={() => setLinkPickerTrackTag(null)}
+                                        style={{ fontSize: '11px' }}
+                                      >
+                                        Done
+                                      </button>
+                                    </div>
+                                    {linkableRows.length === 0 ? (
+                                      <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontStyle: 'italic' }}>
+                                        No unlinked Count-Up rows available to link.
+                                      </div>
+                                    ) : (
+                                      <div style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        {linkableRows.map(r => (
+                                          <div
+                                            key={r.id}
+                                            style={{
+                                              display: 'flex',
+                                              justifyContent: 'space-between',
+                                              alignItems: 'center',
+                                              background: 'var(--bg-primary)',
+                                              border: '1px solid var(--border)',
+                                              borderRadius: '4px',
+                                              padding: '4px 8px',
+                                              fontSize: '11px'
+                                            }}
+                                          >
+                                            <span>
+                                              <strong style={{ fontFamily: 'monospace', color: '#185fa5' }}>{r.tag}</strong>
+                                              {' · '}
+                                              {r.floor || 'Unassigned'} → {r.area || 'General'}
+                                              {' · '}
+                                              <span style={{ fontWeight: 600 }}>Qty: {r.qty || 1}</span>
+                                              {r.notes ? <span style={{ color: 'var(--text-tertiary)' }}> ({r.notes})</span> : null}
+                                            </span>
+                                            <button
+                                              className="btn btn-primary btn-xs"
+                                              onClick={() => handleLinkCountUpRowToTrack(tag, r)}
+                                              style={{ fontSize: '10.5px', padding: '2px 8px' }}
+                                            >
+                                              Link
+                                            </button>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()}
 
                               {spots.length === 0 ? (
                                 <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontStyle: 'italic', textAlign: 'center', padding: '8px' }}>
-                                  No spotlights mounted to this track yet. Click "+ Add Spotlight" to attach luminaires.
-                                </div>
-                              ) : (
+                                  No luminaires mounted to this track yet. Click "+ Add Luminaire" or "🔗 + Link from Count-Up".
+                                </div>                              ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                   {spots.map(sp => (
                                     <div 
@@ -6740,175 +7344,184 @@ export default function TakeoffSpecEngine({
                             }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                  3. Track Power Supply / Driver
+                                  3. Track Power Supplies & Drivers ({driversList.length})
                                 </span>
-                                {!trackCfg.driverProduct && (
-                                  <button 
-                                    className="btn btn-primary btn-xs"
-                                    onClick={() => openCatalogPicker(tag, 'track_driver', 'Accessory')}
-                                    style={{ fontSize: '11px' }}
-                                  >
-                                    + Select Driver
-                                  </button>
-                                )}
+                                <button
+                                  className="btn btn-primary btn-xs"
+                                  onClick={() => openCatalogPicker(tag, 'track_driver', 'Accessory')}
+                                  style={{ fontSize: '11px' }}
+                                >
+                                  + Add Driver
+                                </button>
                               </div>
 
-                              {trackCfg.driverProduct ? (
-                                <>
-                                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                                    <div 
-                                      style={{ 
-                                        width: '56px', 
-                                        height: '56px', 
-                                        borderRadius: '6px', 
-                                        background: 'var(--bg-primary)', 
-                                        border: '1px solid var(--border)', 
-                                        overflow: 'hidden', 
-                                        display: 'flex', 
-                                        alignItems: 'center', 
-                                        justifyContent: 'center', 
-                                        flexShrink: 0,
-                                        cursor: 'pointer'
-                                      }}
-                                      onClick={() => handleInspectItem(trackCfg.driverProduct, tag)}
-                                      title="Click to view full specs"
-                                    >
-                                      {trackCfg.driverProduct.image_url ? (
-                                        <img 
-                                          src={trackCfg.driverProduct.image_url.startsWith('http') ? trackCfg.driverProduct.image_url : `${API_BASE}${trackCfg.driverProduct.image_url}`} 
-                                          alt="driver" 
-                                          style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                                        />
-                                      ) : (
-                                        <span style={{ fontSize: '18px', opacity: 0.5 }}>⚡</span>
-                                      )}
-                                    </div>
-
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <span style={{ fontWeight: 800, fontFamily: 'monospace', color: 'var(--text-info)', fontSize: '12.5px' }}>
-                                          {trackCfg.driverSku || trackCfg.driverProduct.sku || trackCfg.driverProduct.one_to_one_code}
-                                        </span>
-                                        {trackCfg.driverProduct.brand && (
-                                          <span style={{ fontSize: '10px', background: 'var(--bg-primary)', padding: '1px 6px', borderRadius: '3px', color: 'var(--text-secondary)' }}>
-                                            {trackCfg.driverProduct.brand}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div style={{ fontSize: '12px', color: 'var(--text-primary)', marginTop: '2px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                        {trackCfg.driverName || trackCfg.driverProduct.client_description || trackCfg.driverProduct.name}
-                                      </div>
-                                      <div style={{ display: 'flex', gap: '8px', fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '3px', flexWrap: 'wrap' }}>
-                                        {(trackCfg.driverProduct.wattage || trackCfg.driverWattage) && <span>⚡ {trackCfg.driverProduct.wattage || trackCfg.driverWattage}W</span>}
-                                        <span>🔌 48V DC</span>
-                                        {trackCfg.driverProduct.dimming_protocol && <span>🎛️ {trackCfg.driverProduct.dimming_protocol}</span>}
-                                      </div>
-                                    </div>
-
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
-                                      {(() => {
-                                        const avail = trackCfg.driverProduct.stock_available !== undefined && trackCfg.driverProduct.stock_available !== null
-                                          ? Number(trackCfg.driverProduct.stock_available)
-                                          : (trackCfg.driverProduct.stock_on_hand !== undefined && trackCfg.driverProduct.stock_on_hand !== null
-                                              ? Number(trackCfg.driverProduct.stock_on_hand)
-                                              : (trackCfg.driverProduct.stock_level !== undefined ? Number(trackCfg.driverProduct.stock_level) : 0));
-                                        return (
-                                          <span 
-                                            title={`Available Stock: ${avail}`}
-                                            style={{ 
-                                              fontSize: '10.5px', 
-                                              fontWeight: 700, 
-                                              padding: '2px 7px', 
-                                              borderRadius: '4px', 
-                                              background: avail > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)', 
-                                              color: avail > 0 ? 'var(--text-success)' : 'var(--text-warning)',
-                                              whiteSpace: 'nowrap'
+                              {driversList.length > 0 ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                  {driversList.map((drv) => {
+                                    const dProd = drv.product || {};
+                                    const dQty = drv.qty !== undefined ? Math.max(1, parseInt(drv.qty, 10) || 1) : 1;
+                                    const dCost = drv.cost_price !== undefined ? Number(drv.cost_price) : Number(dProd.cost_price || 0);
+                                    const dRetail = drv.retail_price !== undefined ? Number(drv.retail_price) : Number(dProd.retail_price || 0);
+                                    const avail = dProd.stock_available !== undefined && dProd.stock_available !== null
+                                      ? Number(dProd.stock_available)
+                                      : (dProd.stock_on_hand !== undefined && dProd.stock_on_hand !== null
+                                          ? Number(dProd.stock_on_hand)
+                                          : (dProd.stock_level !== undefined ? Number(dProd.stock_level) : 0));
+                                    return (
+                                      <div
+                                        key={drv.id}
+                                        style={{
+                                          background: 'var(--bg-primary)',
+                                          border: '1px solid var(--border)',
+                                          borderRadius: '6px',
+                                          padding: '10px',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          gap: '8px'
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                          <div
+                                            style={{
+                                              width: '48px',
+                                              height: '48px',
+                                              borderRadius: '6px',
+                                              background: 'var(--bg-secondary)',
+                                              border: '1px solid var(--border)',
+                                              overflow: 'hidden',
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              flexShrink: 0,
+                                              cursor: 'pointer'
                                             }}
+                                            onClick={() => handleInspectItem(dProd, tag)}
+                                            title="Click to view full specs"
                                           >
-                                            {avail} Avail
-                                          </span>
-                                        );
-                                      })()}
-                                      <button 
-                                        className="btn btn-secondary btn-xs"
-                                        onClick={() => openCatalogPicker(tag, 'track_driver', 'Accessory')}
-                                        style={{ fontSize: '11px', width: '100%' }}
-                                      >
-                                        Change
-                                      </button>
-                                      <button 
-                                        className="btn btn-ghost btn-xs"
-                                        onClick={() => handleInspectItem(trackCfg.driverProduct, tag)}
-                                        style={{ fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px', width: '100%' }}
-                                      >
-                                        <Eye size={11} /> Specs
-                                      </button>
-                                      <button 
-                                        className="btn btn-ghost btn-xs"
-                                        onClick={() => handleClearTrackComponent(tag, 'driver')}
-                                        style={{ color: 'var(--text-danger)', fontSize: '11px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px', width: '100%' }}
-                                        title="Clear driver"
-                                      >
-                                        <Trash2 size={11} /> Clear
-                                      </button>
-                                    </div>
-                                  </div>
+                                            {(drv.image_url || dProd.image_url) ? (
+                                              <img
+                                                src={(drv.image_url || dProd.image_url).startsWith('http') ? (drv.image_url || dProd.image_url) : `${API_BASE}${drv.image_url || dProd.image_url}`}
+                                                alt="driver"
+                                                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                                              />
+                                            ) : (
+                                              <span style={{ fontSize: '18px', opacity: 0.5 }}>⚡</span>
+                                            )}
+                                          </div>
 
-                                  {/* EDITABLE DRIVER QTY & PRICING BAR */}
-                                  <div style={{ 
-                                    borderTop: '1px solid var(--border)', 
-                                    paddingTop: '8px', 
-                                    display: 'flex', 
-                                    alignItems: 'center', 
-                                    justifyContent: 'space-between',
-                                    flexWrap: 'wrap',
-                                    gap: '8px'
-                                  }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Driver Qty:</span>
-                                        <input 
-                                          type="number" 
-                                          min="1" 
-                                          value={driverQty} 
-                                          onChange={e => handleUpdateTrackConfig(tag, 'driverQty', Math.max(1, parseInt(e.target.value, 10) || 1))}
-                                          style={{ width: '45px', height: '22px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
-                                        />
+                                          <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                              <span style={{ fontWeight: 800, fontFamily: 'monospace', color: 'var(--text-info)', fontSize: '12px' }}>
+                                                {drv.sku || dProd.sku || dProd.one_to_one_code}
+                                              </span>
+                                              {dProd.brand && (
+                                                <span style={{ fontSize: '10px', background: 'var(--bg-secondary)', padding: '1px 6px', borderRadius: '3px', color: 'var(--text-secondary)' }}>
+                                                  {dProd.brand}
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div style={{ fontSize: '12px', color: 'var(--text-primary)', marginTop: '2px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                              {drv.name || dProd.client_description || dProd.name}
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '8px', fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '3px', flexWrap: 'wrap' }}>
+                                              {(dProd.wattage || drv.wattage) && <span>⚡ {dProd.wattage || drv.wattage}W</span>}
+                                              <span>🔌 Power Supply</span>
+                                              {dProd.dimming_protocol && <span>🎛️ {dProd.dimming_protocol}</span>}
+                                            </div>
+                                          </div>
+
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                                            <span
+                                              title={`Available Stock: ${avail}`}
+                                              style={{
+                                                fontSize: '10.5px',
+                                                fontWeight: 700,
+                                                padding: '2px 7px',
+                                                borderRadius: '4px',
+                                                background: avail > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                                                color: avail > 0 ? 'var(--text-success)' : 'var(--text-warning)',
+                                                whiteSpace: 'nowrap'
+                                              }}
+                                            >
+                                              {avail} Avail
+                                            </span>
+                                            <div style={{ display: 'flex', gap: '4px' }}>
+                                              <button
+                                                className="btn btn-ghost btn-xs"
+                                                onClick={() => handleInspectItem(dProd, tag)}
+                                                style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px' }}
+                                              >
+                                                <Eye size={11} /> Specs
+                                              </button>
+                                              <button
+                                                className="btn btn-ghost btn-xs"
+                                                onClick={() => handleRemoveTrackDriver(tag, drv.id)}
+                                                style={{ color: 'var(--text-danger)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '2px' }}
+                                                title="Remove driver"
+                                              >
+                                                <Trash2 size={11} />
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div style={{
+                                          borderTop: '1px solid var(--border)',
+                                          paddingTop: '8px',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          flexWrap: 'wrap',
+                                          gap: '8px'
+                                        }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Qty:</span>
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                value={dQty}
+                                                onChange={e => handleUpdateTrackDriver(tag, drv.id, 'qty', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                                style={{ width: '45px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
+                                              />
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Cost:</span>
+                                              <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>R</span>
+                                              <input
+                                                type="number"
+                                                step="0.01"
+                                                value={dCost}
+                                                onChange={e => handleUpdateTrackDriver(tag, drv.id, 'cost_price', parseFloat(e.target.value) || 0)}
+                                                style={{ width: '70px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
+                                              />
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Retail:</span>
+                                              <span style={{ fontSize: '11px', color: 'var(--text-success)' }}>R</span>
+                                              <input
+                                                type="number"
+                                                step="0.01"
+                                                value={dRetail}
+                                                onChange={e => handleUpdateTrackDriver(tag, drv.id, 'retail_price', parseFloat(e.target.value) || 0)}
+                                                style={{ width: '75px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 700, color: 'var(--text-success)' }}
+                                              />
+                                            </div>
+                                          </div>
+
+                                          <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                                            Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(dQty * dRetail)}</span>
+                                          </div>
+                                        </div>
                                       </div>
-
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Cost:</span>
-                                        <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>R</span>
-                                        <input 
-                                          type="number" 
-                                          step="0.01" 
-                                          value={driverCost} 
-                                          onChange={e => handleUpdateTrackConfig(tag, 'driverCost', parseFloat(e.target.value) || 0)}
-                                          style={{ width: '70px', height: '22px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
-                                        />
-                                      </div>
-
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Retail:</span>
-                                        <span style={{ fontSize: '11px', color: 'var(--text-success)' }}>R</span>
-                                        <input 
-                                          type="number" 
-                                          step="0.01" 
-                                          value={driverRetail} 
-                                          onChange={e => handleUpdateTrackConfig(tag, 'driverRetail', parseFloat(e.target.value) || 0)}
-                                          style={{ width: '75px', height: '22px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 700, color: 'var(--text-success)' }}
-                                        />
-                                      </div>
-                                    </div>
-
-                                    <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      Total: <span style={{ color: 'var(--text-info)' }}>R {formatNum2(driverQty * driverRetail)}</span>
-                                    </div>
-                                  </div>
-                                </>
+                                    );
+                                  })}
+                                </div>
                               ) : (
                                 <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontStyle: 'italic', textAlign: 'center', padding: '10px' }}>
-                                  No driver selected yet. Click "+ Select Driver" to choose from master catalog.
+                                  No driver selected yet. Click "+ Add Driver" to choose from master catalog.
                                 </div>
                               )}
                             </div>
@@ -8137,19 +8750,67 @@ export default function TakeoffSpecEngine({
             </div>
 
             <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
-                Copy columns from your drawing schedule or Excel sheet and paste below:
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Copy columns from Excel / CSV and paste below (include a header row or pick your column order):
+                </p>
+                <select
+                  className="form-control"
+                  value={pasteColumnOrder}
+                  onChange={e => setPasteColumnOrder(e.target.value)}
+                  style={{ height: '28px', fontSize: '11px', padding: '2px 8px', width: 'auto', background: 'var(--bg-primary)' }}
+                >
+                  <option value="auto">Column Order: Auto-Detect</option>
+                  <option value="natural">Floor → Room → Tag → Type → First Fix → Qty → Notes</option>
+                  <option value="tag_first">Tag → Floor → Room → Qty → Notes → Type</option>
+                </select>
+              </div>
               <div style={{ background: 'var(--bg-primary)', padding: '6px 10px', borderRadius: '4px', fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-info)' }}>
-                [Tag] &lt;tab&gt; [Floor] &lt;tab&gt; [Room] &lt;tab&gt; [Qty] &lt;tab&gt; [Notes]
+                {pasteColumnOrder === 'natural'
+                  ? '[Floor] <tab> [Room] <tab> [Tag] <tab> [Type] <tab> [FirstFix] <tab> [Qty] <tab> [Notes]'
+                  : '[Tag] <tab> [Floor] <tab> [Room] <tab> [Qty] <tab> [Notes]'}
               </div>
               <textarea 
-                rows={8}
+                rows={6}
                 value={pasteRawText}
                 onChange={e => setPasteRawText(e.target.value)}
-                placeholder={"DL1\tGround\tKitchen\t6\tRecessed\nSP1\tGround\tLiving\t4\tSpotlight"}
+                placeholder={pasteColumnOrder === 'natural'
+                  ? "Ground\tGym\tDL1\tFixture\tYes\t6\tRecessed\nGround\tLiving\tSP1\tFixture\tNo\t4\tSpotlight"
+                  : "DL1\tGround\tGym\t6\tRecessed\nSP1\tGround\tLiving\t4\tSpotlight"}
                 style={{ width: '100%', padding: '10px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '11.5px', fontFamily: 'monospace', outline: 'none' }}
               />
+              {pasteRawText.trim() && (() => {
+                const preview = parsePasteRows(pasteRawText, pasteColumnOrder);
+                return (
+                  <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '6px', padding: '8px 10px' }}>
+                    <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                      Live Preview ({preview.length} row{preview.length === 1 ? '' : 's'} detected — showing first 5):
+                    </div>
+                    <table style={{ width: '100%', fontSize: '11px', borderCollapse: 'collapse' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-tertiary)', textAlign: 'left' }}>
+                          <th style={{ padding: '3px 6px' }}>Floor</th>
+                          <th style={{ padding: '3px 6px' }}>Area / Room</th>
+                          <th style={{ padding: '3px 6px' }}>Tag</th>
+                          <th style={{ padding: '3px 6px' }}>Type</th>
+                          <th style={{ padding: '3px 6px', textAlign: 'right' }}>Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {preview.slice(0, 5).map((r, i) => (
+                          <tr key={i} style={{ borderBottom: '1px solid rgba(148,163,184,0.12)' }}>
+                            <td style={{ padding: '3px 6px' }}>{r.floor}</td>
+                            <td style={{ padding: '3px 6px' }}>{r.area}</td>
+                            <td style={{ padding: '3px 6px', fontWeight: 700, color: 'var(--text-info)' }}>{r.tag}</td>
+                            <td style={{ padding: '3px 6px' }}>{r.itemType}</td>
+                            <td style={{ padding: '3px 6px', textAlign: 'right', fontFamily: 'monospace' }}>{r.qty}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
             </div>
 
             <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>

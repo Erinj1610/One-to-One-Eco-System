@@ -26,14 +26,16 @@ export default function SubOrderModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Eligible items (active, non-credit, non-spacer items on master order)
+  // Eligible items (active, positive qty, non-credit, non-spacer items on master order)
   const eligibleItems = useMemo(() => {
     return (items || []).filter(it => 
       !it.isSpacer && 
       it.type !== 'SPACER' && 
       !it.is_credit && 
       !it.isCredit && 
-      it.revision_status !== 'Swapped'
+      it.revision_status !== 'Swapped' &&
+      it.revision_status !== 'SwappedCredit' &&
+      Number(it.qty || 0) > 0
     );
   }, [items]);
 
@@ -66,44 +68,72 @@ export default function SubOrderModal({
 
   if (!isOpen || !masterOrder) return null;
 
+  const isItemAllocatedElsewhere = (it) => Boolean(it?.sub_order_ref || it?.subOrderRef);
+
   const handleToggleRoom = (roomName) => {
-    const roomItems = itemsByRoom[roomName] || [];
+    const roomItems = (itemsByRoom[roomName] || []).filter(it => !isItemAllocatedElsewhere(it));
+    if (roomItems.length === 0) return;
     const allSelected = roomItems.every(it => (selectedAllocations[it.id] || 0) === Number(it.qty || 1));
 
     setSelectedAllocations(prev => {
       const next = { ...prev };
       roomItems.forEach(it => {
+        const children = getLinkedChildren(it).filter(ch => !isItemAllocatedElsewhere(ch));
         if (allSelected) {
           delete next[it.id];
+          children.forEach(ch => delete next[ch.id]);
         } else {
           next[it.id] = Number(it.qty || 1);
+          children.forEach(ch => {
+            next[ch.id] = Number(ch.qty || 1);
+          });
         }
       });
       return next;
     });
   };
 
+  const getLinkedChildren = (parentItem) => {
+    if (!parentItem?.id) return [];
+    return eligibleItems.filter(it => (it.parent_item_id || it.parentItemId) === parentItem.id);
+  };
+
   const handleToggleItem = (item) => {
+    if (isItemAllocatedElsewhere(item)) return;
+    const children = getLinkedChildren(item).filter(ch => !isItemAllocatedElsewhere(ch));
     setSelectedAllocations(prev => {
       const next = { ...prev };
       if (next[item.id]) {
         delete next[item.id];
+        children.forEach(ch => delete next[ch.id]);
       } else {
         next[item.id] = Number(item.qty || 1);
+        children.forEach(ch => {
+          next[ch.id] = Number(ch.qty || 1);
+        });
       }
       return next;
     });
   };
 
   const handleQtyChange = (item, val) => {
+    if (isItemAllocatedElsewhere(item)) return;
     const maxQty = Number(item.qty || 1);
-    const parsed = Math.max(0, Math.min(maxQty, parseInt(val, 10) || 0));
+    const parsed = Math.max(0, Math.min(maxQty, parseFloat(val) || 0));
+    const children = getLinkedChildren(item).filter(ch => !isItemAllocatedElsewhere(ch));
+    const ratio = maxQty > 0 ? (parsed / maxQty) : 0;
     setSelectedAllocations(prev => {
       const next = { ...prev };
       if (parsed === 0) {
         delete next[item.id];
+        children.forEach(ch => delete next[ch.id]);
       } else {
         next[item.id] = parsed;
+        children.forEach(ch => {
+          const chMax = Number(ch.qty || 1);
+          const scaled = Math.min(chMax, Math.max(1, Math.round(chMax * ratio * 100) / 100));
+          next[ch.id] = scaled;
+        });
       }
       return next;
     });
@@ -112,7 +142,9 @@ export default function SubOrderModal({
   const handleSelectAll = () => {
     const next = {};
     eligibleItems.forEach(it => {
-      next[it.id] = Number(it.qty || 1);
+      if (!isItemAllocatedElsewhere(it)) {
+        next[it.id] = Number(it.qty || 1);
+      }
     });
     setSelectedAllocations(next);
   };
@@ -394,21 +426,29 @@ export default function SubOrderModal({
                           return (
                             <tr key={it.id} style={{
                               borderBottom: '1px solid var(--border)',
-                              background: isAllocated ? 'rgba(59, 130, 246, 0.05)' : 'transparent',
+                              background: isAlreadyInSub ? 'rgba(148, 163, 184, 0.08)' : (isAllocated ? 'rgba(59, 130, 246, 0.05)' : 'transparent'),
+                              opacity: isAlreadyInSub ? 0.65 : 1,
                               transition: 'background 0.1s'
                             }}>
                               <td style={{ width: '36px', padding: '6px 10px', textAlign: 'center' }}>
                                 <input 
                                   type="checkbox"
                                   checked={isAllocated}
+                                  disabled={Boolean(isAlreadyInSub)}
                                   onChange={() => handleToggleItem(it)}
-                                  style={{ cursor: 'pointer', accentColor: 'var(--color-primary)' }}
+                                  style={{ cursor: isAlreadyInSub ? 'not-allowed' : 'pointer', accentColor: 'var(--color-primary)' }}
+                                  title={isAlreadyInSub ? `Already allocated to ${isAlreadyInSub}` : 'Select item'}
                                 />
                               </td>
                               <td style={{ width: '110px', padding: '6px 8px', fontFamily: 'monospace', fontWeight: 600, color: 'var(--text-info)' }}>
                                 {it.one_one_code || it.code || '—'}
                               </td>
                               <td style={{ padding: '6px 8px', color: 'var(--text-primary)' }}>
+                                {(it.parent_item_id || it.parentItemId) && (
+                                  <span style={{ fontSize: '10px', color: '#185fa5', fontWeight: 700, marginRight: '6px', background: 'rgba(24, 95, 165, 0.1)', padding: '1px 5px', borderRadius: '3px' }}>
+                                    ↳ Linked Component
+                                  </span>
+                                )}
                                 {it.description || 'Custom Fixture'}
                                 {isAlreadyInSub && (
                                   <span className="badge b-warning" style={{ marginLeft: '8px', fontSize: '9.5px' }}>
@@ -424,9 +464,11 @@ export default function SubOrderModal({
                                   <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>Alloc:</span>
                                   <input 
                                     type="number"
+                                    step="any"
                                     min="0"
                                     max={maxQty}
                                     value={currentAlloc}
+                                    disabled={Boolean(isAlreadyInSub)}
                                     onChange={e => handleQtyChange(it, e.target.value)}
                                     style={{
                                       width: '45px',

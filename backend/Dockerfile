@@ -26,6 +26,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Install TT Norms fonts into Linux fontconfig and JasperReports classpath
+RUN mkdir -p /usr/share/fonts/truetype/ttnorms && \
+    cp /app/fonts/*.ttf /usr/share/fonts/truetype/ttnorms/ && \
+    fc-cache -f -v && \
+    python -c "import glob, os, shutil, pyreportjasper; base = os.path.dirname(pyreportjasper.__file__); targets = glob.glob(os.path.join(base, '**', 'jasperreports-*.jar'), recursive=True); dirs = set(os.path.dirname(t) for t in targets); [shutil.copy('/app/fonts/ttnorms-jasper-fonts.jar', d) for d in dirs]; print('Installed TT Norms JAR into:', dirs)"
+
 # Copy compiled CadParser Linux binary from stage 1
 RUN mkdir -p /app/bin
 COPY --from=cad_builder /out/CadParser /app/bin/cad-parser-linux
