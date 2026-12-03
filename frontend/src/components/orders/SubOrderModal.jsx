@@ -68,17 +68,25 @@ export default function SubOrderModal({
 
   if (!isOpen || !masterOrder) return null;
 
+  const isItemAllocatedElsewhere = (it) => Boolean(it?.sub_order_ref || it?.subOrderRef);
+
   const handleToggleRoom = (roomName) => {
-    const roomItems = itemsByRoom[roomName] || [];
+    const roomItems = (itemsByRoom[roomName] || []).filter(it => !isItemAllocatedElsewhere(it));
+    if (roomItems.length === 0) return;
     const allSelected = roomItems.every(it => (selectedAllocations[it.id] || 0) === Number(it.qty || 1));
 
     setSelectedAllocations(prev => {
       const next = { ...prev };
       roomItems.forEach(it => {
+        const children = getLinkedChildren(it).filter(ch => !isItemAllocatedElsewhere(ch));
         if (allSelected) {
           delete next[it.id];
+          children.forEach(ch => delete next[ch.id]);
         } else {
           next[it.id] = Number(it.qty || 1);
+          children.forEach(ch => {
+            next[ch.id] = Number(ch.qty || 1);
+          });
         }
       });
       return next;
@@ -91,7 +99,8 @@ export default function SubOrderModal({
   };
 
   const handleToggleItem = (item) => {
-    const children = getLinkedChildren(item);
+    if (isItemAllocatedElsewhere(item)) return;
+    const children = getLinkedChildren(item).filter(ch => !isItemAllocatedElsewhere(ch));
     setSelectedAllocations(prev => {
       const next = { ...prev };
       if (next[item.id]) {
@@ -108,9 +117,10 @@ export default function SubOrderModal({
   };
 
   const handleQtyChange = (item, val) => {
+    if (isItemAllocatedElsewhere(item)) return;
     const maxQty = Number(item.qty || 1);
     const parsed = Math.max(0, Math.min(maxQty, parseFloat(val) || 0));
-    const children = getLinkedChildren(item);
+    const children = getLinkedChildren(item).filter(ch => !isItemAllocatedElsewhere(ch));
     const ratio = maxQty > 0 ? (parsed / maxQty) : 0;
     setSelectedAllocations(prev => {
       const next = { ...prev };
@@ -132,7 +142,9 @@ export default function SubOrderModal({
   const handleSelectAll = () => {
     const next = {};
     eligibleItems.forEach(it => {
-      next[it.id] = Number(it.qty || 1);
+      if (!isItemAllocatedElsewhere(it)) {
+        next[it.id] = Number(it.qty || 1);
+      }
     });
     setSelectedAllocations(next);
   };
@@ -414,15 +426,18 @@ export default function SubOrderModal({
                           return (
                             <tr key={it.id} style={{
                               borderBottom: '1px solid var(--border)',
-                              background: isAllocated ? 'rgba(59, 130, 246, 0.05)' : 'transparent',
+                              background: isAlreadyInSub ? 'rgba(148, 163, 184, 0.08)' : (isAllocated ? 'rgba(59, 130, 246, 0.05)' : 'transparent'),
+                              opacity: isAlreadyInSub ? 0.65 : 1,
                               transition: 'background 0.1s'
                             }}>
                               <td style={{ width: '36px', padding: '6px 10px', textAlign: 'center' }}>
                                 <input 
                                   type="checkbox"
                                   checked={isAllocated}
+                                  disabled={Boolean(isAlreadyInSub)}
                                   onChange={() => handleToggleItem(it)}
-                                  style={{ cursor: 'pointer', accentColor: 'var(--color-primary)' }}
+                                  style={{ cursor: isAlreadyInSub ? 'not-allowed' : 'pointer', accentColor: 'var(--color-primary)' }}
+                                  title={isAlreadyInSub ? `Already allocated to ${isAlreadyInSub}` : 'Select item'}
                                 />
                               </td>
                               <td style={{ width: '110px', padding: '6px 8px', fontFamily: 'monospace', fontWeight: 600, color: 'var(--text-info)' }}>
@@ -453,6 +468,7 @@ export default function SubOrderModal({
                                     min="0"
                                     max={maxQty}
                                     value={currentAlloc}
+                                    disabled={Boolean(isAlreadyInSub)}
                                     onChange={e => handleQtyChange(it, e.target.value)}
                                     style={{
                                       width: '45px',

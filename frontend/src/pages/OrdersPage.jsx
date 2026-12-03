@@ -1980,6 +1980,9 @@ export default function OrdersPage() {
     React.startTransition(() => {
       setSelectedOrderId(order.id);
       setSelectedProjectKey(order.projectKey);
+      setScopeFilter('ALL');
+      setBoqSearchQuery('');
+      setRevisionStatusFilter('ACTIVE');
       setWorkspaceSubTab(checkIsSubOrder(order) ? 'boq' : 'pr');
     const loadedItems = (order.itemsList || []).map(item => {
       let etaVal = item.eta;
@@ -2055,6 +2058,7 @@ export default function OrdersPage() {
           }
         })
         .catch(() => {});
+      fetchCurrentOrderItems(orderIdToFetch);
     }
 
     // Retrieve linked project & contact info for automatic defaults
@@ -5453,16 +5457,48 @@ export default function OrdersPage() {
                           >
                             <History size={13} color="var(--text-info)" /> Audit History
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            onClick={() => setShowSubOrderModal(true)}
-                            style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', border: 'none', color: '#fff' }}
-                          >
-                            <GitBranch size={13} /> ⚡ Create Sub-Order / Phase (-01)
-                          </button>
+                          {!isSubOrderWorkspace && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => setShowSubOrderModal(true)}
+                              style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', border: 'none', color: '#fff' }}
+                            >
+                              <GitBranch size={13} /> ⚡ Create Sub-Order / Phase (-01)
+                            </button>
+                          )}
                         </div>
                       </div>
+
+                      {isSubOrderWorkspace && (
+                        <div style={{
+                          background: 'rgba(139, 92, 246, 0.08)',
+                          border: '1px solid rgba(139, 92, 246, 0.3)',
+                          borderRadius: '8px',
+                          padding: '10px 14px',
+                          marginBottom: '14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          fontSize: '12px',
+                          color: 'var(--text-primary)'
+                        }}>
+                          <span>
+                            🔒 <strong>Sub-Order BOQ is View-Only</strong> — all scope, pricing, and item edits must be done on the Master Order ({masterPoRef}).
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-secondary"
+                            onClick={() => {
+                              const masterObj = allOrders.find(o => String(o.id) === String(masterPoRef) || String(o.po_number) === String(masterPoRef));
+                              if (masterObj) handleOpenWorkspace(masterObj);
+                            }}
+                          >
+                            Open Master Order
+                          </button>
+                        </div>
+                      )}
 
                       {/* TWO-COLUMN SPREADSHEET + AREA BREAKDOWN LAYOUT */}
                       <div style={{ display: 'grid', gridTemplateColumns: showAreaBreakdown ? '1fr 340px' : '1fr', gap: '20px', marginBottom: '20px' }}>
@@ -5473,6 +5509,7 @@ export default function OrdersPage() {
                           onKeyDown={handleGridKeyDown}
                           onPaste={handleGridPaste}
                         >
+                          <fieldset disabled={isSubOrderWorkspace} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
                           <table className="table boq-table" style={{ margin: 0, tableLayout: 'fixed', width: '100%', minWidth: '1300px', fontSize: '12px' }}>
                             <thead>
                               <tr style={{ background: 'rgba(0,0,0,0.03)' }}>
@@ -6187,6 +6224,7 @@ export default function OrdersPage() {
                               })}
                             </tbody>
                           </table>
+                          </fieldset>
 
                           {erpCreditedItems.length > 0 && (
                             <div style={{ marginTop: '20px', borderTop: '2px solid var(--border-danger)', paddingTop: '16px', paddingBottom: '16px' }}>
@@ -8675,8 +8713,8 @@ export default function OrdersPage() {
         onClose={() => setShowSubOrderModal(false)}
         masterOrder={currentOrderObj?.po_number ? currentOrderObj : { po_number: selectedOrderId, quote_name: quoteName }}
         items={activeOrderItems}
-        onSubOrderCreated={(res) => {
-          refreshProjects();
+        onSubOrderCreated={async (res) => {
+          if (refreshProjects) await refreshProjects();
           if (selectedOrderId) {
             fetchCurrentOrderItems(selectedOrderId);
           }

@@ -1176,7 +1176,19 @@ def list_all_projects_relational(db: Session = Depends(get_db)):
                 "stockAvailable": live_avail,
                 "stock_on_hand": live_on_hand,
                 "stockOnHand": live_on_hand,
-                "notes": getattr(item, 'notes', None) or ""
+                "notes": getattr(item, 'notes', None) or "",
+                "first_fix": getattr(item, 'first_fix', None) or "No",
+                "firstFix": getattr(item, 'first_fix', None) or "No",
+                "sub_order_ref": getattr(item, 'sub_order_ref', None),
+                "subOrderRef": getattr(item, 'sub_order_ref', None),
+                "revision_status": getattr(item, 'revision_status', None) or "Active",
+                "revisionStatus": getattr(item, 'revision_status', None) or "Active",
+                "parent_item_id": getattr(item, 'parent_item_id', None),
+                "parentItemId": getattr(item, 'parent_item_id', None),
+                "supply_status": getattr(item, 'supply_status', None) or "1TO1",
+                "supplyStatus": getattr(item, 'supply_status', None) or "1TO1",
+                "supply_note": getattr(item, 'supply_note', None),
+                "supplyNote": getattr(item, 'supply_note', None)
             })
 
 

@@ -564,8 +564,14 @@ def delete_order(po_number: str, db: Session = Depends(get_db)):
     order = db.query(Order).filter(Order.po_number == po_number).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
-    
-    # Cascade delete items first
+
+    # Release any Master Order items tagged with this sub-order reference
+    db.query(OrderItem).filter(OrderItem.sub_order_ref == po_number).update(
+        {OrderItem.sub_order_ref: None},
+        synchronize_session=False
+    )
+
+    # Cascade delete items belonging to this order
     db.query(OrderItem).filter(OrderItem.order_id == po_number).delete()
     db.delete(order)
     db.commit()
@@ -1153,28 +1159,38 @@ def create_order_items_batch(po_number: str, items_data: List[OrderItemSchema], 
             db.add(new_item)
 
     # Automatic Sync: Push specification & pricing updates from Master Order down to child Sub-Orders
-    sub_refs = {it.sub_order_ref for it in items_data if it.sub_order_ref}
-    if sub_refs:
-        master_by_code = {it.one_one_code: it for it in items_data if it.one_one_code}
-        for ref in sub_refs:
-            sub_items = db.query(OrderItem).filter(OrderItem.order_id == ref).all()
-            for s_it in sub_items:
-                m_match = master_by_code.get(s_it.one_one_code)
-                if m_match:
-                    s_it.code = m_match.code
-                    s_it.description = m_match.description
-                    s_it.brand = m_match.brand
-                    s_it.supplier = m_match.supplier
-                    s_it.unit_cost = m_match.unit_cost
-                    s_it.unit_retail = m_match.unit_retail
-                    s_it.unit_trade = m_match.unit_trade
-                    s_it.dimming = m_match.dimming
-                    s_it.first_fix = m_match.first_fix or m_match.firstFix or 'No'
-                    s_it.floor = m_match.floor
-                    s_it.area = m_match.area
-                    s_it.supply_status = m_match.supply_status or m_match.supplyStatus or '1TO1'
-                    s_it.supply_note = m_match.supply_note or m_match.supplyNote
-                    db.add(s_it)
+    # Never run when saving a Sub-Order itself
+    order_obj = db.query(Order).filter(Order.po_number == po_number).first()
+    if order_obj and not getattr(order_obj, 'is_sub_order', False):
+        sub_refs = {it.sub_order_ref for it in items_data if it.sub_order_ref and it.sub_order_ref != po_number}
+        if sub_refs:
+            master_by_1to1 = {it.one_one_code: it for it in items_data if it.one_one_code and str(it.one_one_code).strip()}
+            master_by_key = {
+                (str(it.code or '').strip(), str(it.floor or '').strip(), str(it.area or '').strip()): it
+                for it in items_data if it.code and str(it.code).strip()
+            }
+            for ref in sub_refs:
+                sub_items = db.query(OrderItem).filter(OrderItem.order_id == ref).all()
+                for s_it in sub_items:
+                    m_match = None
+                    if s_it.one_one_code and str(s_it.one_one_code).strip() in master_by_1to1:
+                        m_match = master_by_1to1[str(s_it.one_one_code).strip()]
+                    elif s_it.code:
+                        k = (str(s_it.code or '').strip(), str(s_it.floor or '').strip(), str(s_it.area or '').strip())
+                        m_match = master_by_key.get(k)
+                    if m_match:
+                        s_it.code = m_match.code
+                        s_it.description = m_match.description
+                        s_it.brand = m_match.brand
+                        s_it.supplier = m_match.supplier
+                        s_it.unit_cost = m_match.unit_cost
+                        s_it.unit_retail = m_match.unit_retail
+                        s_it.unit_trade = m_match.unit_trade
+                        s_it.dimming = m_match.dimming
+                        s_it.first_fix = m_match.first_fix or m_match.firstFix or 'No'
+                        s_it.supply_status = m_match.supply_status or m_match.supplyStatus or '1TO1'
+                        s_it.supply_note = m_match.supply_note or m_match.supplyNote
+                        db.add(s_it)
 
     db.commit()
     return {"status": "ok", "saved_count": len(items_data)}
@@ -1758,7 +1774,7 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
             continue
 
         master_item = db.query(OrderItem).filter(OrderItem.id == m_item_id).first()
-        if not master_item:
+        if not master_item or master_item.sub_order_ref:
             continue
 
         if alloc_qty >= (master_item.qty or 0) - 0.0001:
