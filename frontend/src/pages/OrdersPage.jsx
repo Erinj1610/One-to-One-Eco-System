@@ -2056,7 +2056,6 @@ export default function OrdersPage() {
         })
         .catch(() => {});
     }
-    setWorkspaceSubTab('boq');
 
     // Retrieve linked project & contact info for automatic defaults
     const proj = projects[order.projectKey] || {};
@@ -5504,6 +5503,9 @@ export default function OrdersPage() {
                                   Item Type
                                   <div className="resize-handle" onMouseDown={e => onResizeStart('itemType', e)} />
                                 </th>
+                                <th style={{ width: '135px', position: 'relative' }}>
+                                  Supply Status
+                                </th>
                                 <th style={{ width: widths.code, position: 'relative' }}>
                                   Item Code
                                   <div className="resize-handle" onMouseDown={e => onResizeStart('code', e)} />
@@ -5653,7 +5655,7 @@ export default function OrdersPage() {
                                       >
                                         <GripVertical size={9} style={{ verticalAlign: 'middle', opacity: 0.5 }} />
                                       </td>
-                                      <td colSpan={19} style={{ background: 'rgba(0, 0, 0, 0.04)', height: '9px', padding: 0, borderTop: '1px solid rgba(0,0,0,0.08)', borderBottom: '1px solid rgba(0,0,0,0.08)' }}>
+                                      <td colSpan={20} style={{ background: 'rgba(0, 0, 0, 0.04)', height: '9px', padding: 0, borderTop: '1px solid rgba(0,0,0,0.08)', borderBottom: '1px solid rgba(0,0,0,0.08)' }}>
                                         <div style={{ height: '100%', width: '100%' }} />
                                       </td>
                                       <td style={{ textAlign: 'center', padding: '0 4px', verticalAlign: 'middle' }}>
@@ -5893,42 +5895,18 @@ export default function OrdersPage() {
                                       </button>
                                     </td>
 
-                                    {/* ITEM CODE SELECTOR / CUSTOM ENTRY */}
-                                    <td>
-                                      <SearchableCodeSelect 
-                                        value={item.code || ''}
-                                        onChange={val => handleUpdateSpreadsheetCell(item.id, 'code', val)}
-                                        onSelect={prod => {
-                                          handleSelectProductFromCatalog(item.id, prod);
-                                        }}
-                                        onOpenCreateProduct={codeText => handleOpenBoqCreateProduct(codeText, item.id)}
-                                        rowIdx={index}
-                                        colIdx={3}
-                                        onKeyDown={handleGridKeyDown}
-                                      />
-                                    </td>
-
-                                    {/* DESCRIPTION, SUPPLY STATUS BADGE & ITEM NOTE MARKING */}
-                                    <td>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                                        <input 
-                                          type="text"
-                                          className="boq-cell-input"
-                                          value={item.description || ''}
-                                          onChange={e => handleUpdateSpreadsheetCell(item.id, 'description', e.target.value)}
-                                          data-row={index}
-                                          data-col={4}
-                                          data-field="description"
-                                          style={{ flex: 1, minWidth: '140px' }}
-                                        />
+                                    {/* SUPPLY STATUS (DEDICATED COLUMN) */}
+                                    <td style={{ padding: '2px 4px', verticalAlign: 'middle' }}>
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                                         <select
                                           value={itemSupplyStatus}
                                           onChange={e => handleUpdateSpreadsheetCell(item.id, 'supplyStatus', e.target.value)}
                                           title="Supply Status (TBC / By Others zeroes item price to R 0.00)"
                                           style={{
-                                            fontSize: '10px',
+                                            width: '100%',
+                                            fontSize: '10.5px',
                                             fontWeight: 700,
-                                            padding: '1px 4px',
+                                            padding: '2px 5px',
                                             borderRadius: '4px',
                                             border: itemSupplyStatus === 'TBC'
                                               ? '1px solid #f59e0b'
@@ -5940,8 +5918,7 @@ export default function OrdersPage() {
                                               ? '#b45309'
                                               : (itemSupplyStatus !== '1TO1' ? 'var(--text-primary)' : 'var(--text-secondary)'),
                                             cursor: 'pointer',
-                                            flexShrink: 0,
-                                            height: '20px'
+                                            height: '22px'
                                           }}
                                         >
                                           <option value="1TO1">1TO1</option>
@@ -5957,7 +5934,7 @@ export default function OrdersPage() {
                                             value={item.supplyNote || item.supply_note || ''}
                                             onChange={e => handleUpdateSpreadsheetCell(item.id, 'supplyNote', e.target.value)}
                                             style={{
-                                              width: '85px',
+                                              width: '100%',
                                               height: '20px',
                                               fontSize: '10px',
                                               padding: '1px 4px',
@@ -5968,6 +5945,37 @@ export default function OrdersPage() {
                                             }}
                                           />
                                         )}
+                                      </div>
+                                    </td>
+
+                                    {/* ITEM CODE SELECTOR / CUSTOM ENTRY */}
+                                    <td>
+                                      <SearchableCodeSelect 
+                                        value={item.code || ''}
+                                        onChange={val => handleUpdateSpreadsheetCell(item.id, 'code', val)}
+                                        onSelect={prod => {
+                                          handleSelectProductFromCatalog(item.id, prod);
+                                        }}
+                                        onOpenCreateProduct={codeText => handleOpenBoqCreateProduct(codeText, item.id)}
+                                        rowIdx={index}
+                                        colIdx={3}
+                                        onKeyDown={handleGridKeyDown}
+                                      />
+                                    </td>
+
+                                    {/* DESCRIPTION & ITEM NOTE MARKING */}
+                                    <td>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                        <input 
+                                          type="text"
+                                          className="boq-cell-input"
+                                          value={item.description || ''}
+                                          onChange={e => handleUpdateSpreadsheetCell(item.id, 'description', e.target.value)}
+                                          data-row={index}
+                                          data-col={4}
+                                          data-field="description"
+                                          style={{ flex: 1 }}
+                                        />
                                         <button
                                           type="button"
                                           onClick={() => setActiveItemNoteModal({

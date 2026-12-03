@@ -2897,14 +2897,10 @@ export default function TakeoffSpecEngine({
             generatedItems.push(...buildLinearLedItems(row, spec, `tag-${tagIdx}-r-${rIdx}`));
           });
         } else if (itemType === 'track_system') {
-          // Track Systems stay itemized per run (each area retains rails, spots, driver, hardware kit)
-          // With blank spacer rows between each individual run
-          rows.forEach((row, rIdx) => {
-            if (includeRoomSpacers && rIdx > 0 && generatedItems.length > 0) {
-              generatedItems.push(makeBlankSpacer(`tag-${tagIdx}-trk-run-${rIdx}`));
-            }
-            generatedItems.push(...buildTrackSystemItems(row, spec, `tag-${tagIdx}-r-${rIdx}`));
-          });
+          // Track Systems combine all Count-Up runs for the same tag (e.g. 2m + 3m profiles) into ONE Track System
+          const totalLen = rows.reduce((s, r) => s + (Number(r.lengthMeters) || (r.unit === 'm' ? Number(r.qty) : (Number(r.qty) || 0))), 0);
+          const combinedRow = { ...rows[0], qty: totalLen > 0 ? totalLen : rows[0].qty };
+          generatedItems.push(...buildTrackSystemItems(combinedRow, spec, `tag-${tagIdx}`));
         } else if (product) {
           // Standard Point Fixture:
           // 1. Output all room location rows
@@ -2945,6 +2941,7 @@ export default function TakeoffSpecEngine({
       // OPTION 2: GROUP BY AREA / ROOM (CURRENT DEFAULT)
       // -------------------------------------------------------------
       const seenRooms = new Set();
+      const compiledTrackTags = new Set();
       const sortedRows = [...countUpRows].filter(r => !r.linkedToTag).sort((a, b) => {
         const floorComp = (a.floor || '').localeCompare(b.floor || '');
         if (floorComp !== 0) return floorComp;
@@ -2974,7 +2971,13 @@ export default function TakeoffSpecEngine({
         if (itemType === 'linear_led') {
           generatedItems.push(...buildLinearLedItems(row, spec, rowIdx));
         } else if (itemType === 'track_system') {
-          generatedItems.push(...buildTrackSystemItems(row, spec, rowIdx));
+          if (!compiledTrackTags.has(tag)) {
+            compiledTrackTags.add(tag);
+            const tagRows = countUpRows.filter(r => !r.linkedToTag && (r.tag || '').trim().toUpperCase() === tag);
+            const totalLen = tagRows.reduce((s, r) => s + (Number(r.lengthMeters) || (r.unit === 'm' ? Number(r.qty) : (Number(r.qty) || 0))), 0);
+            const combinedRow = { ...row, qty: totalLen > 0 ? totalLen : row.qty };
+            generatedItems.push(...buildTrackSystemItems(combinedRow, spec, rowIdx));
+          }
         } else if (product) {
           const mainItem = buildPointFixtureItem(row, spec, product, rowIdx);
           generatedItems.push(mainItem);
@@ -4227,6 +4230,7 @@ export default function TakeoffSpecEngine({
                     <th style={{ padding: '8px 10px', width: '110px' }}>Plan Tag</th>
                     <th style={{ padding: '8px 10px', width: '100px' }}>Type</th>
                     <th style={{ padding: '8px 10px', width: '90px', textAlign: 'center' }}>First Fix</th>
+                    <th style={{ padding: '8px 10px', width: '135px' }}>Supply Status</th>
                     <th style={{ padding: '8px 10px', width: '110px', textAlign: 'center' }}>Qty / Length</th>
                     <th style={{ padding: '8px 10px' }}>Mounting & Notes</th>
                     <th style={{ padding: '8px 10px', width: '170px' }}>Catalog Mapping</th>
@@ -4236,7 +4240,7 @@ export default function TakeoffSpecEngine({
                 <tbody>
                   {filteredCountUpRows.length === 0 ? (
                     <tr>
-                      <td colSpan={10} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                      <td colSpan={11} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
                         No count-up lines match active filters. Click <strong>+ Add Row</strong> or adjust search.
                       </td>
                     </tr>
@@ -4426,6 +4430,64 @@ export default function TakeoffSpecEngine({
                               <option value="No">No</option>
                               <option value="Yes">Yes (FF)</option>
                             </select>
+                          </td>
+
+                          {/* 6b. SUPPLY STATUS */}
+                          <td style={{ padding: '4px 6px' }}>
+                            {(() => {
+                              const rowSupplyStatus = spec?.supplyStatus || '1TO1';
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                  <select
+                                    value={rowSupplyStatus}
+                                    onChange={e => tag && handleUpdateSupplyStatus(tag, e.target.value, spec?.supplyNote || '')}
+                                    disabled={!tag}
+                                    title="Supply Status (TBC / By Others zeroes item price to R 0.00)"
+                                    style={{
+                                      width: '100%',
+                                      fontSize: '11px',
+                                      fontWeight: 700,
+                                      padding: '4px 6px',
+                                      borderRadius: '6px',
+                                      border: rowSupplyStatus === 'TBC'
+                                        ? '1px solid #f59e0b'
+                                        : (rowSupplyStatus !== '1TO1' ? '1px solid #64748b' : '1px solid var(--border)'),
+                                      background: rowSupplyStatus === 'TBC'
+                                        ? 'rgba(245, 158, 11, 0.16)'
+                                        : (rowSupplyStatus !== '1TO1' ? 'rgba(100, 116, 139, 0.14)' : 'var(--bg-secondary)'),
+                                      color: rowSupplyStatus === 'TBC'
+                                        ? '#b45309'
+                                        : (rowSupplyStatus !== '1TO1' ? 'var(--text-primary)' : 'var(--text-secondary)'),
+                                      cursor: tag ? 'pointer' : 'not-allowed',
+                                      outline: 'none'
+                                    }}
+                                  >
+                                    <option value="1TO1">1TO1</option>
+                                    <option value="TBC">⚠️ TBC</option>
+                                    <option value="BY_INTERIOR_DESIGNER">🏷️ By ID</option>
+                                    <option value="BY_CLIENT">🏷️ By Client</option>
+                                    <option value="BY_OTHERS">🏷️ By Others</option>
+                                  </select>
+                                  {rowSupplyStatus === 'BY_OTHERS' && tag && (
+                                    <input
+                                      type="text"
+                                      placeholder="Provider..."
+                                      value={spec?.supplyNote || ''}
+                                      onChange={e => handleUpdateSupplyStatus(tag, 'BY_OTHERS', e.target.value)}
+                                      style={{
+                                        width: '100%',
+                                        fontSize: '10.5px',
+                                        padding: '2px 5px',
+                                        borderRadius: '4px',
+                                        border: '1px solid var(--border)',
+                                        background: 'var(--bg-primary)',
+                                        color: 'var(--text-primary)'
+                                      }}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* 7. QUANTITY / LENGTH INPUT (WITH MULTI-RUN MATH) */}
@@ -7041,7 +7103,7 @@ export default function TakeoffSpecEngine({
                               </div>
 
                               {linkPickerTrackTag === tag && (() => {
-                                const linkableRows = countUpRows.filter(r => !r.linkedToTag && r.typeTag && r.typeTag.trim().toUpperCase() !== tag.toUpperCase() && (Number(r.qty) > 0 || Number(r.length) > 0));
+                                const linkableRows = countUpRows.filter(r => !r.linkedToTag && r.tag && r.tag.trim().toUpperCase() !== tag.toUpperCase() && (Number(r.qty) > 0 || Number(r.length) > 0));
                                 return (
                                   <div style={{
                                     background: 'rgba(24, 95, 165, 0.06)',
@@ -7085,7 +7147,7 @@ export default function TakeoffSpecEngine({
                                             }}
                                           >
                                             <span>
-                                              <strong style={{ fontFamily: 'monospace', color: '#185fa5' }}>{r.typeTag}</strong>
+                                              <strong style={{ fontFamily: 'monospace', color: '#185fa5' }}>{r.tag}</strong>
                                               {' · '}
                                               {r.floor || 'Unassigned'} → {r.area || 'General'}
                                               {' · '}

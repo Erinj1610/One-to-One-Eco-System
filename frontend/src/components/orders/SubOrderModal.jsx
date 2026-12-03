@@ -26,14 +26,16 @@ export default function SubOrderModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Eligible items (active, non-credit, non-spacer items on master order)
+  // Eligible items (active, positive qty, non-credit, non-spacer items on master order)
   const eligibleItems = useMemo(() => {
     return (items || []).filter(it => 
       !it.isSpacer && 
       it.type !== 'SPACER' && 
       !it.is_credit && 
       !it.isCredit && 
-      it.revision_status !== 'Swapped'
+      it.revision_status !== 'Swapped' &&
+      it.revision_status !== 'SwappedCredit' &&
+      Number(it.qty || 0) > 0
     );
   }, [items]);
 
