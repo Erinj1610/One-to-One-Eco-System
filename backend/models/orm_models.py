@@ -353,8 +353,11 @@ class OrderItem(Base):
     sort_order = Column(Integer, default=0, nullable=True)
     notes = Column(Text, nullable=True)
     first_fix = Column(String, default="No", nullable=True)
-    # Sub-order tagging and revision/audit tracking
+    # Sub-order tagging, parent-child component grouping, supply status, and revision/audit tracking
     sub_order_ref = Column(String, nullable=True)
+    parent_item_id = Column(String, nullable=True)
+    supply_status = Column(String, default="1TO1", nullable=True) # 1TO1, TBC, BY_INTERIOR_DESIGNER, BY_CLIENT, BY_OTHERS
+    supply_note = Column(String, nullable=True)
     revision_status = Column(String, default="Active", nullable=True) # Active, Swapped, Credited, Added
     swap_parent_id = Column(String, nullable=True)
     swap_reason = Column(Text, nullable=True)

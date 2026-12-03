@@ -83,13 +83,23 @@ export default function SubOrderModal({
     });
   };
 
+  const getLinkedChildren = (parentItem) => {
+    if (!parentItem?.id) return [];
+    return eligibleItems.filter(it => (it.parent_item_id || it.parentItemId) === parentItem.id);
+  };
+
   const handleToggleItem = (item) => {
+    const children = getLinkedChildren(item);
     setSelectedAllocations(prev => {
       const next = { ...prev };
       if (next[item.id]) {
         delete next[item.id];
+        children.forEach(ch => delete next[ch.id]);
       } else {
         next[item.id] = Number(item.qty || 1);
+        children.forEach(ch => {
+          next[ch.id] = Number(ch.qty || 1);
+        });
       }
       return next;
     });
@@ -97,13 +107,21 @@ export default function SubOrderModal({
 
   const handleQtyChange = (item, val) => {
     const maxQty = Number(item.qty || 1);
-    const parsed = Math.max(0, Math.min(maxQty, parseInt(val, 10) || 0));
+    const parsed = Math.max(0, Math.min(maxQty, parseFloat(val) || 0));
+    const children = getLinkedChildren(item);
+    const ratio = maxQty > 0 ? (parsed / maxQty) : 0;
     setSelectedAllocations(prev => {
       const next = { ...prev };
       if (parsed === 0) {
         delete next[item.id];
+        children.forEach(ch => delete next[ch.id]);
       } else {
         next[item.id] = parsed;
+        children.forEach(ch => {
+          const chMax = Number(ch.qty || 1);
+          const scaled = Math.min(chMax, Math.max(1, Math.round(chMax * ratio * 100) / 100));
+          next[ch.id] = scaled;
+        });
       }
       return next;
     });
@@ -409,6 +427,11 @@ export default function SubOrderModal({
                                 {it.one_one_code || it.code || '—'}
                               </td>
                               <td style={{ padding: '6px 8px', color: 'var(--text-primary)' }}>
+                                {(it.parent_item_id || it.parentItemId) && (
+                                  <span style={{ fontSize: '10px', color: '#185fa5', fontWeight: 700, marginRight: '6px', background: 'rgba(24, 95, 165, 0.1)', padding: '1px 5px', borderRadius: '3px' }}>
+                                    ↳ Linked Component
+                                  </span>
+                                )}
                                 {it.description || 'Custom Fixture'}
                                 {isAlreadyInSub && (
                                   <span className="badge b-warning" style={{ marginLeft: '8px', fontSize: '9.5px' }}>
@@ -424,6 +447,7 @@ export default function SubOrderModal({
                                   <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>Alloc:</span>
                                   <input 
                                     type="number"
+                                    step="any"
                                     min="0"
                                     max={maxQty}
                                     value={currentAlloc}

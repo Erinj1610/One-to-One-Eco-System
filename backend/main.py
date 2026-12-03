@@ -527,6 +527,9 @@ def init_db():
                             ("notes", "TEXT"),
                             ("first_fix", "VARCHAR DEFAULT 'No'"),
                             ("sub_order_ref", "VARCHAR"),
+                            ("parent_item_id", "VARCHAR"),
+                            ("supply_status", "VARCHAR DEFAULT '1TO1'"),
+                            ("supply_note", "VARCHAR"),
                             ("revision_status", "VARCHAR DEFAULT 'Active'"),
                             ("swap_parent_id", "VARCHAR"),
                             ("swap_reason", "TEXT")
