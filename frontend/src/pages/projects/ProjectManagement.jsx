@@ -67,7 +67,8 @@ const formatDateForInput = (dateStr) => {
 };
 
 export default function ProjectManagement() {
-  const { id } = useParams();
+  const params = useParams();
+  const id = params.id ? decodeURIComponent(params.id) : (params['*'] ? decodeURIComponent(params['*']) : undefined);
   const navigate = useNavigate();
   const location = useLocation();
   const { isStoreLoading, projects, updateProject, saveDraftProject, deleteProject, contacts, moveOrder, moveDesignFee, projectManagers, setProjectManagers, alertSettings } = useStore();

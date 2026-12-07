@@ -1017,7 +1017,7 @@ export default function ProjectList() {
                   <tr 
                     key={p.key} 
                     className="clickable hover-row" 
-                    onClick={() => navigate(`/projects/${p.key}`)}
+                    onClick={() => navigate(`/projects/${encodeURIComponent(p.key)}`)}
                     style={{ borderBottom: '1px solid var(--border)' }}
                   >
                     <td onClick={e => e.stopPropagation()} style={{ textAlign: 'center' }}>

@@ -129,6 +129,7 @@ function AppInner({ devBypass, setDevBypass }) {
             <Route path="tracker" element={<PermissionRoute module="Design tracker"><DesignTracker /></PermissionRoute>} />
             <Route path="projects" element={<PermissionRoute module="Projects"><ProjectList /></PermissionRoute>} />
             <Route path="projects/:id" element={<PermissionRoute module="Projects"><ProjectManagement /></PermissionRoute>} />
+            <Route path="projects/*" element={<PermissionRoute module="Projects"><ProjectManagement /></PermissionRoute>} />
             <Route path="designfee" element={<PermissionRoute module="Design fee"><DesignFeePage /></PermissionRoute>} />
             <Route path="design" element={<PermissionRoute module="Design fee"><DesignPage /></PermissionRoute>} />
             <Route path="crm" element={<PermissionRoute module="CRM"><CrmPage /></PermissionRoute>} />
