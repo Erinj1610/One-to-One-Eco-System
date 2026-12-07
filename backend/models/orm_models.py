@@ -183,11 +183,49 @@ class Lead(Base):
     __tablename__ = "leads"
     
     id = Column(Integer, primary_key=True, index=True)
+    # Section 1: Client Info (Pre-CRM staging or linked existing client)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=True)
+    prospect_name = Column(String, nullable=True)
+    prospect_company = Column(String, nullable=True)
+    prospect_email = Column(String, nullable=True)
+    prospect_phone = Column(String, nullable=True)
+    prospect_type = Column(String, default="Private")
+    prospect_city = Column(String, nullable=True)
+
+    # Section 2: Project Info (Pre-Project scope)
     title = Column(String, nullable=False)
-    value = Column(Float, default=0.0)
-    pipeline_status = Column(String, default="Enquiry") # Enquiry, Brief, Proposal, Approved, Won, Lost
+    offering = Column(String, nullable=True)
+    sqm = Column(Float, default=0.0)
+    landscape_sqm = Column(Float, default=0.0)
+    site_location = Column(String, nullable=True)
+    target_start_date = Column(String, nullable=True)
+    expected_close_date = Column(String, nullable=True)
+    source = Column(String, nullable=True)
+    owner_name = Column(String, nullable=True)
+    owner_email = Column(String, nullable=True)
+
+    # Section 3: Quotes & Estimates (Design Fee or Manual)
+    estimate_mode = Column(String, default="manual")  # "design_fee" | "manual"
+    design_fee_id = Column(Integer, nullable=True)
+    design_fee_value = Column(Float, default=0.0)
+    value = Column(Float, default=0.0)  # Estimated Order Value (from Design Fee or manual)
+    probability = Column(Integer, default=10)
+    quote_reference = Column(String, nullable=True)
+
+    # Section 4: Stages, Tracking & Notes
+    pipeline_status = Column(String, default="Enquiry")  # Enquiry, Brief, Proposal, Approved, Converted, Lost
+    next_action = Column(String, nullable=True)
+    next_follow_up_date = Column(String, nullable=True)
     loss_reason = Column(String, nullable=True)
+    activities = Column(JSON, default=list)
+
+    # Conversion tracking
+    converted_client_id = Column(Integer, nullable=True)
+    converted_project_id = Column(Integer, nullable=True)
+    converted_project_key = Column(String, nullable=True)
+    converted_at = Column(String, nullable=True)
+    created_at = Column(String, nullable=True)
+    updated_at = Column(String, nullable=True)
 
 class Proposal(Base):
     __tablename__ = "proposals"

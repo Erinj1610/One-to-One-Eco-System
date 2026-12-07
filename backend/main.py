@@ -33,6 +33,7 @@ from routes.technical_pack import router as technical_pack_router
 from routes.management_ai import router as management_ai_router, public_router as management_ai_public_router
 from routes.logistics import router as logistics_router, public_router as logistics_public_router
 from routes.reports import router as reports_router, public_router as reports_public_router
+from routes.leads import router as leads_router
 import services.firebase_auth
 
 app = FastAPI(title="One to One Eco System API")
@@ -118,6 +119,7 @@ app.include_router(logistics_public_router, prefix="/api", tags=["logistics"])
 app.include_router(logistics_router, prefix="/api", tags=["logistics"], dependencies=[Depends(verify_firebase_token)])
 app.include_router(reports_public_router, prefix="/api/reports", tags=["reports"])
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"], dependencies=[Depends(verify_firebase_token)])
+app.include_router(leads_router, prefix="/api/leads", tags=["leads"])
 
 # Mount uploads static directory
 from fastapi.staticfiles import StaticFiles
@@ -297,6 +299,49 @@ def init_db():
                         print("Database migration: ensured 'line_eta' column exists on 'palladium_po_lines' table.")
                 except Exception as po_err:
                     print(f"reference/line_eta migration notice: {po_err}")
+
+                # Migrate leads table to ensure all new Lead module columns exist
+                try:
+                    if inspector.has_table('leads'):
+                        lead_cols = [c['name'] for c in inspector.get_columns('leads')]
+                        lead_migrations = [
+                            ("prospect_name", "VARCHAR"),
+                            ("prospect_company", "VARCHAR"),
+                            ("prospect_email", "VARCHAR"),
+                            ("prospect_phone", "VARCHAR"),
+                            ("prospect_type", "VARCHAR DEFAULT 'Private'"),
+                            ("prospect_city", "VARCHAR"),
+                            ("offering", "VARCHAR"),
+                            ("sqm", "FLOAT DEFAULT 0.0"),
+                            ("landscape_sqm", "FLOAT DEFAULT 0.0"),
+                            ("site_location", "VARCHAR"),
+                            ("target_start_date", "VARCHAR"),
+                            ("expected_close_date", "VARCHAR"),
+                            ("source", "VARCHAR"),
+                            ("owner_name", "VARCHAR"),
+                            ("owner_email", "VARCHAR"),
+                            ("estimate_mode", "VARCHAR DEFAULT 'manual'"),
+                            ("design_fee_id", "INTEGER"),
+                            ("design_fee_value", "FLOAT DEFAULT 0.0"),
+                            ("probability", "INTEGER DEFAULT 10"),
+                            ("quote_reference", "VARCHAR"),
+                            ("next_action", "VARCHAR"),
+                            ("next_follow_up_date", "VARCHAR"),
+                            ("activities", "JSON DEFAULT '[]'"),
+                            ("converted_client_id", "INTEGER"),
+                            ("converted_project_id", "INTEGER"),
+                            ("converted_project_key", "VARCHAR"),
+                            ("converted_at", "VARCHAR"),
+                            ("created_at", "VARCHAR"),
+                            ("updated_at", "VARCHAR"),
+                        ]
+                        for col_name, col_def in lead_migrations:
+                            if col_name not in lead_cols:
+                                conn.execute(text(f"ALTER TABLE leads ADD COLUMN {col_name} {col_def};"))
+                        conn.commit()
+                        print("Database migration: verified 'leads' columns.")
+                except Exception as lead_err:
+                    print(f"leads columns migration notice: {lead_err}")
                 
                 # Migrate template_configs table to ensure docx_binary exists
                 try:

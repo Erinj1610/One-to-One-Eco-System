@@ -428,15 +428,17 @@ def _build_pipeline(db: Session, division: Optional[str] = None) -> Dict[str, An
 
     rows = []
     for ld in leads:
-        if (ld.pipeline_status or "").lower() in ("won", "lost"):
+        if (ld.pipeline_status or "").lower() in ("won", "lost", "converted"):
             continue
+        client_label = clients.get(ld.client_id) or ld.prospect_company or ld.prospect_name or "—"
+        total_val = float(ld.value or 0.0) + float(ld.design_fee_value or 0.0)
         rows.append({
             "name": ld.title,
-            "client": clients.get(ld.client_id, "—"),
+            "client": client_label,
             "rep_division": "Pipeline Lead",
             "stage": ld.pipeline_status or "Enquiry",
-            "quote_date": "—",
-            "value_excl": round(float(ld.value or 0.0), 2),
+            "quote_date": ld.expected_close_date or ld.created_at or "—",
+            "value_excl": round(total_val, 2),
         })
 
     for o in orders:
