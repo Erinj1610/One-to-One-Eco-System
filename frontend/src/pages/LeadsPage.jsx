@@ -2,24 +2,24 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   UserPlus, Search, Plus, LayoutGrid, List, ArrowRight, CheckCircle2,
-  XCircle, Calendar, Building2, User, Mail, Phone, MapPin, FileText,
-  Calculator, Clock, MessageSquare, AlertTriangle, ExternalLink, Trash2,
-  Sparkles, Filter, X, RefreshCw
+  Building2, User, Calculator, Clock, MessageSquare, Trash2,
+  X, RefreshCw, TrendingUp, AlertTriangle, Layers
 } from 'lucide-react';
 import { API_BASE } from '../api_config';
 import { useAuth } from '../context/AuthContext';
-import { formatZAR } from '../utils/currency';
+import { formatNum2 } from '../utils/currency';
+import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 
 const STAGES = [
-  { id: 'Enquiry', label: 'Enquiry', prob: 10, color: '#64748b', bg: 'rgba(100,116,139,0.12)' },
-  { id: 'Brief', label: 'Brief & Discovery', prob: 25, color: '#3b82f6', bg: 'rgba(59,130,246,0.12)' },
-  { id: 'Proposal', label: 'Proposal / Design Fee', prob: 50, color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
-  { id: 'Approved', label: 'Approved / Ready', prob: 80, color: '#8b5cf6', bg: 'rgba(139,92,246,0.12)' },
+  { id: 'Enquiry', label: 'Enquiry', prob: 10, color: '#475569', badgeClass: 'badge b-default' },
+  { id: 'Brief', label: 'Brief & Discovery', prob: 25, color: '#2563eb', badgeClass: 'badge b-info' },
+  { id: 'Proposal', label: 'Proposal / Design Fee', prob: 50, color: '#d97706', badgeClass: 'badge b-warning' },
+  { id: 'Approved', label: 'Approved / Ready', prob: 80, color: '#7c3aed', badgeClass: 'badge b-info' },
 ];
 
 const CLOSED_STAGES = [
-  { id: 'Converted', label: 'Converted', prob: 100, color: '#10b981', bg: 'rgba(16,185,129,0.14)' },
-  { id: 'Lost', label: 'Lost', prob: 0, color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
+  { id: 'Converted', label: 'Converted', prob: 100, color: '#16a34a', badgeClass: 'badge b-success' },
+  { id: 'Lost', label: 'Lost', prob: 0, color: '#dc2626', badgeClass: 'badge b-danger' },
 ];
 
 const ALL_STAGES = [...STAGES, ...CLOSED_STAGES];
@@ -30,8 +30,7 @@ const CLIENT_TYPES = ['Private', 'Commercial', 'Developer', 'Architect', 'Hospit
 const LOSS_REASONS = ['Price / Budget', 'Timing / Delayed', 'Lost to Competitor', 'Project Cancelled', 'No Response', 'Scope Mismatch'];
 
 const EMPTY_FORM = {
-  // Section 1: Client Info
-  clientMode: 'prospect', // 'existing' | 'prospect'
+  clientMode: 'prospect',
   client_id: '',
   prospect_name: '',
   prospect_company: '',
@@ -39,7 +38,6 @@ const EMPTY_FORM = {
   prospect_phone: '',
   prospect_type: 'Private',
   prospect_city: '',
-  // Section 2: Project Info
   title: '',
   offering: 'Design & Supply',
   sqm: '',
@@ -49,14 +47,12 @@ const EMPTY_FORM = {
   expected_close_date: '',
   source: 'Referral',
   owner_name: '',
-  // Section 3: Quotes & Estimates
-  estimate_mode: 'manual', // 'design_fee' | 'manual'
+  estimate_mode: 'manual',
   design_fee_id: '',
   design_fee_value: '',
   value: '',
   probability: 10,
   quote_reference: '',
-  // Section 4: Stages & Tracking
   pipeline_status: 'Enquiry',
   next_action: '',
   next_follow_up_date: '',
@@ -85,15 +81,16 @@ export default function LeadsPage() {
   const [error, setError] = useState('');
 
   // View & Filters
-  const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'table'
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'kanban'
   const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState('ALL');
-  const [ownerFilter, setOwnerFilter] = useState('ALL');
+  const [stageFilter, setStageFilter] = useState('All Stages');
+  const [ownerFilter, setOwnerFilter] = useState('All Owners');
+  const [activeKpiFilter, setActiveKpiFilter] = useState(null); // null | 'overdue' | 'converted'
   const [showClosed, setShowClosed] = useState(false);
 
   // Workspace Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('client'); // 'client' | 'project' | 'quotes' | 'tracking'
+  const [activeTab, setActiveTab] = useState('client');
   const [editingLead, setEditingLead] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -108,7 +105,7 @@ export default function LeadsPage() {
   const [converting, setConverting] = useState(false);
   const [convertResult, setConvertResult] = useState(null);
 
-  // Drag & Drop state
+  // Drag & Drop
   const [draggedLeadId, setDraggedLeadId] = useState(null);
 
   const loadAll = useCallback(async () => {
@@ -143,20 +140,25 @@ export default function LeadsPage() {
     loadAll();
   }, [loadAll]);
 
-  // Owners list for filter
   const owners = useMemo(() => {
     const set = new Set();
     leads.forEach((l) => { if (l.owner_name) set.add(l.owner_name); });
     return Array.from(set).sort();
   }, [leads]);
 
-  // Filtered Leads
   const filteredLeads = useMemo(() => {
     return leads.filter((l) => {
       const isClosed = l.pipeline_status === 'Converted' || l.pipeline_status === 'Lost' || l.pipeline_status === 'Won';
-      if (!showClosed && isClosed && stageFilter === 'ALL') return false;
-      if (stageFilter !== 'ALL' && l.pipeline_status !== stageFilter) return false;
-      if (ownerFilter !== 'ALL' && l.owner_name !== ownerFilter) return false;
+      if (activeKpiFilter === 'converted') {
+        if (l.pipeline_status !== 'Converted' && l.pipeline_status !== 'Won') return false;
+      } else if (activeKpiFilter === 'overdue') {
+        if (!isOverdue(l.next_follow_up_date, l.pipeline_status)) return false;
+      } else {
+        if (!showClosed && isClosed && stageFilter === 'All Stages') return false;
+      }
+
+      if (stageFilter !== 'All Stages' && l.pipeline_status !== stageFilter) return false;
+      if (ownerFilter !== 'All Owners' && l.owner_name !== ownerFilter) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const hay = `${l.title} ${l.display_client} ${l.prospect_name} ${l.prospect_company} ${l.owner_name} ${l.site_location}`.toLowerCase();
@@ -164,9 +166,8 @@ export default function LeadsPage() {
       }
       return true;
     });
-  }, [leads, showClosed, stageFilter, ownerFilter, search]);
+  }, [leads, showClosed, stageFilter, ownerFilter, search, activeKpiFilter]);
 
-  // KPI Metrics
   const kpis = useMemo(() => {
     const open = leads.filter((l) => !['Converted', 'Won', 'Lost'].includes(l.pipeline_status));
     const converted = leads.filter((l) => l.pipeline_status === 'Converted' || l.pipeline_status === 'Won');
@@ -404,284 +405,251 @@ export default function LeadsPage() {
   const formWeightedEst = formTotalEst * (Number(form.probability || 0) / 100);
 
   return (
-    <div style={{ padding: '20px 24px', maxWidth: '1600px', margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+    <div style={{ paddingBottom: '32px' }}>
+      {/* PAGE HEADER (Matches ProjectList / OrdersPage) */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-primary)' }}>
-            <UserPlus size={22} color="var(--text-info, #3b82f6)" />
+          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
             Leads & Enquiries
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
-            Track pre-project enquiries & estimates separately from CRM and Projects until converted.
+          </h2>
+          <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+            Pre-project enquiry pipeline & estimates — kept separate from CRM and Projects until converted.
           </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button
-            className="btn btn-secondary"
-            onClick={loadAll}
-            disabled={loading}
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '13px' }}
-          >
-            <RefreshCw size={14} /> Refresh
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button className="btn btn-ghost" onClick={loadAll} disabled={loading}>
+            <RefreshCw size={13} /> Refresh
           </button>
           {editable && (
-            <button
-              className="btn btn-primary"
-              onClick={openCreateModal}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', fontSize: '13px', fontWeight: 600 }}
-            >
-              <Plus size={16} /> New Lead
+            <button className="btn btn-primary" onClick={openCreateModal}>
+              <Plus size={14} /> New Lead
             </button>
           )}
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px', marginBottom: '20px' }}>
-        <div className="card" style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', fontWeight: 600 }}>Open Leads</div>
-          <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>{kpis.openCount}</div>
+      {/* KPI STRIP (Matches ProjectList.jsx exact white card style) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+        <div
+          className="clickable"
+          onClick={() => setActiveKpiFilter(null)}
+          style={{
+            background: '#ffffff',
+            padding: '16px 18px',
+            borderRadius: '12px',
+            border: activeKpiFilter === null ? '1px solid #e2e8f0' : '1px solid #e2e8f0',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+              OPEN LEADS
+            </span>
+            <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Layers size={14} color="#2563eb" />
+            </div>
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+            {kpis.openCount}
+          </div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+            Active enquiries in pipeline
+          </div>
         </div>
-        <div className="card" style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', fontWeight: 600 }}>Total Lead Pipeline</div>
-          <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '4px', color: '#3b82f6' }}>{formatZAR(kpis.totalPipeline)}</div>
+
+        <div
+          style={{
+            background: '#ffffff',
+            padding: '16px 18px',
+            borderRadius: '12px',
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+              TOTAL LEAD PIPELINE
+            </span>
+            <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <TrendingUp size={14} color="#2563eb" />
+            </div>
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+            R {formatNum2(kpis.totalPipeline)}
+          </div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+            Weighted: R {formatNum2(kpis.weightedPipeline)}
+          </div>
         </div>
-        <div className="card" style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', fontWeight: 600 }}>Weighted Pipeline</div>
-          <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '4px', color: '#10b981' }}>{formatZAR(kpis.weightedPipeline)}</div>
+
+        <div
+          className="clickable"
+          onClick={() => setActiveKpiFilter(activeKpiFilter === 'overdue' ? null : 'overdue')}
+          style={{
+            background: '#ffffff',
+            padding: '16px 18px',
+            borderRadius: '12px',
+            border: activeKpiFilter === 'overdue' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+            boxShadow: activeKpiFilter === 'overdue' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+              FOLLOW-UPS OVERDUE
+            </span>
+            <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <AlertTriangle size={14} color={kpis.overdueCount > 0 ? '#dc2626' : '#64748b'} />
+            </div>
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: kpis.overdueCount > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>
+            {kpis.overdueCount}
+          </div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+            Click to filter overdue actions
+          </div>
         </div>
-        <div className="card" style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', fontWeight: 600 }}>Follow-Ups Overdue</div>
-          <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '4px', color: kpis.overdueCount > 0 ? '#ef4444' : 'var(--text-primary)' }}>{kpis.overdueCount}</div>
-        </div>
-        <div className="card" style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', fontWeight: 600 }}>Conversion Rate</div>
-          <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>
-            {kpis.convRate}% <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>({kpis.convertedCount} won)</span>
+
+        <div
+          className="clickable"
+          onClick={() => setActiveKpiFilter(activeKpiFilter === 'converted' ? null : 'converted')}
+          style={{
+            background: '#ffffff',
+            padding: '16px 18px',
+            borderRadius: '12px',
+            border: activeKpiFilter === 'converted' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+            boxShadow: activeKpiFilter === 'converted' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+              CONVERSION RATE
+            </span>
+            <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <CheckCircle2 size={14} color="#16a34a" />
+            </div>
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+            {kpis.convRate}%
+          </div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+            {kpis.convertedCount} converted to active projects
           </div>
         </div>
       </div>
 
-      {/* Filter & View Bar */}
-      <div style={{
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-        gap: '12px', marginBottom: '16px', padding: '12px 14px',
-        background: 'var(--bg-card)', borderRadius: '10px', border: '1px solid var(--border-subtle)'
-      }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', flex: 1 }}>
-          <div style={{ position: 'relative', minWidth: '220px', flex: '1 1 220px', maxWidth: '340px' }}>
-            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Search lead, prospect, location..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ paddingLeft: '32px', width: '100%', fontSize: '13px' }}
+      {/* INTEGRATED LEADS DIRECTORY CARD (Matches ProjectList.jsx) */}
+      <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
+        {/* FILTER TOOLBAR */}
+        <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', background: 'var(--bg-primary)', display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '10px', flex: 1, minWidth: '300px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', width: '100%', maxWidth: '320px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-tertiary)' }} />
+              <input
+                type="search"
+                placeholder="Search Lead, Prospect, or Location..."
+                className="form-control"
+                style={{ paddingLeft: '32px', fontSize: '13px', height: '34px' }}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            {activeKpiFilter && (
+              <button
+                className="btn btn-sm btn-ghost"
+                onClick={() => setActiveKpiFilter(null)}
+                style={{ fontSize: '11px', color: 'var(--text-danger)', height: '34px' }}
+              >
+                Clear Filter ({activeKpiFilter})
+              </button>
+            )}
+
+            <SearchableFilterDropdown
+              value={stageFilter}
+              onChange={setStageFilter}
+              options={ALL_STAGES.map((s) => s.id)}
+              allLabel="All Stages"
+              width="150px"
             />
+
+            <SearchableFilterDropdown
+              value={ownerFilter}
+              onChange={setOwnerFilter}
+              options={owners}
+              allLabel="All Owners"
+              width="140px"
+            />
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b', cursor: 'pointer', userSelect: 'none' }}>
+              <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+              Show Converted / Lost
+            </label>
           </div>
 
-          <select className="form-control" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} style={{ fontSize: '13px', width: 'auto' }}>
-            <option value="ALL">All Stages</option>
-            {ALL_STAGES.map((s) => (
-              <option key={s.id} value={s.id}>{s.label}</option>
-            ))}
-          </select>
-
-          <select className="form-control" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} style={{ fontSize: '13px', width: 'auto' }}>
-            <option value="ALL">All Owners</option>
-            {owners.map((o) => (
-              <option key={o} value={o}>{o}</option>
-            ))}
-          </select>
-
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-            Show Converted / Lost
-          </label>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'var(--bg-main, rgba(0,0,0,0.15))', padding: '4px', borderRadius: '8px' }}>
-          <button
-            onClick={() => setViewMode('kanban')}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 600,
-              background: viewMode === 'kanban' ? 'var(--bg-card)' : 'transparent',
-              color: viewMode === 'kanban' ? 'var(--text-primary)' : 'var(--text-secondary)'
-            }}
-          >
-            <LayoutGrid size={14} /> Kanban
-          </button>
-          <button
-            onClick={() => setViewMode('table')}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 600,
-              background: viewMode === 'table' ? 'var(--bg-card)' : 'transparent',
-              color: viewMode === 'table' ? 'var(--text-primary)' : 'var(--text-secondary)'
-            }}
-          >
-            <List size={14} /> Table
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div style={{ padding: '12px 16px', marginBottom: '16px', borderRadius: '8px', background: 'rgba(239,68,68,0.12)', color: '#ef4444', fontSize: '13px' }}>
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div style={{ padding: '48px', textAlign: 'center', color: 'var(--text-secondary)' }}>Loading leads...</div>
-      ) : viewMode === 'kanban' ? (
-        /* KANBAN BOARD */
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${showClosed ? 6 : 4}, minmax(260px, 1fr))`,
-          gap: '14px',
-          overflowX: 'auto',
-          paddingBottom: '12px'
-        }}>
-          {(showClosed ? ALL_STAGES : STAGES).map((stage) => {
-            const colLeads = filteredLeads.filter((l) => l.pipeline_status === stage.id);
-            const colTotal = colLeads.reduce((s, l) => s + Number(l.total_estimate || 0), 0);
-            return (
-              <div
-                key={stage.id}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (draggedLeadId && stage.id !== 'Converted') {
-                    const target = leads.find((l) => l.id === draggedLeadId);
-                    if (target) handleQuickStageMove(target, stage.id);
-                    setDraggedLeadId(null);
-                  }
-                }}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+              Showing <strong>{filteredLeads.length}</strong> leads
+            </div>
+            <div style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: '6px', overflow: 'hidden', background: '#f8fafc' }}>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
                 style={{
-                  background: 'var(--bg-card)',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-subtle)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  minHeight: '420px'
+                  display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 11px', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 600,
+                  background: viewMode === 'table' ? '#ffffff' : 'transparent',
+                  color: viewMode === 'table' ? '#0f172a' : '#64748b',
+                  borderRight: '1px solid #e2e8f0'
                 }}
               >
-                <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: stage.color }} />
-                      {stage.label}
-                      <span style={{ fontSize: '11px', fontWeight: 600, padding: '1px 7px', borderRadius: '10px', background: stage.bg, color: stage.color }}>
-                        {colLeads.length}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                      {formatZAR(colTotal)} ({stage.prob}%)
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ padding: '10px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
-                  {colLeads.length === 0 ? (
-                    <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-secondary)', opacity: 0.7 }}>
-                      No leads in {stage.label}
-                    </div>
-                  ) : (
-                    colLeads.map((lead) => {
-                      const overdue = isOverdue(lead.next_follow_up_date, lead.pipeline_status);
-                      return (
-                        <div
-                          key={lead.id}
-                          draggable={editable && lead.pipeline_status !== 'Converted'}
-                          onDragStart={() => setDraggedLeadId(lead.id)}
-                          onClick={() => openEditModal(lead)}
-                          style={{
-                            padding: '12px',
-                            borderRadius: '8px',
-                            background: 'var(--bg-main, rgba(255,255,255,0.03))',
-                            border: overdue ? '1px solid rgba(239,68,68,0.5)' : '1px solid var(--border-subtle)',
-                            cursor: 'pointer',
-                            transition: 'transform 0.1s ease'
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                            <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)', lineHeight: 1.3 }}>
-                              {lead.title}
-                            </div>
-                            {lead.estimate_mode === 'design_fee' && (
-                              <span title="Estimated from Design Fee" style={{ fontSize: '10px', padding: '2px 6px', borderRadius: '6px', background: 'rgba(139,92,246,0.15)', color: '#a78bfa', fontWeight: 600, flexShrink: 0 }}>
-                                DF
-                              </span>
-                            )}
-                          </div>
-
-                          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                            <Building2 size={12} /> {lead.display_client}
-                          </div>
-
-                          <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontWeight: 700, fontSize: '13px', color: '#10b981' }}>
-                              {formatZAR(lead.total_estimate)}
-                            </span>
-                            {lead.owner_name && (
-                              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{lead.owner_name}</span>
-                            )}
-                          </div>
-
-                          {lead.next_follow_up_date && (
-                            <div style={{ marginTop: '8px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '5px', color: overdue ? '#ef4444' : 'var(--text-secondary)' }}>
-                              <Clock size={11} />
-                              {overdue ? 'Overdue: ' : 'Follow-up: '}{lead.next_follow_up_date}
-                            </div>
-                          )}
-
-                          {editable && lead.pipeline_status !== 'Converted' && lead.pipeline_status !== 'Lost' && (
-                            <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end' }}>
-                              <button
-                                className="btn btn-secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setConvertResult(null);
-                                  setConvertTarget(lead);
-                                }}
-                                style={{ fontSize: '11px', padding: '4px 9px', display: 'flex', alignItems: 'center', gap: '4px', color: '#10b981', borderColor: 'rgba(16,185,129,0.4)' }}
-                              >
-                                <CheckCircle2 size={12} /> Convert Lead
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                <List size={13} /> Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 11px', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 600,
+                  background: viewMode === 'kanban' ? '#ffffff' : 'transparent',
+                  color: viewMode === 'kanban' ? '#0f172a' : '#64748b',
+                }}
+              >
+                <LayoutGrid size={13} /> Kanban
+              </button>
+            </div>
+          </div>
         </div>
-      ) : (
-        /* TABLE VIEW */
-        <div className="card" style={{ borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-subtle)', background: 'var(--bg-card)' }}>
+
+        {error && (
+          <div style={{ padding: '12px 20px', background: '#fef2f2', color: '#dc2626', fontSize: '13px', borderBottom: '1px solid #fecaca' }}>
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div style={{ padding: '48px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>Loading leads...</div>
+        ) : viewMode === 'table' ? (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <table className="table">
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '11px', textTransform: 'uppercase' }}>
-                  <th style={{ padding: '12px 14px' }}>Lead / Project</th>
-                  <th style={{ padding: '12px 14px' }}>Client / Prospect</th>
-                  <th style={{ padding: '12px 14px' }}>Stage</th>
-                  <th style={{ padding: '12px 14px' }}>Estimate Mode</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Est. Total</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Weighted</th>
-                  <th style={{ padding: '12px 14px' }}>Next Follow-Up</th>
-                  <th style={{ padding: '12px 14px' }}>Owner</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Action</th>
+                <tr>
+                  <th>Lead / Project</th>
+                  <th>Client / Prospect</th>
+                  <th>Stage</th>
+                  <th>Estimate Mode</th>
+                  <th style={{ textAlign: 'right' }}>Est. Total (Excl.)</th>
+                  <th style={{ textAlign: 'right' }}>Weighted</th>
+                  <th>Next Follow-Up</th>
+                  <th>Owner</th>
+                  <th style={{ textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredLeads.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={{ padding: '36px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                      No leads match your filters. Click <strong>+ New Lead</strong> to add one.
+                    <td colSpan={9} style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
+                      No leads found. Click <strong>+ New Lead</strong> to add an enquiry.
                     </td>
                   </tr>
                 ) : (
@@ -689,51 +657,60 @@ export default function LeadsPage() {
                     const meta = getStageMeta(lead.pipeline_status);
                     const overdue = isOverdue(lead.next_follow_up_date, lead.pipeline_status);
                     return (
-                      <tr
-                        key={lead.id}
-                        onClick={() => openEditModal(lead)}
-                        style={{ borderBottom: '1px solid var(--border-subtle)', cursor: 'pointer' }}
-                      >
-                        <td style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-primary)' }}>{lead.title}</td>
-                        <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>{lead.display_client}</td>
-                        <td style={{ padding: '12px 14px' }}>
-                          <span style={{ padding: '3px 9px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, background: meta.bg, color: meta.color }}>
-                            {meta.label}
-                          </span>
+                      <tr key={lead.id} onClick={() => openEditModal(lead)} style={{ cursor: 'pointer' }}>
+                        <td style={{ fontWeight: 600, color: '#0f172a' }}>
+                          {lead.title}
+                          {lead.site_location && (
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 400 }}>{lead.site_location}</div>
+                          )}
                         </td>
-                        <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>
-                          {lead.estimate_mode === 'design_fee' ? `Design Fee${lead.design_fee_ref ? ` (${lead.design_fee_ref})` : ''}` : 'Manual Estimate'}
+                        <td style={{ color: '#334155' }}>
+                          {lead.display_client}
+                          {lead.client_id && (
+                            <span className="badge b-info" style={{ marginLeft: '6px', fontSize: '9px' }}>CRM</span>
+                          )}
                         </td>
-                        <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600 }}>{formatZAR(lead.total_estimate)}</td>
-                        <td style={{ padding: '12px 14px', textAlign: 'right', color: 'var(--text-secondary)' }}>{formatZAR(lead.weighted_value)}</td>
-                        <td style={{ padding: '12px 14px', color: overdue ? '#ef4444' : 'var(--text-secondary)' }}>
+                        <td>
+                          <span className={meta.badgeClass}>{meta.label}</span>
+                        </td>
+                        <td style={{ color: '#64748b', fontSize: '12px' }}>
+                          {lead.estimate_mode === 'design_fee'
+                            ? `Design Fee${lead.design_fee_ref ? ` (${lead.design_fee_ref})` : ''}`
+                            : 'Manual Estimate'}
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>
+                          R {formatNum2(lead.total_estimate)}
+                        </td>
+                        <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#64748b' }}>
+                          R {formatNum2(lead.weighted_value)}
+                        </td>
+                        <td style={{ color: overdue ? '#dc2626' : '#475569', fontWeight: overdue ? 600 : 400 }}>
                           {lead.next_follow_up_date || '—'}
                         </td>
-                        <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>{lead.owner_name || '—'}</td>
-                        <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                        <td style={{ color: '#475569' }}>{lead.owner_name || '—'}</td>
+                        <td style={{ textAlign: 'right' }}>
                           {lead.pipeline_status === 'Converted' && lead.converted_project_key ? (
                             <button
-                              className="btn btn-secondary"
+                              className="btn btn-sm btn-ghost"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigate(`/projects/${lead.converted_project_key}`);
                               }}
-                              style={{ fontSize: '11px', padding: '4px 8px' }}
                             >
-                              Open Project
+                              Open Project <ArrowRight size={12} />
                             </button>
                           ) : (
                             editable && lead.pipeline_status !== 'Lost' && (
                               <button
-                                className="btn btn-secondary"
+                                className="btn btn-sm btn-ghost"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setConvertResult(null);
                                   setConvertTarget(lead);
                                 }}
-                                style={{ fontSize: '11px', padding: '4px 8px', color: '#10b981' }}
+                                style={{ color: '#16a34a', borderColor: '#bbf7d0' }}
                               >
-                                Convert
+                                <CheckCircle2 size={12} /> Convert
                               </button>
                             )
                           )}
@@ -745,27 +722,151 @@ export default function LeadsPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        ) : (
+          /* KANBAN BOARD */
+          <div style={{
+            padding: '16px 20px',
+            background: '#f8fafc',
+            display: 'grid',
+            gridTemplateColumns: `repeat(${showClosed ? 6 : 4}, minmax(260px, 1fr))`,
+            gap: '14px',
+            overflowX: 'auto',
+          }}>
+            {(showClosed ? ALL_STAGES : STAGES).map((stage) => {
+              const colLeads = filteredLeads.filter((l) => l.pipeline_status === stage.id);
+              const colTotal = colLeads.reduce((s, l) => s + Number(l.total_estimate || 0), 0);
+              return (
+                <div
+                  key={stage.id}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (draggedLeadId && stage.id !== 'Converted') {
+                      const target = leads.find((l) => l.id === draggedLeadId);
+                      if (target) handleQuickStageMove(target, stage.id);
+                      setDraggedLeadId(null);
+                    }
+                  }}
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '10px',
+                    border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minHeight: '400px',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
+                  }}
+                >
+                  <div style={{ padding: '12px 14px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', borderTopLeftRadius: '10px', borderTopRightRadius: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 700, fontSize: '12.5px', color: '#0f172a' }}>
+                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: stage.color }} />
+                        {stage.label}
+                      </div>
+                      <span className={stage.badgeClass}>{colLeads.length}</span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', fontFamily: 'monospace' }}>
+                      R {formatNum2(colTotal)} ({stage.prob}%)
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '10px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
+                    {colLeads.length === 0 ? (
+                      <div style={{ padding: '28px 12px', textAlign: 'center', fontSize: '12px', color: '#94a3b8' }}>
+                        No leads in {stage.label}
+                      </div>
+                    ) : (
+                      colLeads.map((lead) => {
+                        const overdue = isOverdue(lead.next_follow_up_date, lead.pipeline_status);
+                        return (
+                          <div
+                            key={lead.id}
+                            draggable={editable && lead.pipeline_status !== 'Converted'}
+                            onDragStart={() => setDraggedLeadId(lead.id)}
+                            onClick={() => openEditModal(lead)}
+                            style={{
+                              padding: '12px',
+                              borderRadius: '8px',
+                              background: '#ffffff',
+                              border: overdue ? '1px solid #fca5a5' : '1px solid #e2e8f0',
+                              boxShadow: '0 1px 2px rgba(15,23,42,0.04)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                              <div style={{ fontWeight: 600, fontSize: '13px', color: '#0f172a', lineHeight: 1.35 }}>
+                                {lead.title}
+                              </div>
+                              {lead.estimate_mode === 'design_fee' && (
+                                <span className="badge b-info" style={{ fontSize: '9px' }}>DF</span>
+                              )}
+                            </div>
+
+                            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <Building2 size={12} /> {lead.display_client}
+                            </div>
+
+                            <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span style={{ fontWeight: 700, fontSize: '13px', color: '#0f172a', fontFamily: 'monospace' }}>
+                                R {formatNum2(lead.total_estimate)}
+                              </span>
+                              {lead.owner_name && (
+                                <span style={{ fontSize: '11px', color: '#64748b' }}>{lead.owner_name}</span>
+                              )}
+                            </div>
+
+                            {lead.next_follow_up_date && (
+                              <div style={{ marginTop: '8px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '5px', color: overdue ? '#dc2626' : '#64748b' }}>
+                                <Clock size={11} />
+                                {overdue ? 'Overdue: ' : 'Follow-up: '}{lead.next_follow_up_date}
+                              </div>
+                            )}
+
+                            {editable && lead.pipeline_status !== 'Converted' && lead.pipeline_status !== 'Lost' && (
+                              <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-end' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConvertResult(null);
+                                    setConvertTarget(lead);
+                                  }}
+                                  style={{ color: '#16a34a', borderColor: '#bbf7d0' }}
+                                >
+                                  <CheckCircle2 size={12} /> Convert Lead
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* 4-SECTION LEAD WORKSPACE MODAL */}
       {isModalOpen && (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 1000,
+          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
           <div style={{
             width: '100%', maxWidth: '860px', maxHeight: '90vh', display: 'flex', flexDirection: 'column',
-            background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border-subtle)', overflow: 'hidden'
+            background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0',
+            boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', overflow: 'hidden'
           }}>
-            {/* Modal Header */}
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>
                   {editingLead ? editingLead.title : 'Create New Lead'}
-                </h2>
+                </h3>
                 {editingLead && (
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
                     Lead #{editingLead.id} • {editingLead.display_client}
                   </div>
                 )}
@@ -780,23 +881,19 @@ export default function LeadsPage() {
                       setConvertResult(null);
                       setConvertTarget(editingLead);
                     }}
-                    style={{ background: '#10b981', borderColor: '#10b981', fontSize: '12px', padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '5px' }}
+                    style={{ background: '#16a34a', borderColor: '#16a34a' }}
                   >
-                    <CheckCircle2 size={14} /> Convert Lead
+                    <CheckCircle2 size={13} /> Convert Lead
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
-                >
-                  <X size={20} />
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setIsModalOpen(false)}>
+                  <X size={16} />
                 </button>
               </div>
             </div>
 
             {/* 4-Section Tabs */}
-            <div style={{ display: 'flex', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-main, rgba(0,0,0,0.1))', padding: '0 16px', gap: '4px', overflowX: 'auto' }}>
+            <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', padding: '0 16px', gap: '4px', overflowX: 'auto' }}>
               {[
                 { id: 'client', label: '1. Client Info', icon: User },
                 { id: 'project', label: '2. Project Info', icon: Building2 },
@@ -811,10 +908,10 @@ export default function LeadsPage() {
                     type="button"
                     onClick={() => setActiveTab(t.id)}
                     style={{
-                      display: 'flex', alignItems: 'center', gap: '6px', padding: '12px 14px',
-                      background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 600,
-                      borderBottom: active ? '2px solid #3b82f6' : '2px solid transparent',
-                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      display: 'flex', alignItems: 'center', gap: '6px', padding: '11px 14px',
+                      background: 'none', border: 'none', cursor: 'pointer', fontSize: '12.5px', fontWeight: 600,
+                      borderBottom: active ? '2px solid #2563eb' : '2px solid transparent',
+                      color: active ? '#0f172a' : '#64748b',
                       whiteSpace: 'nowrap'
                     }}
                   >
@@ -824,24 +921,21 @@ export default function LeadsPage() {
               })}
             </div>
 
-            {/* Modal Body */}
             <form onSubmit={handleSave} style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
               {activeTab === 'client' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div style={{ display: 'flex', gap: '10px' }}>
+                  <div style={{ display: 'flex', gap: '8px' }}>
                     <button
                       type="button"
-                      className={`btn ${form.clientMode === 'prospect' ? 'btn-primary' : 'btn-secondary'}`}
+                      className={`btn ${form.clientMode === 'prospect' ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() => setForm((p) => ({ ...p, clientMode: 'prospect', client_id: '' }))}
-                      style={{ fontSize: '12px', padding: '6px 12px' }}
                     >
                       New Prospect (Not in CRM yet)
                     </button>
                     <button
                       type="button"
-                      className={`btn ${form.clientMode === 'existing' ? 'btn-primary' : 'btn-secondary'}`}
+                      className={`btn ${form.clientMode === 'existing' ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() => setForm((p) => ({ ...p, clientMode: 'existing' }))}
-                      style={{ fontSize: '12px', padding: '6px 12px' }}
                     >
                       Link Existing CRM Client
                     </button>
@@ -849,7 +943,7 @@ export default function LeadsPage() {
 
                   {form.clientMode === 'existing' ? (
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>Select Existing Client</label>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>Select Existing Client</label>
                       <select
                         className="form-control"
                         value={form.client_id}
@@ -865,29 +959,29 @@ export default function LeadsPage() {
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Contact Name</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Contact Name</label>
                         <input className="form-control" style={{ width: '100%' }} value={form.prospect_name} onChange={(e) => setForm((p) => ({ ...p, prospect_name: e.target.value }))} placeholder="e.g. Sarah Venter" />
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Company / Firm Name</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Company / Firm Name</label>
                         <input className="form-control" style={{ width: '100%' }} value={form.prospect_company} onChange={(e) => setForm((p) => ({ ...p, prospect_company: e.target.value }))} placeholder="e.g. Venter Architects" />
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Email</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Email</label>
                         <input type="email" className="form-control" style={{ width: '100%' }} value={form.prospect_email} onChange={(e) => setForm((p) => ({ ...p, prospect_email: e.target.value }))} placeholder="sarah@company.co.za" />
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Phone</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Phone</label>
                         <input className="form-control" style={{ width: '100%' }} value={form.prospect_phone} onChange={(e) => setForm((p) => ({ ...p, prospect_phone: e.target.value }))} placeholder="082 456 7890" />
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Client Type</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Client Type</label>
                         <select className="form-control" style={{ width: '100%' }} value={form.prospect_type} onChange={(e) => setForm((p) => ({ ...p, prospect_type: e.target.value }))}>
                           {CLIENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>City / Region</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>City / Region</label>
                         <input className="form-control" style={{ width: '100%' }} value={form.prospect_city} onChange={(e) => setForm((p) => ({ ...p, prospect_city: e.target.value }))} placeholder="e.g. Johannesburg" />
                       </div>
                     </div>
@@ -898,43 +992,43 @@ export default function LeadsPage() {
               {activeTab === 'project' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Lead / Project Title *</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Lead / Project Title *</label>
                     <input className="form-control" style={{ width: '100%' }} required value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} placeholder="e.g. Steyn City Penthouse Lighting" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Offering / Scope</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Offering / Scope</label>
                     <select className="form-control" style={{ width: '100%' }} value={form.offering} onChange={(e) => setForm((p) => ({ ...p, offering: e.target.value }))}>
                       {OFFERINGS.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Lead Source</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Lead Source</label>
                     <select className="form-control" style={{ width: '100%' }} value={form.source} onChange={(e) => setForm((p) => ({ ...p, source: e.target.value }))}>
                       {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Lead Owner / Rep</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Lead Owner / Rep</label>
                     <input className="form-control" style={{ width: '100%' }} value={form.owner_name} onChange={(e) => setForm((p) => ({ ...p, owner_name: e.target.value }))} placeholder="Sales Rep name" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Estimated SQM</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Estimated SQM</label>
                     <input type="number" className="form-control" style={{ width: '100%' }} value={form.sqm} onChange={(e) => setForm((p) => ({ ...p, sqm: e.target.value }))} placeholder="e.g. 650" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Landscape SQM</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Landscape SQM</label>
                     <input type="number" className="form-control" style={{ width: '100%' }} value={form.landscape_sqm} onChange={(e) => setForm((p) => ({ ...p, landscape_sqm: e.target.value }))} placeholder="e.g. 300" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Site Location</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Site Location</label>
                     <input className="form-control" style={{ width: '100%' }} value={form.site_location} onChange={(e) => setForm((p) => ({ ...p, site_location: e.target.value }))} placeholder="e.g. Waterfall Estate" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Target Start Date</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Target Start Date</label>
                     <input type="date" className="form-control" style={{ width: '100%' }} value={form.target_start_date} onChange={(e) => setForm((p) => ({ ...p, target_start_date: e.target.value }))} />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Expected Close Date</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Expected Close Date</label>
                     <input type="date" className="form-control" style={{ width: '100%' }} value={form.expected_close_date} onChange={(e) => setForm((p) => ({ ...p, expected_close_date: e.target.value }))} />
                   </div>
                 </div>
@@ -942,29 +1036,27 @@ export default function LeadsPage() {
 
               {activeTab === 'quotes' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div style={{ display: 'flex', gap: '10px' }}>
+                  <div style={{ display: 'flex', gap: '8px' }}>
                     <button
                       type="button"
-                      className={`btn ${form.estimate_mode === 'manual' ? 'btn-primary' : 'btn-secondary'}`}
+                      className={`btn ${form.estimate_mode === 'manual' ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() => setForm((p) => ({ ...p, estimate_mode: 'manual' }))}
-                      style={{ fontSize: '12px', padding: '6px 12px' }}
                     >
                       Manual Estimate (No Design Fee)
                     </button>
                     <button
                       type="button"
-                      className={`btn ${form.estimate_mode === 'design_fee' ? 'btn-primary' : 'btn-secondary'}`}
+                      className={`btn ${form.estimate_mode === 'design_fee' ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() => setForm((p) => ({ ...p, estimate_mode: 'design_fee' }))}
-                      style={{ fontSize: '12px', padding: '6px 12px' }}
                     >
                       From Design Fee
                     </button>
                   </div>
 
                   {form.estimate_mode === 'design_fee' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', padding: '12px', borderRadius: '8px', background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', padding: '14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                       <div style={{ gridColumn: '1 / -1' }}>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Link Design Fee</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Link Design Fee</label>
                         <select
                           className="form-control"
                           style={{ width: '100%' }}
@@ -974,13 +1066,13 @@ export default function LeadsPage() {
                           <option value="">-- Select a Design Fee --</option>
                           {designFees.map((f) => (
                             <option key={f.id} value={f.id}>
-                              {f.fee_ref} — {f.name} ({formatZAR(f.fee_value)})
+                              {f.fee_ref} — {f.name} (R {formatNum2(f.fee_value)})
                             </option>
                           ))}
                         </select>
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Estimated Design Fee (Excl.)</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Estimated Design Fee (Excl.)</label>
                         <input type="number" step="0.01" className="form-control" style={{ width: '100%' }} value={form.design_fee_value} onChange={(e) => setForm((p) => ({ ...p, design_fee_value: e.target.value }))} placeholder="0.00" />
                       </div>
                     </div>
@@ -988,29 +1080,29 @@ export default function LeadsPage() {
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                         Estimated Order / Product Value (Excl.)
                       </label>
                       <input type="number" step="0.01" className="form-control" style={{ width: '100%' }} value={form.value} onChange={(e) => setForm((p) => ({ ...p, value: e.target.value }))} placeholder="e.g. 250000" />
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Win Probability (%)</label>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Win Probability (%)</label>
                       <input type="number" min="0" max="100" className="form-control" style={{ width: '100%' }} value={form.probability} onChange={(e) => setForm((p) => ({ ...p, probability: e.target.value }))} />
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Quote / Proposal Reference</label>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Quote / Proposal Reference</label>
                       <input className="form-control" style={{ width: '100%' }} value={form.quote_reference} onChange={(e) => setForm((p) => ({ ...p, quote_reference: e.target.value }))} placeholder="e.g. Q-2026-041" />
                     </div>
                   </div>
 
-                  <div style={{ padding: '12px 16px', borderRadius: '8px', background: 'var(--bg-main, rgba(0,0,0,0.15))', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ padding: '14px 16px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Total Lead Estimate (Feeds Pipeline Reports)</div>
-                      <div style={{ fontSize: '18px', fontWeight: 700, color: '#3b82f6' }}>{formatZAR(formTotalEst)}</div>
+                      <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748b' }}>Total Lead Estimate (Feeds Pipeline Reports)</div>
+                      <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace', marginTop: '2px' }}>R {formatNum2(formTotalEst)}</div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Weighted Value ({form.probability || 0}%)</div>
-                      <div style={{ fontSize: '18px', fontWeight: 700, color: '#10b981' }}>{formatZAR(formWeightedEst)}</div>
+                      <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748b' }}>Weighted Value ({form.probability || 0}%)</div>
+                      <div style={{ fontSize: '18px', fontWeight: 700, color: '#16a34a', fontFamily: 'monospace', marginTop: '2px' }}>R {formatNum2(formWeightedEst)}</div>
                     </div>
                   </div>
                 </div>
@@ -1020,7 +1112,7 @@ export default function LeadsPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Pipeline Stage</label>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Pipeline Stage</label>
                       <select
                         className="form-control"
                         style={{ width: '100%' }}
@@ -1038,16 +1130,16 @@ export default function LeadsPage() {
                       </select>
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Next Follow-Up Date</label>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Next Follow-Up Date</label>
                       <input type="date" className="form-control" style={{ width: '100%' }} value={form.next_follow_up_date} onChange={(e) => setForm((p) => ({ ...p, next_follow_up_date: e.target.value }))} />
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Next Action</label>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Next Action</label>
                       <input className="form-control" style={{ width: '100%' }} value={form.next_action} onChange={(e) => setForm((p) => ({ ...p, next_action: e.target.value }))} placeholder="e.g. Call architect to confirm lighting layout" />
                     </div>
                     {form.pipeline_status === 'Lost' && (
                       <div style={{ gridColumn: '1 / -1' }}>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px', color: '#ef4444' }}>Loss Reason *</label>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#dc2626', marginBottom: '4px' }}>Loss Reason *</label>
                         <select className="form-control" style={{ width: '100%' }} value={form.loss_reason} onChange={(e) => setForm((p) => ({ ...p, loss_reason: e.target.value }))}>
                           <option value="">-- Select Reason --</option>
                           {LOSS_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
@@ -1056,10 +1148,9 @@ export default function LeadsPage() {
                     )}
                   </div>
 
-                  {/* Activity / Notes Timeline */}
                   {editingLead && (
-                    <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '14px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '10px' }}>Activity & Notes Timeline</div>
+                    <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginBottom: '10px' }}>Activity & Notes Timeline</div>
                       <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
                         <select className="form-control" value={noteType} onChange={(e) => setNoteType(e.target.value)} style={{ width: '120px', fontSize: '12px' }}>
                           <option value="Note">Note</option>
@@ -1075,22 +1166,22 @@ export default function LeadsPage() {
                           onChange={(e) => setNoteText(e.target.value)}
                           placeholder="Log a call, meeting note, or client update..."
                         />
-                        <button type="button" className="btn btn-secondary" onClick={handleAddNote} disabled={addingNote || !noteText.trim()} style={{ fontSize: '12px' }}>
+                        <button type="button" className="btn btn-ghost" onClick={handleAddNote} disabled={addingNote || !noteText.trim()}>
                           {addingNote ? 'Adding...' : 'Add Note'}
                         </button>
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '200px', overflowY: 'auto' }}>
                         {(editingLead.activities || []).length === 0 ? (
-                          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>No activity logged yet.</div>
+                          <div style={{ fontSize: '12px', color: '#64748b' }}>No activity logged yet.</div>
                         ) : (
                           editingLead.activities.map((a) => (
-                            <div key={a.id} style={{ padding: '8px 10px', borderRadius: '6px', background: 'var(--bg-main, rgba(0,0,0,0.12))', fontSize: '12px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', marginBottom: '3px', fontSize: '11px' }}>
-                                <strong>{a.type} • {a.user}</strong>
+                            <div key={a.id} style={{ padding: '9px 12px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b', marginBottom: '3px', fontSize: '11px' }}>
+                                <strong style={{ color: '#334155' }}>{a.type} • {a.user}</strong>
                                 <span>{a.timestamp ? a.timestamp.slice(0, 16).replace('T', ' ') : ''}</span>
                               </div>
-                              <div style={{ color: 'var(--text-primary)' }}>{a.note}</div>
+                              <div style={{ color: '#0f172a' }}>{a.note}</div>
                             </div>
                           ))
                         )}
@@ -1100,22 +1191,20 @@ export default function LeadsPage() {
                 </div>
               )}
 
-              {/* Footer */}
-              <div style={{ marginTop: '22px', paddingTop: '14px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ marginTop: '22px', paddingTop: '14px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   {editingLead && editable && (
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-danger"
                       onClick={() => handleDeleteLead(editingLead)}
-                      style={{ color: '#ef4444', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}
                     >
                       <Trash2 size={13} /> Delete
                     </button>
                   )}
                 </div>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="button" className="btn btn-ghost" onClick={() => setIsModalOpen(false)}>Cancel</button>
                   {editable && (
                     <button type="submit" className="btn btn-primary" disabled={saving}>
                       {saving ? 'Saving...' : editingLead ? 'Save Changes' : 'Create Lead'}
@@ -1131,22 +1220,23 @@ export default function LeadsPage() {
       {/* CONVERT LEAD MODAL */}
       {convertTarget && (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 1100,
+          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1100,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
           <div style={{
-            width: '100%', maxWidth: '500px', background: 'var(--bg-card)',
-            borderRadius: '12px', border: '1px solid var(--border-subtle)', padding: '22px'
+            width: '100%', maxWidth: '500px', background: '#ffffff',
+            borderRadius: '12px', border: '1px solid #e2e8f0',
+            boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', padding: '22px'
           }}>
             {!convertResult ? (
               <>
-                <h3 style={{ margin: '0 0 8px', fontSize: '17px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <CheckCircle2 size={20} color="#10b981" /> Convert Lead to Active Project
+                <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} color="#16a34a" /> Convert Lead to Active Project
                 </h3>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 14px' }}>
-                  Converting <strong>{convertTarget.title}</strong> will:
+                <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 14px' }}>
+                  Converting <strong style={{ color: '#0f172a' }}>{convertTarget.title}</strong> will:
                 </p>
-                <ul style={{ fontSize: '13px', color: 'var(--text-primary)', paddingLeft: '20px', margin: '0 0 18px', lineHeight: 1.7 }}>
+                <ul style={{ fontSize: '13px', color: '#334155', paddingLeft: '20px', margin: '0 0 18px', lineHeight: 1.7 }}>
                   <li>
                     {convertTarget.client_id
                       ? `Link to existing CRM Client: ${convertTarget.display_client}`
@@ -1158,13 +1248,13 @@ export default function LeadsPage() {
                   )}
                   <li>Mark this Lead as <strong>Converted</strong> (removed from open Lead pipeline)</li>
                 </ul>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                  <button className="btn btn-secondary" onClick={() => setConvertTarget(null)}>Cancel</button>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button className="btn btn-ghost" onClick={() => setConvertTarget(null)}>Cancel</button>
                   <button
                     className="btn btn-primary"
                     disabled={converting}
                     onClick={handleConvertLead}
-                    style={{ background: '#10b981', borderColor: '#10b981' }}
+                    style={{ background: '#16a34a', borderColor: '#16a34a' }}
                   >
                     {converting ? 'Converting...' : 'Confirm & Convert'}
                   </button>
@@ -1172,14 +1262,14 @@ export default function LeadsPage() {
               </>
             ) : (
               <>
-                <h3 style={{ margin: '0 0 8px', fontSize: '17px', fontWeight: 700, color: '#10b981', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <CheckCircle2 size={20} /> Lead Converted Successfully
+                <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 700, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle2 size={18} /> Lead Converted Successfully
                 </h3>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 16px' }}>
+                <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 16px' }}>
                   Client <strong>{convertResult.client?.name}</strong> and Project <strong>{convertResult.project?.name}</strong> are now live in Cloud SQL.
                 </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                  <button className="btn btn-secondary" onClick={() => setConvertTarget(null)}>Stay on Leads</button>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button className="btn btn-ghost" onClick={() => setConvertTarget(null)}>Stay on Leads</button>
                   <button
                     className="btn btn-primary"
                     onClick={() => {
@@ -1188,7 +1278,7 @@ export default function LeadsPage() {
                       if (key) navigate(`/projects/${key}`);
                     }}
                   >
-                    Open New Project <ArrowRight size={14} style={{ marginLeft: '4px' }} />
+                    Open New Project <ArrowRight size={13} />
                   </button>
                 </div>
               </>
