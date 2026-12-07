@@ -183,6 +183,27 @@ def init_db():
                         quick_conn.execute(text("ALTER TABLE palladium_po_lines ADD COLUMN line_eta VARCHAR;"))
                         quick_conn.commit()
                         print("Database migration: ensured 'line_eta' column exists on 'palladium_po_lines' table.")
+                if 'leads' in insp.get_table_names():
+                    lead_cols = [c['name'] for c in insp.get_columns('leads')]
+                    for col_name, col_def in [
+                        ("prospect_name", "VARCHAR"), ("prospect_company", "VARCHAR"),
+                        ("prospect_email", "VARCHAR"), ("prospect_phone", "VARCHAR"),
+                        ("prospect_type", "VARCHAR DEFAULT 'Private'"), ("prospect_city", "VARCHAR"),
+                        ("offering", "VARCHAR"), ("sqm", "FLOAT DEFAULT 0.0"),
+                        ("landscape_sqm", "FLOAT DEFAULT 0.0"), ("site_location", "VARCHAR"),
+                        ("target_start_date", "VARCHAR"), ("expected_close_date", "VARCHAR"),
+                        ("source", "VARCHAR"), ("owner_name", "VARCHAR"), ("owner_email", "VARCHAR"),
+                        ("estimate_mode", "VARCHAR DEFAULT 'manual'"), ("design_fee_id", "INTEGER"),
+                        ("design_fee_value", "FLOAT DEFAULT 0.0"), ("probability", "INTEGER DEFAULT 10"),
+                        ("quote_reference", "VARCHAR"), ("next_action", "VARCHAR"),
+                        ("next_follow_up_date", "VARCHAR"), ("activities", "JSON DEFAULT '[]'"),
+                        ("converted_client_id", "INTEGER"), ("converted_project_id", "INTEGER"),
+                        ("converted_project_key", "VARCHAR"), ("converted_at", "VARCHAR"),
+                        ("created_at", "VARCHAR"), ("updated_at", "VARCHAR"),
+                    ]:
+                        if col_name not in lead_cols:
+                            quick_conn.execute(text(f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {col_name} {col_def};"))
+                    quick_conn.commit()
         except Exception as quick_err:
             print(f"Quick migration notice: {quick_err}")
 
