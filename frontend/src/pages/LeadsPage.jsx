@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  UserPlus, Search, Plus, LayoutGrid, List, ArrowRight, CheckCircle2,
+  Search, Plus, LayoutGrid, List, ArrowRight, CheckCircle2,
   Building2, User, Calculator, Clock, MessageSquare, Trash2,
-  X, RefreshCw, TrendingUp, AlertTriangle, Layers
+  X, RefreshCw, TrendingUp, AlertTriangle, Layers, FileSpreadsheet
 } from 'lucide-react';
 import { API_BASE } from '../api_config';
 import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
 import { formatNum2 } from '../utils/currency';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
+import DesignFeeBuilder from './projects/DesignFeeBuilder';
 
 const STAGES = [
   { id: 'Enquiry', label: 'Enquiry', prob: 10, color: '#475569', badgeClass: 'badge b-default' },
@@ -29,6 +31,15 @@ const SOURCES = ['Referral', 'Architect / Designer', 'Website', 'Repeat Client',
 const CLIENT_TYPES = ['Private', 'Commercial', 'Developer', 'Architect', 'Hospitality', 'Retail'];
 const LOSS_REASONS = ['Price / Budget', 'Timing / Delayed', 'Lost to Competitor', 'Project Cancelled', 'No Response', 'Scope Mismatch'];
 
+const EMPTY_BOQ_ITEM = () => ({
+  id: `boq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  code: '',
+  description: '',
+  qty: 1,
+  cost_price: 0,
+  unit_price: 0,
+});
+
 const EMPTY_FORM = {
   clientMode: 'prospect',
   client_id: '',
@@ -43,13 +54,16 @@ const EMPTY_FORM = {
   sqm: '',
   landscape_sqm: '',
   site_location: '',
-  target_start_date: '',
+  start_design_date: '',
+  start_order_date: '',
   expected_close_date: '',
   source: 'Referral',
   owner_name: '',
-  estimate_mode: 'manual',
-  design_fee_id: '',
+  has_draft_design_fee: false,
+  draft_design_fee: null,
   design_fee_value: '',
+  order_mode: 'estimate', // 'none' | 'estimate' | 'full_order'
+  draft_order: { order_name: '', quote_reference: '', notes: '', items: [EMPTY_BOQ_ITEM()] },
   value: '',
   probability: 10,
   quote_reference: '',
@@ -72,20 +86,25 @@ const isOverdue = (dateStr, status) => {
 export default function LeadsPage() {
   const navigate = useNavigate();
   const { user, canEdit } = useAuth();
+  const { projectManagers } = useStore();
   const editable = canEdit ? canEdit('Pipeline') : true;
+
+  const pmOptions = useMemo(() => {
+    if (!Array.isArray(projectManagers)) return [];
+    return projectManagers.map((pm) => (typeof pm === 'string' ? pm : pm?.name || pm?.email)).filter(Boolean);
+  }, [projectManagers]);
 
   const [leads, setLeads] = useState([]);
   const [clients, setClients] = useState([]);
-  const [designFees, setDesignFees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // View & Filters
-  const [viewMode, setViewMode] = useState('table'); // 'table' | 'kanban'
+  const [viewMode, setViewMode] = useState('table');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('All Stages');
-  const [ownerFilter, setOwnerFilter] = useState('All Owners');
-  const [activeKpiFilter, setActiveKpiFilter] = useState(null); // null | 'overdue' | 'converted'
+  const [ownerFilter, setOwnerFilter] = useState('All PMs');
+  const [activeKpiFilter, setActiveKpiFilter] = useState(null);
   const [showClosed, setShowClosed] = useState(false);
 
   // Workspace Modal
@@ -94,6 +113,7 @@ export default function LeadsPage() {
   const [editingLead, setEditingLead] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [showDesignCalcModal, setShowDesignCalcModal] = useState(false);
 
   // Activity / Note input
   const [noteType, setNoteType] = useState('Note');
@@ -112,10 +132,9 @@ export default function LeadsPage() {
     setLoading(true);
     setError('');
     try {
-      const [leadsRes, clientsRes, feesRes] = await Promise.all([
+      const [leadsRes, clientsRes] = await Promise.all([
         fetch(`${API_BASE}/api/leads`),
         fetch(`${API_BASE}/api/clients`),
-        fetch(`${API_BASE}/api/leads/design-fees/available`),
       ]);
       if (!leadsRes.ok) throw new Error(`Failed to load leads (${leadsRes.status})`);
       const leadsData = await leadsRes.json();
@@ -124,10 +143,6 @@ export default function LeadsPage() {
       if (clientsRes.ok) {
         const cData = await clientsRes.json();
         setClients(Array.isArray(cData) ? cData : []);
-      }
-      if (feesRes.ok) {
-        const fData = await feesRes.json();
-        setDesignFees(Array.isArray(fData) ? fData : []);
       }
     } catch (err) {
       setError(err.message || 'Could not load Leads data');
@@ -141,10 +156,10 @@ export default function LeadsPage() {
   }, [loadAll]);
 
   const owners = useMemo(() => {
-    const set = new Set();
+    const set = new Set(pmOptions);
     leads.forEach((l) => { if (l.owner_name) set.add(l.owner_name); });
     return Array.from(set).sort();
-  }, [leads]);
+  }, [leads, pmOptions]);
 
   const filteredLeads = useMemo(() => {
     return leads.filter((l) => {
@@ -158,7 +173,7 @@ export default function LeadsPage() {
       }
 
       if (stageFilter !== 'All Stages' && l.pipeline_status !== stageFilter) return false;
-      if (ownerFilter !== 'All Owners' && l.owner_name !== ownerFilter) return false;
+      if (ownerFilter !== 'All PMs' && l.owner_name !== ownerFilter) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const hay = `${l.title} ${l.display_client} ${l.prospect_name} ${l.prospect_company} ${l.owner_name} ${l.site_location}`.toLowerCase();
@@ -191,7 +206,8 @@ export default function LeadsPage() {
     setEditingLead(null);
     setForm({
       ...EMPTY_FORM,
-      owner_name: user?.name || user?.displayName || user?.email?.split('@')[0] || '',
+      draft_order: { order_name: '', quote_reference: '', notes: '', items: [EMPTY_BOQ_ITEM()] },
+      owner_name: pmOptions[0] || user?.name || '',
     });
     setActiveTab('client');
     setNoteText('');
@@ -200,6 +216,17 @@ export default function LeadsPage() {
 
   const openEditModal = (lead, tab = 'client') => {
     setEditingLead(lead);
+    const dOrder = lead.draft_order && typeof lead.draft_order === 'object'
+      ? {
+          order_name: lead.draft_order.order_name || '',
+          quote_reference: lead.draft_order.quote_reference || '',
+          notes: lead.draft_order.notes || '',
+          items: Array.isArray(lead.draft_order.items) && lead.draft_order.items.length > 0
+            ? lead.draft_order.items
+            : [EMPTY_BOQ_ITEM()],
+        }
+      : { order_name: lead.title || '', quote_reference: lead.quote_reference || '', notes: '', items: [EMPTY_BOQ_ITEM()] };
+
     setForm({
       clientMode: lead.client_id ? 'existing' : 'prospect',
       client_id: lead.client_id ? String(lead.client_id) : '',
@@ -214,13 +241,16 @@ export default function LeadsPage() {
       sqm: lead.sqm ? String(lead.sqm) : '',
       landscape_sqm: lead.landscape_sqm ? String(lead.landscape_sqm) : '',
       site_location: lead.site_location || '',
-      target_start_date: lead.target_start_date || '',
+      start_design_date: lead.start_design_date || '',
+      start_order_date: lead.start_order_date || '',
       expected_close_date: lead.expected_close_date || '',
       source: lead.source || 'Referral',
       owner_name: lead.owner_name || '',
-      estimate_mode: lead.estimate_mode || 'manual',
-      design_fee_id: lead.design_fee_id ? String(lead.design_fee_id) : '',
+      has_draft_design_fee: Boolean(lead.has_draft_design_fee),
+      draft_design_fee: lead.draft_design_fee || null,
       design_fee_value: lead.design_fee_value ? String(lead.design_fee_value) : '',
+      order_mode: lead.order_mode || 'estimate',
+      draft_order: dOrder,
       value: lead.value ? String(lead.value) : '',
       probability: lead.probability ?? getStageMeta(lead.pipeline_status).prob,
       quote_reference: lead.quote_reference || '',
@@ -234,21 +264,22 @@ export default function LeadsPage() {
     setIsModalOpen(true);
   };
 
-  const handleDesignFeeSelect = (feeId) => {
-    const fee = designFees.find((f) => String(f.id) === String(feeId));
-    if (!fee) {
-      setForm((prev) => ({ ...prev, design_fee_id: '' }));
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      design_fee_id: String(fee.id),
-      design_fee_value: String(fee.fee_value || 0),
-      value: fee.estimated_product_value > 0 ? String(fee.estimated_product_value) : prev.value,
-      sqm: !prev.sqm && fee.sqm ? String(fee.sqm) : prev.sqm,
-      landscape_sqm: !prev.landscape_sqm && fee.landscape_sqm ? String(fee.landscape_sqm) : prev.landscape_sqm,
-    }));
-  };
+  // Compute BOQ total when in full_order mode
+  const fullOrderBoqTotal = useMemo(() => {
+    const items = form.draft_order?.items || [];
+    return items.reduce((sum, it) => sum + (Number(it.qty || 0) * Number(it.unit_price || 0)), 0);
+  }, [form.draft_order]);
+
+  const effectiveOrderValue = form.order_mode === 'full_order'
+    ? fullOrderBoqTotal
+    : Number(form.value || 0);
+
+  const effectiveDesignFeeValue = form.has_draft_design_fee
+    ? Number(form.design_fee_value || 0)
+    : 0;
+
+  const formTotalEst = effectiveOrderValue + effectiveDesignFeeValue;
+  const formWeightedEst = formTotalEst * (Number(form.probability || 0) / 100);
 
   const handleSave = async (e) => {
     e?.preventDefault();
@@ -277,16 +308,22 @@ export default function LeadsPage() {
         sqm: Number(form.sqm || 0),
         landscape_sqm: Number(form.landscape_sqm || 0),
         site_location: form.site_location,
-        target_start_date: form.target_start_date,
+        start_design_date: form.start_design_date,
+        start_order_date: form.start_order_date,
         expected_close_date: form.expected_close_date,
         source: form.source,
         owner_name: form.owner_name,
-        estimate_mode: form.estimate_mode,
-        design_fee_id: form.estimate_mode === 'design_fee' && form.design_fee_id ? Number(form.design_fee_id) : null,
-        design_fee_value: form.estimate_mode === 'design_fee' ? Number(form.design_fee_value || 0) : 0,
-        value: Number(form.value || 0),
+        estimate_mode: form.has_draft_design_fee ? 'design_fee' : 'manual',
+        has_draft_design_fee: form.has_draft_design_fee,
+        draft_design_fee: form.has_draft_design_fee ? form.draft_design_fee : null,
+        design_fee_value: effectiveDesignFeeValue,
+        order_mode: form.order_mode,
+        draft_order: form.order_mode === 'full_order'
+          ? { ...form.draft_order, total_value: fullOrderBoqTotal }
+          : null,
+        value: effectiveOrderValue,
         probability: Number(form.probability || 0),
-        quote_reference: form.quote_reference,
+        quote_reference: form.order_mode === 'full_order' ? (form.draft_order.quote_reference || form.quote_reference) : form.quote_reference,
         pipeline_status: form.pipeline_status,
         next_action: form.next_action,
         next_follow_up_date: form.next_follow_up_date,
@@ -401,19 +438,24 @@ export default function LeadsPage() {
     }
   };
 
-  const formTotalEst = Number(form.value || 0) + (form.estimate_mode === 'design_fee' ? Number(form.design_fee_value || 0) : 0);
-  const formWeightedEst = formTotalEst * (Number(form.probability || 0) / 100);
+  const updateBoqItem = (idx, field, val) => {
+    setForm((p) => {
+      const items = [...(p.draft_order?.items || [])];
+      items[idx] = { ...items[idx], [field]: val };
+      return { ...p, draft_order: { ...p.draft_order, items } };
+    });
+  };
 
   return (
     <div style={{ paddingBottom: '32px' }}>
-      {/* PAGE HEADER (Matches ProjectList / OrdersPage) */}
+      {/* PAGE HEADER */}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a' }}>
             Leads & Enquiries
           </h2>
           <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#64748b' }}>
-            Pre-project enquiry pipeline & estimates — kept separate from CRM and Projects until converted.
+            Draft new project enquiries, Design Fees & BOQs here — kept separate from CRM, Projects, Design & Orders until converted.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -428,128 +470,85 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      {/* KPI STRIP (Matches ProjectList.jsx exact white card style) */}
+      {/* KPI STRIP */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', marginBottom: '18px' }}>
         <div
           className="clickable"
           onClick={() => setActiveKpiFilter(null)}
           style={{
-            background: '#ffffff',
-            padding: '16px 18px',
-            borderRadius: '12px',
-            border: activeKpiFilter === null ? '1px solid #e2e8f0' : '1px solid #e2e8f0',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            cursor: 'pointer',
+            background: '#ffffff', padding: '16px 18px', borderRadius: '12px',
+            border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)', cursor: 'pointer',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-              OPEN LEADS
-            </span>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>OPEN LEADS</span>
             <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Layers size={14} color="#2563eb" />
             </div>
           </div>
-          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            {kpis.openCount}
-          </div>
-          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-            Active enquiries in pipeline
-          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>{kpis.openCount}</div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>Active enquiries in pipeline</div>
         </div>
 
-        <div
-          style={{
-            background: '#ffffff',
-            padding: '16px 18px',
-            borderRadius: '12px',
-            border: '1px solid #e2e8f0',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-          }}
-        >
+        <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-              TOTAL LEAD PIPELINE
-            </span>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>TOTAL LEAD PIPELINE</span>
             <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <TrendingUp size={14} color="#2563eb" />
             </div>
           </div>
-          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            R {formatNum2(kpis.totalPipeline)}
-          </div>
-          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-            Weighted: R {formatNum2(kpis.weightedPipeline)}
-          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(kpis.totalPipeline)}</div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>Weighted: R {formatNum2(kpis.weightedPipeline)}</div>
         </div>
 
         <div
           className="clickable"
           onClick={() => setActiveKpiFilter(activeKpiFilter === 'overdue' ? null : 'overdue')}
           style={{
-            background: '#ffffff',
-            padding: '16px 18px',
-            borderRadius: '12px',
+            background: '#ffffff', padding: '16px 18px', borderRadius: '12px',
             border: activeKpiFilter === 'overdue' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
-            boxShadow: activeKpiFilter === 'overdue' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
-            cursor: 'pointer',
+            boxShadow: activeKpiFilter === 'overdue' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)', cursor: 'pointer',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-              FOLLOW-UPS OVERDUE
-            </span>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>FOLLOW-UPS OVERDUE</span>
             <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <AlertTriangle size={14} color={kpis.overdueCount > 0 ? '#dc2626' : '#64748b'} />
             </div>
           </div>
-          <div style={{ fontSize: '22px', fontWeight: 700, color: kpis.overdueCount > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>
-            {kpis.overdueCount}
-          </div>
-          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-            Click to filter overdue actions
-          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: kpis.overdueCount > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>{kpis.overdueCount}</div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>Click to filter overdue actions</div>
         </div>
 
         <div
           className="clickable"
           onClick={() => setActiveKpiFilter(activeKpiFilter === 'converted' ? null : 'converted')}
           style={{
-            background: '#ffffff',
-            padding: '16px 18px',
-            borderRadius: '12px',
+            background: '#ffffff', padding: '16px 18px', borderRadius: '12px',
             border: activeKpiFilter === 'converted' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
-            boxShadow: activeKpiFilter === 'converted' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
-            cursor: 'pointer',
+            boxShadow: activeKpiFilter === 'converted' ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)', cursor: 'pointer',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-              CONVERSION RATE
-            </span>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>CONVERSION RATE</span>
             <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <CheckCircle2 size={14} color="#16a34a" />
             </div>
           </div>
-          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-            {kpis.convRate}%
-          </div>
-          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-            {kpis.convertedCount} converted to active projects
-          </div>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>{kpis.convRate}%</div>
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>{kpis.convertedCount} converted to active projects</div>
         </div>
       </div>
 
-      {/* INTEGRATED LEADS DIRECTORY CARD (Matches ProjectList.jsx) */}
+      {/* INTEGRATED LEADS DIRECTORY CARD */}
       <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
-        {/* FILTER TOOLBAR */}
         <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', background: 'var(--bg-primary)', display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '10px', flex: 1, minWidth: '300px', alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ position: 'relative', width: '100%', maxWidth: '320px' }}>
               <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-tertiary)' }} />
               <input
                 type="search"
-                placeholder="Search Lead, Prospect, or Location..."
+                placeholder="Search Lead, Prospect, or PM..."
                 className="form-control"
                 style={{ paddingLeft: '32px', fontSize: '13px', height: '34px' }}
                 value={search}
@@ -579,8 +578,8 @@ export default function LeadsPage() {
               value={ownerFilter}
               onChange={setOwnerFilter}
               options={owners}
-              allLabel="All Owners"
-              width="140px"
+              allLabel="All PMs"
+              width="145px"
             />
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b', cursor: 'pointer', userSelect: 'none' }}>
@@ -637,11 +636,11 @@ export default function LeadsPage() {
                   <th>Lead / Project</th>
                   <th>Client / Prospect</th>
                   <th>Stage</th>
-                  <th>Estimate Mode</th>
+                  <th>Scope Drafted</th>
                   <th style={{ textAlign: 'right' }}>Est. Total (Excl.)</th>
                   <th style={{ textAlign: 'right' }}>Weighted</th>
-                  <th>Next Follow-Up</th>
-                  <th>Owner</th>
+                  <th>Expected Close</th>
+                  <th>Project Manager</th>
                   <th style={{ textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
@@ -673,10 +672,13 @@ export default function LeadsPage() {
                         <td>
                           <span className={meta.badgeClass}>{meta.label}</span>
                         </td>
-                        <td style={{ color: '#64748b', fontSize: '12px' }}>
-                          {lead.estimate_mode === 'design_fee'
-                            ? `Design Fee${lead.design_fee_ref ? ` (${lead.design_fee_ref})` : ''}`
-                            : 'Manual Estimate'}
+                        <td style={{ fontSize: '11.5px', color: '#475569' }}>
+                          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                            {lead.has_draft_design_fee && <span className="badge b-info">Design Fee</span>}
+                            {lead.order_mode === 'full_order' && <span className="badge b-success">Full Order/BOQ</span>}
+                            {lead.order_mode === 'estimate' && !lead.has_draft_design_fee && <span className="badge b-default">Manual Est.</span>}
+                            {!lead.has_draft_design_fee && lead.order_mode === 'none' && <span className="badge b-default">Enquiry Only</span>}
+                          </div>
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>
                           R {formatNum2(lead.total_estimate)}
@@ -685,7 +687,7 @@ export default function LeadsPage() {
                           R {formatNum2(lead.weighted_value)}
                         </td>
                         <td style={{ color: overdue ? '#dc2626' : '#475569', fontWeight: overdue ? 600 : 400 }}>
-                          {lead.next_follow_up_date || '—'}
+                          {lead.expected_close_date || lead.next_follow_up_date || '—'}
                         </td>
                         <td style={{ color: '#475569' }}>{lead.owner_name || '—'}</td>
                         <td style={{ textAlign: 'right' }}>
@@ -694,7 +696,7 @@ export default function LeadsPage() {
                               className="btn btn-sm btn-ghost"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                navigate(`/projects/${lead.converted_project_key}`);
+                                navigate(`/projects/${encodeURIComponent(lead.converted_project_key)}`);
                               }}
                             >
                               Open Project <ArrowRight size={12} />
@@ -784,21 +786,19 @@ export default function LeadsPage() {
                             onDragStart={() => setDraggedLeadId(lead.id)}
                             onClick={() => openEditModal(lead)}
                             style={{
-                              padding: '12px',
-                              borderRadius: '8px',
-                              background: '#ffffff',
+                              padding: '12px', borderRadius: '8px', background: '#ffffff',
                               border: overdue ? '1px solid #fca5a5' : '1px solid #e2e8f0',
-                              boxShadow: '0 1px 2px rgba(15,23,42,0.04)',
-                              cursor: 'pointer',
+                              boxShadow: '0 1px 2px rgba(15,23,42,0.04)', cursor: 'pointer',
                             }}
                           >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                               <div style={{ fontWeight: 600, fontSize: '13px', color: '#0f172a', lineHeight: 1.35 }}>
                                 {lead.title}
                               </div>
-                              {lead.estimate_mode === 'design_fee' && (
-                                <span className="badge b-info" style={{ fontSize: '9px' }}>DF</span>
-                              )}
+                              <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                                {lead.has_draft_design_fee && <span className="badge b-info" style={{ fontSize: '9px' }}>DF</span>}
+                                {lead.order_mode === 'full_order' && <span className="badge b-success" style={{ fontSize: '9px' }}>ORD</span>}
+                              </div>
                             </div>
 
                             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -856,7 +856,7 @@ export default function LeadsPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
           <div style={{
-            width: '100%', maxWidth: '860px', maxHeight: '90vh', display: 'flex', flexDirection: 'column',
+            width: '100%', maxWidth: '920px', maxHeight: '92vh', display: 'flex', flexDirection: 'column',
             background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0',
             boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', overflow: 'hidden'
           }}>
@@ -897,7 +897,7 @@ export default function LeadsPage() {
               {[
                 { id: 'client', label: '1. Client Info', icon: User },
                 { id: 'project', label: '2. Project Info', icon: Building2 },
-                { id: 'quotes', label: '3. Quotes & Estimates', icon: Calculator },
+                { id: 'quotes', label: '3. Design Fee & Order BOQ', icon: Calculator },
                 { id: 'tracking', label: '4. Stages, Tracking & Notes', icon: MessageSquare },
               ].map((t) => {
                 const Icon = t.icon;
@@ -1002,14 +1002,17 @@ export default function LeadsPage() {
                     </select>
                   </div>
                   <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Project Manager</label>
+                    <select className="form-control" style={{ width: '100%' }} value={form.owner_name} onChange={(e) => setForm((p) => ({ ...p, owner_name: e.target.value }))}>
+                      <option value="">-- Select Project Manager --</option>
+                      {pmOptions.map((pm) => <option key={pm} value={pm}>{pm}</option>)}
+                    </select>
+                  </div>
+                  <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Lead Source</label>
                     <select className="form-control" style={{ width: '100%' }} value={form.source} onChange={(e) => setForm((p) => ({ ...p, source: e.target.value }))}>
                       {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Lead Owner / Rep</label>
-                    <input className="form-control" style={{ width: '100%' }} value={form.owner_name} onChange={(e) => setForm((p) => ({ ...p, owner_name: e.target.value }))} placeholder="Sales Rep name" />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Estimated SQM</label>
@@ -1024,8 +1027,12 @@ export default function LeadsPage() {
                     <input className="form-control" style={{ width: '100%' }} value={form.site_location} onChange={(e) => setForm((p) => ({ ...p, site_location: e.target.value }))} placeholder="e.g. Waterfall Estate" />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Target Start Date</label>
-                    <input type="date" className="form-control" style={{ width: '100%' }} value={form.target_start_date} onChange={(e) => setForm((p) => ({ ...p, target_start_date: e.target.value }))} />
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Start Design Date</label>
+                    <input type="date" className="form-control" style={{ width: '100%' }} value={form.start_design_date} onChange={(e) => setForm((p) => ({ ...p, start_design_date: e.target.value }))} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Start Order Date</label>
+                    <input type="date" className="form-control" style={{ width: '100%' }} value={form.start_order_date} onChange={(e) => setForm((p) => ({ ...p, start_order_date: e.target.value }))} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Expected Close Date</label>
@@ -1035,74 +1042,210 @@ export default function LeadsPage() {
               )}
 
               {activeTab === 'quotes' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      className={`btn ${form.estimate_mode === 'manual' ? 'btn-primary' : 'btn-ghost'}`}
-                      onClick={() => setForm((p) => ({ ...p, estimate_mode: 'manual' }))}
-                    >
-                      Manual Estimate (No Design Fee)
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn ${form.estimate_mode === 'design_fee' ? 'btn-primary' : 'btn-ghost'}`}
-                      onClick={() => setForm((p) => ({ ...p, estimate_mode: 'design_fee' }))}
-                    >
-                      From Design Fee
-                    </button>
-                  </div>
-
-                  {form.estimate_mode === 'design_fee' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', padding: '14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                      <div style={{ gridColumn: '1 / -1' }}>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Link Design Fee</label>
-                        <select
-                          className="form-control"
-                          style={{ width: '100%' }}
-                          value={form.design_fee_id}
-                          onChange={(e) => handleDesignFeeSelect(e.target.value)}
-                        >
-                          <option value="">-- Select a Design Fee --</option>
-                          {designFees.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.fee_ref} — {f.name} (R {formatNum2(f.fee_value)})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                  {/* PART A: DESIGN FEE DRAFT */}
+                  <div style={{ padding: '14px 16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                       <div>
-                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Estimated Design Fee (Excl.)</label>
-                        <input type="number" step="0.01" className="form-control" style={{ width: '100%' }} value={form.design_fee_value} onChange={(e) => setForm((p) => ({ ...p, design_fee_value: e.target.value }))} placeholder="0.00" />
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>A. Design Fee Calculation (Draft Inside Lead)</div>
+                        <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                          Stays isolated in Leads until converted — moves to Design module as Draft/Pending upon conversion.
+                        </div>
                       </div>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Estimated Order / Product Value (Excl.)
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, color: '#0f172a', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={form.has_draft_design_fee}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setForm((p) => ({ ...p, has_draft_design_fee: checked }));
+                          }}
+                        />
+                        Include Design Fee
                       </label>
-                      <input type="number" step="0.01" className="form-control" style={{ width: '100%' }} value={form.value} onChange={(e) => setForm((p) => ({ ...p, value: e.target.value }))} placeholder="e.g. 250000" />
                     </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Win Probability (%)</label>
-                      <input type="number" min="0" max="100" className="form-control" style={{ width: '100%' }} value={form.probability} onChange={(e) => setForm((p) => ({ ...p, probability: e.target.value }))} />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Quote / Proposal Reference</label>
-                      <input className="form-control" style={{ width: '100%' }} value={form.quote_reference} onChange={(e) => setForm((p) => ({ ...p, quote_reference: e.target.value }))} placeholder="e.g. Q-2026-041" />
-                    </div>
+
+                    {form.has_draft_design_fee && (
+                      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+                          <div>
+                            <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Design Fee (Excl.)</div>
+                            <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>
+                              R {formatNum2(form.design_fee_value || 0)}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Design Fee Product Estimate</div>
+                            <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#2563eb' }}>
+                              R {formatNum2(form.draft_design_fee?.fittings || 0)}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => setShowDesignCalcModal(true)}
+                        >
+                          <Calculator size={14} /> {form.draft_design_fee ? 'Edit Full Design Fee Calculation' : 'Open Full Design Fee Calculator'}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  <div style={{ padding: '14px 16px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  {/* PART B: ORDER / QUOTATION BOQ */}
+                  <div style={{ padding: '14px 16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+                    <div style={{ marginBottom: '12px' }}>
+                      <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>B. Order / Quotation BOQ</div>
+                      <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                        Choose whether this Lead has only an estimate placeholder or a full Order / BOQ ready to become Pending in Orders on conversion.
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                      {[
+                        { id: 'none', label: 'Design Fee Placeholder Only (No Order Yet)' },
+                        { id: 'estimate', label: 'Manual Order Estimate' },
+                        { id: 'full_order', label: 'Full Order / BOQ Quotation' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`btn ${form.order_mode === opt.id ? 'btn-primary' : 'btn-ghost'}`}
+                          onClick={() => {
+                            setForm((p) => ({
+                              ...p,
+                              order_mode: opt.id,
+                              value: opt.id === 'none' && p.draft_design_fee?.fittings ? String(p.draft_design_fee.fittings) : p.value,
+                            }));
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {form.order_mode === 'none' && (
+                      <div style={{ fontSize: '12.5px', color: '#64748b', padding: '10px 12px', background: '#f8fafc', borderRadius: '6px' }}>
+                        Using Design Fee product estimate (<strong>R {formatNum2(form.value || 0)}</strong>) as the pipeline placeholder. No Order will be created in Orders until quoted later on the Project.
+                      </div>
+                    )}
+
+                    {form.order_mode === 'estimate' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Estimated Order Value (Excl.)</label>
+                          <input type="number" step="0.01" className="form-control" style={{ width: '100%' }} value={form.value} onChange={(e) => setForm((p) => ({ ...p, value: e.target.value }))} placeholder="e.g. 250000" />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Quote / Reference</label>
+                          <input className="form-control" style={{ width: '100%' }} value={form.quote_reference} onChange={(e) => setForm((p) => ({ ...p, quote_reference: e.target.value }))} placeholder="e.g. Q-2026-041" />
+                        </div>
+                      </div>
+                    )}
+
+                    {form.order_mode === 'full_order' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Order / Quote Name</label>
+                            <input
+                              className="form-control"
+                              style={{ width: '100%' }}
+                              value={form.draft_order?.order_name || ''}
+                              onChange={(e) => setForm((p) => ({ ...p, draft_order: { ...p.draft_order, order_name: e.target.value } }))}
+                              placeholder={form.title || 'e.g. Phase 1 Lighting Supply'}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Quote / PO Reference</label>
+                            <input
+                              className="form-control"
+                              style={{ width: '100%' }}
+                              value={form.draft_order?.quote_reference || ''}
+                              onChange={(e) => setForm((p) => ({ ...p, draft_order: { ...p.draft_order, quote_reference: e.target.value } }))}
+                              placeholder="Auto-generated if blank"
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                          <table className="table" style={{ margin: 0, fontSize: '12px' }}>
+                            <thead>
+                              <tr>
+                                <th style={{ width: '110px' }}>Code</th>
+                                <th>Description</th>
+                                <th style={{ width: '75px' }}>Qty</th>
+                                <th style={{ width: '110px' }}>Unit Cost</th>
+                                <th style={{ width: '110px' }}>Unit Sell</th>
+                                <th style={{ width: '110px', textAlign: 'right' }}>Line Total</th>
+                                <th style={{ width: '40px' }}></th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(form.draft_order?.items || []).map((it, idx) => {
+                                const lineTotal = Number(it.qty || 0) * Number(it.unit_price || 0);
+                                return (
+                                  <tr key={it.id || idx}>
+                                    <td><input className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.code} onChange={(e) => updateBoqItem(idx, 'code', e.target.value)} placeholder="1-1-01" /></td>
+                                    <td><input className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.description} onChange={(e) => updateBoqItem(idx, 'description', e.target.value)} placeholder="Luminaire / Item description" /></td>
+                                    <td><input type="number" className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.qty} onChange={(e) => updateBoqItem(idx, 'qty', e.target.value)} /></td>
+                                    <td><input type="number" step="0.01" className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.cost_price} onChange={(e) => updateBoqItem(idx, 'cost_price', e.target.value)} /></td>
+                                    <td><input type="number" step="0.01" className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.unit_price} onChange={(e) => updateBoqItem(idx, 'unit_price', e.target.value)} /></td>
+                                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(lineTotal)}</td>
+                                    <td style={{ textAlign: 'center' }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-ghost"
+                                        onClick={() => {
+                                          setForm((p) => ({
+                                            ...p,
+                                            draft_order: {
+                                              ...p.draft_order,
+                                              items: p.draft_order.items.filter((_, i) => i !== idx),
+                                            },
+                                          }));
+                                        }}
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                          <div style={{ padding: '8px 12px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              onClick={() => setForm((p) => ({ ...p, draft_order: { ...p.draft_order, items: [...(p.draft_order?.items || []), EMPTY_BOQ_ITEM()] } }))}
+                            >
+                              <Plus size={12} /> Add BOQ Line Item
+                            </button>
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, fontFamily: 'monospace' }}>
+                              Order BOQ Total: R {formatNum2(fullOrderBoqTotal)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* SUMMARY BAR */}
+                  <div style={{ padding: '14px 16px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                     <div>
                       <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748b' }}>Total Lead Estimate (Feeds Pipeline Reports)</div>
                       <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace', marginTop: '2px' }}>R {formatNum2(formTotalEst)}</div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748b' }}>Weighted Value ({form.probability || 0}%)</div>
-                      <div style={{ fontSize: '18px', fontWeight: 700, color: '#16a34a', fontFamily: 'monospace', marginTop: '2px' }}>R {formatNum2(formWeightedEst)}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Win Probability (%)</label>
+                        <input type="number" min="0" max="100" className="form-control" style={{ width: '80px', height: '30px', fontSize: '12px' }} value={form.probability} onChange={(e) => setForm((p) => ({ ...p, probability: e.target.value }))} />
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#64748b' }}>Weighted Value</div>
+                        <div style={{ fontSize: '18px', fontWeight: 700, color: '#16a34a', fontFamily: 'monospace', marginTop: '2px' }}>R {formatNum2(formWeightedEst)}</div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1217,6 +1360,65 @@ export default function LeadsPage() {
         </div>
       )}
 
+      {/* FULL DESIGN FEE CALCULATOR MODAL (LEAD DRAFT MODE) */}
+      {showDesignCalcModal && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 1200,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+        }}>
+          <div style={{
+            width: '100%', maxWidth: '1200px', maxHeight: '92vh', display: 'flex', flexDirection: 'column',
+            background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', overflow: 'hidden'
+          }}>
+            <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+                  Lead Design Fee Calculator — {form.title || 'New Lead'}
+                </h3>
+                <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                  Click "Save & Sync Project Financials" below to attach this calculation to the Lead draft.
+                </div>
+              </div>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowDesignCalcModal(false)}>
+                <X size={16} /> Close
+              </button>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+              <DesignFeeBuilder
+                isLocked={false}
+                isLeadDraft={true}
+                initialLivingArea={Number(form.sqm) || 995}
+                initialLandscapeArea={Number(form.landscape_sqm) || 0}
+                initialFeeSnapshot={form.draft_design_fee || {
+                  name: form.title ? `${form.title} Design Fee` : 'Design Fee Proposal',
+                  sqm: Number(form.sqm) || 995,
+                  landscapeSqm: Number(form.landscape_sqm) || 0,
+                }}
+                updateFee={(feeData) => {
+                  setForm((p) => ({
+                    ...p,
+                    has_draft_design_fee: true,
+                    draft_design_fee: {
+                      ...feeData,
+                      name: feeData.feeName || `${p.title || 'Lead'} Design Fee`,
+                      sqm: feeData.livingArea,
+                      landscapeSqm: feeData.landscapeArea,
+                      feeType: feeData.proposalType,
+                      estimated_product_value: feeData.fittings || 0,
+                    },
+                    design_fee_value: String(feeData.feeValue || 0),
+                    sqm: feeData.livingArea ? String(feeData.livingArea) : p.sqm,
+                    landscape_sqm: feeData.landscapeArea ? String(feeData.landscapeArea) : p.landscape_sqm,
+                    value: (p.order_mode === 'none' || !p.value) && feeData.fittings ? String(feeData.fittings) : p.value,
+                  }));
+                  setShowDesignCalcModal(false);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* CONVERT LEAD MODAL */}
       {convertTarget && (
         <div style={{
@@ -1224,7 +1426,7 @@ export default function LeadsPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
           <div style={{
-            width: '100%', maxWidth: '500px', background: '#ffffff',
+            width: '100%', maxWidth: '520px', background: '#ffffff',
             borderRadius: '12px', border: '1px solid #e2e8f0',
             boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', padding: '22px'
           }}>
@@ -1234,19 +1436,24 @@ export default function LeadsPage() {
                   <CheckCircle2 size={18} color="#16a34a" /> Convert Lead to Active Project
                 </h3>
                 <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 14px' }}>
-                  Converting <strong style={{ color: '#0f172a' }}>{convertTarget.title}</strong> will:
+                  Converting <strong style={{ color: '#0f172a' }}>{convertTarget.title}</strong> will atomically create:
                 </p>
-                <ul style={{ fontSize: '13px', color: '#334155', paddingLeft: '20px', margin: '0 0 18px', lineHeight: 1.7 }}>
+                <ul style={{ fontSize: '13px', color: '#334155', paddingLeft: '20px', margin: '0 0 18px', lineHeight: 1.75 }}>
                   <li>
                     {convertTarget.client_id
                       ? `Link to existing CRM Client: ${convertTarget.display_client}`
-                      : `Create new CRM Client: ${convertTarget.display_client}`}
+                      : `New CRM Client: ${convertTarget.display_client}`}
                   </li>
-                  <li>Create new Project: <strong>{convertTarget.title}</strong></li>
-                  {convertTarget.design_fee_id && (
-                    <li>Link Design Fee <strong>{convertTarget.design_fee_ref || `#${convertTarget.design_fee_id}`}</strong> to the new Project</li>
+                  <li>New Project: <strong>{convertTarget.title}</strong> (PM: {convertTarget.owner_name || 'Unassigned'})</li>
+                  {convertTarget.has_draft_design_fee && (
+                    <li>Design Fee in <strong>Design</strong> module under <strong>Draft / Pending</strong> (R {formatNum2(convertTarget.design_fee_value || 0)})</li>
                   )}
-                  <li>Mark this Lead as <strong>Converted</strong> (removed from open Lead pipeline)</li>
+                  {convertTarget.order_mode === 'full_order' && (
+                    <li>Order / BOQ in <strong>Orders</strong> module under <strong>Pending</strong> (R {formatNum2(convertTarget.value || 0)})</li>
+                  )}
+                  {convertTarget.order_mode === 'estimate' && (
+                    <li>Order Estimate (R {formatNum2(convertTarget.value || 0)}) saved on Project metadata (no empty Order created)</li>
+                  )}
                 </ul>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                   <button className="btn btn-ghost" onClick={() => setConvertTarget(null)}>Cancel</button>
@@ -1265,9 +1472,15 @@ export default function LeadsPage() {
                 <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 700, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <CheckCircle2 size={18} /> Lead Converted Successfully
                 </h3>
-                <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 16px' }}>
-                  Client <strong>{convertResult.client?.name}</strong> and Project <strong>{convertResult.project?.name}</strong> are now live in Cloud SQL.
+                <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 12px' }}>
+                  Created in Cloud SQL:
                 </p>
+                <ul style={{ fontSize: '13px', color: '#334155', paddingLeft: '20px', margin: '0 0 16px', lineHeight: 1.7 }}>
+                  <li>Client: <strong>{convertResult.client?.name}</strong></li>
+                  <li>Project: <strong>{convertResult.project?.name}</strong></li>
+                  {convertResult.design_fee && <li>Design Fee: <strong>{convertResult.design_fee.fee_ref}</strong> (Draft / Pending)</li>}
+                  {convertResult.order && <li>Order: <strong>{convertResult.order.po_number}</strong> (Pending)</li>}
+                </ul>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                   <button className="btn btn-ghost" onClick={() => setConvertTarget(null)}>Stay on Leads</button>
                   <button
@@ -1275,7 +1488,7 @@ export default function LeadsPage() {
                     onClick={() => {
                       const key = convertResult.project?.project_key;
                       setConvertTarget(null);
-                      if (key) navigate(`/projects/${key}`);
+                      if (key) navigate(`/projects/${encodeURIComponent(key)}`);
                     }}
                   >
                     Open New Project <ArrowRight size={13} />

@@ -153,7 +153,7 @@ function PreviewModal({ url, onClose }) {
 }
 
 // ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
-function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initialLandscapeArea = 0, projectId, initialRatesSnapshot, initialFeeSnapshot }) {
+function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initialLandscapeArea = 0, projectId, initialRatesSnapshot, initialFeeSnapshot, isLeadDraft = false }) {
   // --- Section 1: Scope & Meterage ---
   const [livingArea, setLivingArea] = useState(initialFeeSnapshot?.sqm || initialLivingArea);
   const [landscapeArea, setLandscapeArea] = useState(initialFeeSnapshot?.landscapeSqm || initialLandscapeArea);
@@ -992,7 +992,8 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
                       fittings: archSubtotalRaw
                     });
                   }
-                  // Trigger Drive vault save & revision creation
+                  // Trigger Drive vault save & revision creation (skipped for Lead drafts until conversion)
+                  if (!isLeadDraft) {
                   try {
                     const tokens = buildTokens({
                       feeName, projectName, companyName, contactPerson, proposalType, quoteBy,
@@ -1019,9 +1020,9 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
                   } catch (err) {
                     console.warn('Drive Vault Save preparation warning:', err);
                     alert(`Project financials synced locally! Vault note: ${err.message}`);
-                  } finally {
-                    setIsSavingVault(false);
                   }
+                  } // end !isLeadDraft
+                  setIsSavingVault(false);
                 }}
               >
                 {isSavingVault ? '⏳ Saving & Archiving to Drive...' : '💾 Save & Sync Project Financials'}

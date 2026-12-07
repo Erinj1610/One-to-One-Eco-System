@@ -199,16 +199,22 @@ class Lead(Base):
     landscape_sqm = Column(Float, default=0.0)
     site_location = Column(String, nullable=True)
     target_start_date = Column(String, nullable=True)
+    start_design_date = Column(String, nullable=True)
+    start_order_date = Column(String, nullable=True)
     expected_close_date = Column(String, nullable=True)
     source = Column(String, nullable=True)
     owner_name = Column(String, nullable=True)
     owner_email = Column(String, nullable=True)
 
-    # Section 3: Quotes & Estimates (Design Fee or Manual)
-    estimate_mode = Column(String, default="manual")  # "design_fee" | "manual"
+    # Section 3: Quotes & Estimates (Design Fee + Order Estimate / Full Order BOQ)
+    estimate_mode = Column(String, default="manual")
+    has_draft_design_fee = Column(Boolean, default=False)
+    draft_design_fee = Column(JSON, nullable=True)
+    order_mode = Column(String, default="estimate")  # "none" | "estimate" | "full_order"
+    draft_order = Column(JSON, nullable=True)
     design_fee_id = Column(Integer, nullable=True)
     design_fee_value = Column(Float, default=0.0)
-    value = Column(Float, default=0.0)  # Estimated Order Value (from Design Fee or manual)
+    value = Column(Float, default=0.0)  # Estimated Order Value (from Design Fee placeholder, manual, or full order)
     probability = Column(Integer, default=10)
     quote_reference = Column(String, nullable=True)
 
