@@ -120,6 +120,8 @@ class DesignFee(Base):
     status = Column(String, default="Draft") # Draft, Approved, In Review, Cancelled
     creation_date = Column(String, nullable=True)
     fee_json = Column(JSON, nullable=True) # Full configuration payload including milestones & adjustments
+    is_lead = Column(Boolean, default=False)
+    lead_id = Column(Integer, nullable=True)
 
     project = relationship("Project", back_populates="design_fees")
 
@@ -213,6 +215,8 @@ class Lead(Base):
     order_mode = Column(String, default="estimate")  # "none" | "estimate" | "full_order"
     draft_order = Column(JSON, nullable=True)
     design_fee_id = Column(Integer, nullable=True)
+    order_id = Column(Integer, nullable=True)
+    order_po_number = Column(String, nullable=True)
     design_fee_value = Column(Float, default=0.0)
     value = Column(Float, default=0.0)  # Estimated Order Value (from Design Fee placeholder, manual, or full order)
     probability = Column(Integer, default=10)
@@ -295,6 +299,8 @@ class Order(Base):
     takeoff_data = Column(JSON, nullable=True)
 
     order_date = Column(String, nullable=True)
+    is_lead = Column(Boolean, default=False)
+    lead_id = Column(Integer, nullable=True)
     quotation_sent_date = Column(String, nullable=True)
     pf_date = Column(String, nullable=True)
 

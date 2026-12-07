@@ -3,14 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import {
   Search, Plus, LayoutGrid, List, ArrowRight, CheckCircle2,
   Building2, User, Calculator, Clock, MessageSquare, Trash2,
-  X, RefreshCw, TrendingUp, AlertTriangle, Layers, FileSpreadsheet
+  X, RefreshCw, TrendingUp, AlertTriangle, Layers, ExternalLink, ClipboardList
 } from 'lucide-react';
 import { API_BASE } from '../api_config';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { formatNum2 } from '../utils/currency';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
-import DesignFeeBuilder from './projects/DesignFeeBuilder';
 
 const STAGES = [
   { id: 'Enquiry', label: 'Enquiry', prob: 10, color: '#475569', badgeClass: 'badge b-default' },
@@ -30,15 +29,6 @@ const OFFERINGS = ['Design & Supply', 'Supply Only', 'Design Only', 'Consulting'
 const SOURCES = ['Referral', 'Architect / Designer', 'Website', 'Repeat Client', 'Cold Outreach', 'Walk-In', 'Other'];
 const CLIENT_TYPES = ['Private', 'Commercial', 'Developer', 'Architect', 'Hospitality', 'Retail'];
 const LOSS_REASONS = ['Price / Budget', 'Timing / Delayed', 'Lost to Competitor', 'Project Cancelled', 'No Response', 'Scope Mismatch'];
-
-const EMPTY_BOQ_ITEM = () => ({
-  id: `boq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-  code: '',
-  description: '',
-  qty: 1,
-  cost_price: 0,
-  unit_price: 0,
-});
 
 const EMPTY_FORM = {
   clientMode: 'prospect',
@@ -60,10 +50,14 @@ const EMPTY_FORM = {
   source: 'Referral',
   owner_name: '',
   has_draft_design_fee: false,
-  draft_design_fee: null,
+  design_fee_id: null,
+  design_fee_ref: null,
   design_fee_value: '',
+  design_fee_product_est: 0,
   order_mode: 'estimate', // 'none' | 'estimate' | 'full_order'
-  draft_order: { order_name: '', quote_reference: '', notes: '', items: [EMPTY_BOQ_ITEM()] },
+  order_id: null,
+  order_po_number: null,
+  order_items_count: 0,
   value: '',
   probability: 10,
   quote_reference: '',
@@ -113,7 +107,7 @@ export default function LeadsPage() {
   const [editingLead, setEditingLead] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [showDesignCalcModal, setShowDesignCalcModal] = useState(false);
+  const [launchingTool, setLaunchingTool] = useState(false);
 
   // Activity / Note input
   const [noteType, setNoteType] = useState('Note');
@@ -206,7 +200,6 @@ export default function LeadsPage() {
     setEditingLead(null);
     setForm({
       ...EMPTY_FORM,
-      draft_order: { order_name: '', quote_reference: '', notes: '', items: [EMPTY_BOQ_ITEM()] },
       owner_name: pmOptions[0] || user?.name || '',
     });
     setActiveTab('client');
@@ -216,17 +209,6 @@ export default function LeadsPage() {
 
   const openEditModal = (lead, tab = 'client') => {
     setEditingLead(lead);
-    const dOrder = lead.draft_order && typeof lead.draft_order === 'object'
-      ? {
-          order_name: lead.draft_order.order_name || '',
-          quote_reference: lead.draft_order.quote_reference || '',
-          notes: lead.draft_order.notes || '',
-          items: Array.isArray(lead.draft_order.items) && lead.draft_order.items.length > 0
-            ? lead.draft_order.items
-            : [EMPTY_BOQ_ITEM()],
-        }
-      : { order_name: lead.title || '', quote_reference: lead.quote_reference || '', notes: '', items: [EMPTY_BOQ_ITEM()] };
-
     setForm({
       clientMode: lead.client_id ? 'existing' : 'prospect',
       client_id: lead.client_id ? String(lead.client_id) : '',
@@ -246,11 +228,15 @@ export default function LeadsPage() {
       expected_close_date: lead.expected_close_date || '',
       source: lead.source || 'Referral',
       owner_name: lead.owner_name || '',
-      has_draft_design_fee: Boolean(lead.has_draft_design_fee),
-      draft_design_fee: lead.draft_design_fee || null,
+      has_draft_design_fee: Boolean(lead.has_draft_design_fee || lead.design_fee_id),
+      design_fee_id: lead.design_fee_id || null,
+      design_fee_ref: lead.design_fee_ref || null,
       design_fee_value: lead.design_fee_value ? String(lead.design_fee_value) : '',
-      order_mode: lead.order_mode || 'estimate',
-      draft_order: dOrder,
+      design_fee_product_est: Number(lead.design_fee_product_est || 0),
+      order_mode: lead.order_id ? 'full_order' : (lead.order_mode || 'estimate'),
+      order_id: lead.order_id || null,
+      order_po_number: lead.order_po_number || null,
+      order_items_count: Number(lead.order_items_count || 0),
       value: lead.value ? String(lead.value) : '',
       probability: lead.probability ?? getStageMeta(lead.pipeline_status).prob,
       quote_reference: lead.quote_reference || '',
@@ -264,30 +250,67 @@ export default function LeadsPage() {
     setIsModalOpen(true);
   };
 
-  // Compute BOQ total when in full_order mode
-  const fullOrderBoqTotal = useMemo(() => {
-    const items = form.draft_order?.items || [];
-    return items.reduce((sum, it) => sum + (Number(it.qty || 0) * Number(it.unit_price || 0)), 0);
-  }, [form.draft_order]);
-
-  const effectiveOrderValue = form.order_mode === 'full_order'
-    ? fullOrderBoqTotal
-    : Number(form.value || 0);
-
-  const effectiveDesignFeeValue = form.has_draft_design_fee
-    ? Number(form.design_fee_value || 0)
-    : 0;
-
-  const formTotalEst = effectiveOrderValue + effectiveDesignFeeValue;
+  const formTotalEst = Number(form.value || 0) + (form.has_draft_design_fee ? Number(form.design_fee_value || 0) : 0);
   const formWeightedEst = formTotalEst * (Number(form.probability || 0) / 100);
+
+  const persistLeadPayload = async () => {
+    if (!form.title.trim()) {
+      setActiveTab('project');
+      throw new Error('Please enter a Lead / Project Title in Project Info first.');
+    }
+    const payload = {
+      client_id: form.clientMode === 'existing' && form.client_id ? Number(form.client_id) : null,
+      prospect_name: form.prospect_name,
+      prospect_company: form.prospect_company,
+      prospect_email: form.prospect_email,
+      prospect_phone: form.prospect_phone,
+      prospect_type: form.prospect_type,
+      prospect_city: form.prospect_city,
+      title: form.title.trim(),
+      offering: form.offering,
+      sqm: Number(form.sqm || 0),
+      landscape_sqm: Number(form.landscape_sqm || 0),
+      site_location: form.site_location,
+      start_design_date: form.start_design_date,
+      start_order_date: form.start_order_date,
+      expected_close_date: form.expected_close_date,
+      source: form.source,
+      owner_name: form.owner_name,
+      estimate_mode: form.has_draft_design_fee ? 'design_fee' : 'manual',
+      has_draft_design_fee: form.has_draft_design_fee,
+      design_fee_value: Number(form.design_fee_value || 0),
+      order_mode: form.order_mode,
+      value: Number(form.value || 0),
+      probability: Number(form.probability || 0),
+      quote_reference: form.quote_reference,
+      pipeline_status: form.pipeline_status,
+      next_action: form.next_action,
+      next_follow_up_date: form.next_follow_up_date,
+      loss_reason: form.pipeline_status === 'Lost' ? form.loss_reason : '',
+      updated_by: user?.name || user?.email || 'Team',
+    };
+
+    const url = editingLead ? `${API_BASE}/api/leads/${editingLead.id}` : `${API_BASE}/api/leads`;
+    const method = editingLead ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || `Failed to save lead (${res.status})`);
+    }
+    const saved = await res.json();
+    setLeads((prev) =>
+      editingLead ? prev.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...prev]
+    );
+    setEditingLead(saved);
+    return saved;
+  };
 
   const handleSave = async (e) => {
     e?.preventDefault();
-    if (!form.title.trim()) {
-      setActiveTab('project');
-      alert('Please enter a Lead / Project Title in Project Info.');
-      return;
-    }
     if (form.pipeline_status === 'Lost' && !form.loss_reason) {
       setActiveTab('tracking');
       alert('Please select a Loss Reason before marking a lead as Lost.');
@@ -295,62 +318,54 @@ export default function LeadsPage() {
     }
     setSaving(true);
     try {
-      const payload = {
-        client_id: form.clientMode === 'existing' && form.client_id ? Number(form.client_id) : null,
-        prospect_name: form.prospect_name,
-        prospect_company: form.prospect_company,
-        prospect_email: form.prospect_email,
-        prospect_phone: form.prospect_phone,
-        prospect_type: form.prospect_type,
-        prospect_city: form.prospect_city,
-        title: form.title.trim(),
-        offering: form.offering,
-        sqm: Number(form.sqm || 0),
-        landscape_sqm: Number(form.landscape_sqm || 0),
-        site_location: form.site_location,
-        start_design_date: form.start_design_date,
-        start_order_date: form.start_order_date,
-        expected_close_date: form.expected_close_date,
-        source: form.source,
-        owner_name: form.owner_name,
-        estimate_mode: form.has_draft_design_fee ? 'design_fee' : 'manual',
-        has_draft_design_fee: form.has_draft_design_fee,
-        draft_design_fee: form.has_draft_design_fee ? form.draft_design_fee : null,
-        design_fee_value: effectiveDesignFeeValue,
-        order_mode: form.order_mode,
-        draft_order: form.order_mode === 'full_order'
-          ? { ...form.draft_order, total_value: fullOrderBoqTotal }
-          : null,
-        value: effectiveOrderValue,
-        probability: Number(form.probability || 0),
-        quote_reference: form.order_mode === 'full_order' ? (form.draft_order.quote_reference || form.quote_reference) : form.quote_reference,
-        pipeline_status: form.pipeline_status,
-        next_action: form.next_action,
-        next_follow_up_date: form.next_follow_up_date,
-        loss_reason: form.pipeline_status === 'Lost' ? form.loss_reason : '',
-        updated_by: user?.name || user?.email || 'Team',
-      };
-
-      const url = editingLead ? `${API_BASE}/api/leads/${editingLead.id}` : `${API_BASE}/api/leads`;
-      const method = editingLead ? 'PUT' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `Failed to save lead (${res.status})`);
-      }
-      const saved = await res.json();
-      setLeads((prev) =>
-        editingLead ? prev.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...prev]
-      );
+      await persistLeadPayload();
       setIsModalOpen(false);
     } catch (err) {
       alert(err.message || 'Error saving lead');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Open Full Design Module for this Lead
+  const handleLaunchFullDesignFee = async () => {
+    setLaunchingTool(true);
+    try {
+      const savedLead = await persistLeadPayload();
+      let feeRef = savedLead.design_fee_ref;
+      if (!feeRef) {
+        const res = await fetch(`${API_BASE}/api/leads/${savedLead.id}/create-design-fee`, { method: 'POST' });
+        if (!res.ok) throw new Error('Could not initialize Design Fee for Lead');
+        const data = await res.json();
+        feeRef = data.fee_ref;
+      }
+      setIsModalOpen(false);
+      navigate('/design', { state: { openFeeId: feeRef, fromLeadId: savedLead.id } });
+    } catch (err) {
+      alert(err.message || 'Could not open Design module');
+    } finally {
+      setLaunchingTool(false);
+    }
+  };
+
+  // Open Full Orders Module for this Lead
+  const handleLaunchFullOrder = async () => {
+    setLaunchingTool(true);
+    try {
+      const savedLead = await persistLeadPayload();
+      let poNumber = savedLead.order_po_number;
+      if (!poNumber) {
+        const res = await fetch(`${API_BASE}/api/leads/${savedLead.id}/create-order`, { method: 'POST' });
+        if (!res.ok) throw new Error('Could not initialize Order for Lead');
+        const data = await res.json();
+        poNumber = data.po_number;
+      }
+      setIsModalOpen(false);
+      navigate('/orders', { state: { openOrderId: poNumber, fromLeadId: savedLead.id } });
+    } catch (err) {
+      alert(err.message || 'Could not open Orders module');
+    } finally {
+      setLaunchingTool(false);
     }
   };
 
@@ -438,14 +453,6 @@ export default function LeadsPage() {
     }
   };
 
-  const updateBoqItem = (idx, field, val) => {
-    setForm((p) => {
-      const items = [...(p.draft_order?.items || [])];
-      items[idx] = { ...items[idx], [field]: val };
-      return { ...p, draft_order: { ...p.draft_order, items } };
-    });
-  };
-
   return (
     <div style={{ paddingBottom: '32px' }}>
       {/* PAGE HEADER */}
@@ -455,7 +462,7 @@ export default function LeadsPage() {
             Leads & Enquiries
           </h2>
           <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#64748b' }}>
-            Draft new project enquiries, Design Fees & BOQs here — kept separate from CRM, Projects, Design & Orders until converted.
+            Manage enquiries using the full Design & Orders tools — excluded from live tables until converted.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -636,7 +643,7 @@ export default function LeadsPage() {
                   <th>Lead / Project</th>
                   <th>Client / Prospect</th>
                   <th>Stage</th>
-                  <th>Scope Drafted</th>
+                  <th>Linked Drafts</th>
                   <th style={{ textAlign: 'right' }}>Est. Total (Excl.)</th>
                   <th style={{ textAlign: 'right' }}>Weighted</th>
                   <th>Expected Close</th>
@@ -674,10 +681,11 @@ export default function LeadsPage() {
                         </td>
                         <td style={{ fontSize: '11.5px', color: '#475569' }}>
                           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                            {lead.has_draft_design_fee && <span className="badge b-info">Design Fee</span>}
-                            {lead.order_mode === 'full_order' && <span className="badge b-success">Full Order/BOQ</span>}
-                            {lead.order_mode === 'estimate' && !lead.has_draft_design_fee && <span className="badge b-default">Manual Est.</span>}
-                            {!lead.has_draft_design_fee && lead.order_mode === 'none' && <span className="badge b-default">Enquiry Only</span>}
+                            {lead.design_fee_ref && <span className="badge b-info">{lead.design_fee_ref}</span>}
+                            {lead.order_po_number && <span className="badge b-success">{lead.order_po_number}</span>}
+                            {!lead.design_fee_ref && !lead.order_po_number && (
+                              <span className="badge b-default">{lead.order_mode === 'estimate' ? 'Manual Est.' : 'Enquiry'}</span>
+                            )}
                           </div>
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>
@@ -749,13 +757,8 @@ export default function LeadsPage() {
                     }
                   }}
                   style={{
-                    background: '#ffffff',
-                    borderRadius: '10px',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    minHeight: '400px',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
+                    background: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0',
+                    display: 'flex', flexDirection: 'column', minHeight: '400px', boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
                   }}
                 >
                   <div style={{ padding: '12px 14px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', borderTopLeftRadius: '10px', borderTopRightRadius: '10px' }}>
@@ -796,8 +799,8 @@ export default function LeadsPage() {
                                 {lead.title}
                               </div>
                               <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
-                                {lead.has_draft_design_fee && <span className="badge b-info" style={{ fontSize: '9px' }}>DF</span>}
-                                {lead.order_mode === 'full_order' && <span className="badge b-success" style={{ fontSize: '9px' }}>ORD</span>}
+                                {lead.design_fee_ref && <span className="badge b-info" style={{ fontSize: '9px' }}>DF</span>}
+                                {lead.order_po_number && <span className="badge b-success" style={{ fontSize: '9px' }}>ORD</span>}
                               </div>
                             </div>
 
@@ -856,7 +859,7 @@ export default function LeadsPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
           <div style={{
-            width: '100%', maxWidth: '920px', maxHeight: '92vh', display: 'flex', flexDirection: 'column',
+            width: '100%', maxWidth: '880px', maxHeight: '92vh', display: 'flex', flexDirection: 'column',
             background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0',
             boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', overflow: 'hidden'
           }}>
@@ -897,7 +900,7 @@ export default function LeadsPage() {
               {[
                 { id: 'client', label: '1. Client Info', icon: User },
                 { id: 'project', label: '2. Project Info', icon: Building2 },
-                { id: 'quotes', label: '3. Design Fee & Order BOQ', icon: Calculator },
+                { id: 'quotes', label: '3. Design Fee & Orders', icon: Calculator },
                 { id: 'tracking', label: '4. Stages, Tracking & Notes', icon: MessageSquare },
               ].map((t) => {
                 const Icon = t.icon;
@@ -1042,70 +1045,60 @@ export default function LeadsPage() {
               )}
 
               {activeTab === 'quotes' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                  {/* PART A: DESIGN FEE DRAFT */}
-                  <div style={{ padding: '14px 16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  {/* PART A: FULL DESIGN MODULE LAUNCHER */}
+                  <div style={{ padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                       <div>
-                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>A. Design Fee Calculation (Draft Inside Lead)</div>
-                        <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                          Stays isolated in Leads until converted — moves to Design module as Draft/Pending upon conversion.
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <Calculator size={15} color="#2563eb" /> A. Design Fee (Full Design Module)
+                          {form.design_fee_ref && <span className="badge b-info">{form.design_fee_ref}</span>}
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
+                          Creates a Lead-tagged Design Fee in the full Design module (hidden from Design table unless "Include Lead Drafts" is checked).
                         </div>
                       </div>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, color: '#0f172a', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={form.has_draft_design_fee}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setForm((p) => ({ ...p, has_draft_design_fee: checked }));
-                          }}
-                        />
-                        Include Design Fee
-                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={launchingTool}
+                        onClick={handleLaunchFullDesignFee}
+                      >
+                        <ExternalLink size={13} /> {form.design_fee_ref ? `Open ${form.design_fee_ref} in Design` : 'Create & Open in Design Module'}
+                      </button>
                     </div>
 
-                    {form.has_draft_design_fee && (
-                      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-                          <div>
-                            <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Design Fee (Excl.)</div>
-                            <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>
-                              R {formatNum2(form.design_fee_value || 0)}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Design Fee Product Estimate</div>
-                            <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#2563eb' }}>
-                              R {formatNum2(form.draft_design_fee?.fittings || 0)}
-                            </div>
-                          </div>
+                    {form.design_fee_ref && (
+                      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
+                        <div>
+                          <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Design Fee (Excl.)</div>
+                          <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>R {formatNum2(form.design_fee_value || 0)}</div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => setShowDesignCalcModal(true)}
-                        >
-                          <Calculator size={14} /> {form.draft_design_fee ? 'Edit Full Design Fee Calculation' : 'Open Full Design Fee Calculator'}
-                        </button>
+                        <div>
+                          <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Product Estimate Placeholder</div>
+                          <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#2563eb' }}>R {formatNum2(form.design_fee_product_est || 0)}</div>
+                        </div>
                       </div>
                     )}
                   </div>
 
-                  {/* PART B: ORDER / QUOTATION BOQ */}
-                  <div style={{ padding: '14px 16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+                  {/* PART B: FULL ORDERS MODULE LAUNCHER OR ESTIMATE */}
+                  <div style={{ padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
                     <div style={{ marginBottom: '12px' }}>
-                      <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>B. Order / Quotation BOQ</div>
-                      <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                        Choose whether this Lead has only an estimate placeholder or a full Order / BOQ ready to become Pending in Orders on conversion.
+                      <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <ClipboardList size={15} color="#16a34a" /> B. Order / Quotation (Full Orders Module or Estimate)
+                        {form.order_po_number && <span className="badge b-success">{form.order_po_number}</span>}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
+                        Use a manual estimate placeholder OR build the full Order (Takeoff, BOQ, Quotes, Margin) in the Orders module.
                       </div>
                     </div>
 
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
                       {[
-                        { id: 'none', label: 'Design Fee Placeholder Only (No Order Yet)' },
+                        { id: 'none', label: 'Design Fee Placeholder Only' },
                         { id: 'estimate', label: 'Manual Order Estimate' },
-                        { id: 'full_order', label: 'Full Order / BOQ Quotation' },
+                        { id: 'full_order', label: 'Full Order in Orders Module' },
                       ].map((opt) => (
                         <button
                           key={opt.id}
@@ -1115,7 +1108,7 @@ export default function LeadsPage() {
                             setForm((p) => ({
                               ...p,
                               order_mode: opt.id,
-                              value: opt.id === 'none' && p.draft_design_fee?.fittings ? String(p.draft_design_fee.fittings) : p.value,
+                              value: opt.id === 'none' && p.design_fee_product_est ? String(p.design_fee_product_est) : p.value,
                             }));
                           }}
                         >
@@ -1126,7 +1119,7 @@ export default function LeadsPage() {
 
                     {form.order_mode === 'none' && (
                       <div style={{ fontSize: '12.5px', color: '#64748b', padding: '10px 12px', background: '#f8fafc', borderRadius: '6px' }}>
-                        Using Design Fee product estimate (<strong>R {formatNum2(form.value || 0)}</strong>) as the pipeline placeholder. No Order will be created in Orders until quoted later on the Project.
+                        Uses the Design Fee product estimate (<strong>R {formatNum2(form.value || 0)}</strong>) as a pipeline placeholder. No Order is created on conversion.
                       </div>
                     )}
 
@@ -1144,89 +1137,27 @@ export default function LeadsPage() {
                     )}
 
                     {form.order_mode === 'full_order' && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-                          <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Order / Quote Name</label>
-                            <input
-                              className="form-control"
-                              style={{ width: '100%' }}
-                              value={form.draft_order?.order_name || ''}
-                              onChange={(e) => setForm((p) => ({ ...p, draft_order: { ...p.draft_order, order_name: e.target.value } }))}
-                              placeholder={form.title || 'e.g. Phase 1 Lighting Supply'}
-                            />
-                          </div>
-                          <div>
-                            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Quote / PO Reference</label>
-                            <input
-                              className="form-control"
-                              style={{ width: '100%' }}
-                              value={form.draft_order?.quote_reference || ''}
-                              onChange={(e) => setForm((p) => ({ ...p, draft_order: { ...p.draft_order, quote_reference: e.target.value } }))}
-                              placeholder="Auto-generated if blank"
-                            />
-                          </div>
-                        </div>
-
-                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-                          <table className="table" style={{ margin: 0, fontSize: '12px' }}>
-                            <thead>
-                              <tr>
-                                <th style={{ width: '110px' }}>Code</th>
-                                <th>Description</th>
-                                <th style={{ width: '75px' }}>Qty</th>
-                                <th style={{ width: '110px' }}>Unit Cost</th>
-                                <th style={{ width: '110px' }}>Unit Sell</th>
-                                <th style={{ width: '110px', textAlign: 'right' }}>Line Total</th>
-                                <th style={{ width: '40px' }}></th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {(form.draft_order?.items || []).map((it, idx) => {
-                                const lineTotal = Number(it.qty || 0) * Number(it.unit_price || 0);
-                                return (
-                                  <tr key={it.id || idx}>
-                                    <td><input className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.code} onChange={(e) => updateBoqItem(idx, 'code', e.target.value)} placeholder="1-1-01" /></td>
-                                    <td><input className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.description} onChange={(e) => updateBoqItem(idx, 'description', e.target.value)} placeholder="Luminaire / Item description" /></td>
-                                    <td><input type="number" className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.qty} onChange={(e) => updateBoqItem(idx, 'qty', e.target.value)} /></td>
-                                    <td><input type="number" step="0.01" className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.cost_price} onChange={(e) => updateBoqItem(idx, 'cost_price', e.target.value)} /></td>
-                                    <td><input type="number" step="0.01" className="form-control" style={{ height: '28px', fontSize: '12px' }} value={it.unit_price} onChange={(e) => updateBoqItem(idx, 'unit_price', e.target.value)} /></td>
-                                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(lineTotal)}</td>
-                                    <td style={{ textAlign: 'center' }}>
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-ghost"
-                                        onClick={() => {
-                                          setForm((p) => ({
-                                            ...p,
-                                            draft_order: {
-                                              ...p.draft_order,
-                                              items: p.draft_order.items.filter((_, i) => i !== idx),
-                                            },
-                                          }));
-                                        }}
-                                      >
-                                        <X size={12} />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                          <div style={{ padding: '8px 12px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-ghost"
-                              onClick={() => setForm((p) => ({ ...p, draft_order: { ...p.draft_order, items: [...(p.draft_order?.items || []), EMPTY_BOQ_ITEM()] } }))}
-                            >
-                              <Plus size={12} /> Add BOQ Line Item
-                            </button>
-                            <div style={{ fontSize: '12.5px', fontWeight: 700, fontFamily: 'monospace' }}>
-                              Order BOQ Total: R {formatNum2(fullOrderBoqTotal)}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', padding: '12px 14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <div>
+                          {form.order_po_number ? (
+                            <div style={{ fontSize: '13px', color: '#0f172a' }}>
+                              Linked Order <strong>{form.order_po_number}</strong> • {form.order_items_count} items • <strong style={{ fontFamily: 'monospace' }}>R {formatNum2(form.value || 0)}</strong>
                             </div>
-                          </div>
+                          ) : (
+                            <div style={{ fontSize: '12.5px', color: '#64748b' }}>
+                              Click the button to create this Lead's Order and open the full Orders workspace (Takeoff, BOQ, Quotes & Tech Pack).
+                            </div>
+                          )}
                         </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={launchingTool}
+                          onClick={handleLaunchFullOrder}
+                          style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                        >
+                          <ExternalLink size={13} /> {form.order_po_number ? `Open ${form.order_po_number} in Orders` : 'Create & Open in Orders Module'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1360,65 +1291,6 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* FULL DESIGN FEE CALCULATOR MODAL (LEAD DRAFT MODE) */}
-      {showDesignCalcModal && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 1200,
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
-          <div style={{
-            width: '100%', maxWidth: '1200px', maxHeight: '92vh', display: 'flex', flexDirection: 'column',
-            background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', overflow: 'hidden'
-          }}>
-            <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
-                  Lead Design Fee Calculator — {form.title || 'New Lead'}
-                </h3>
-                <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                  Click "Save & Sync Project Financials" below to attach this calculation to the Lead draft.
-                </div>
-              </div>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowDesignCalcModal(false)}>
-                <X size={16} /> Close
-              </button>
-            </div>
-            <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
-              <DesignFeeBuilder
-                isLocked={false}
-                isLeadDraft={true}
-                initialLivingArea={Number(form.sqm) || 995}
-                initialLandscapeArea={Number(form.landscape_sqm) || 0}
-                initialFeeSnapshot={form.draft_design_fee || {
-                  name: form.title ? `${form.title} Design Fee` : 'Design Fee Proposal',
-                  sqm: Number(form.sqm) || 995,
-                  landscapeSqm: Number(form.landscape_sqm) || 0,
-                }}
-                updateFee={(feeData) => {
-                  setForm((p) => ({
-                    ...p,
-                    has_draft_design_fee: true,
-                    draft_design_fee: {
-                      ...feeData,
-                      name: feeData.feeName || `${p.title || 'Lead'} Design Fee`,
-                      sqm: feeData.livingArea,
-                      landscapeSqm: feeData.landscapeArea,
-                      feeType: feeData.proposalType,
-                      estimated_product_value: feeData.fittings || 0,
-                    },
-                    design_fee_value: String(feeData.feeValue || 0),
-                    sqm: feeData.livingArea ? String(feeData.livingArea) : p.sqm,
-                    landscape_sqm: feeData.landscapeArea ? String(feeData.landscapeArea) : p.landscape_sqm,
-                    value: (p.order_mode === 'none' || !p.value) && feeData.fittings ? String(feeData.fittings) : p.value,
-                  }));
-                  setShowDesignCalcModal(false);
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* CONVERT LEAD MODAL */}
       {convertTarget && (
         <div style={{
@@ -1436,23 +1308,20 @@ export default function LeadsPage() {
                   <CheckCircle2 size={18} color="#16a34a" /> Convert Lead to Active Project
                 </h3>
                 <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 14px' }}>
-                  Converting <strong style={{ color: '#0f172a' }}>{convertTarget.title}</strong> will atomically create:
+                  Converting <strong style={{ color: '#0f172a' }}>{convertTarget.title}</strong> will atomically:
                 </p>
                 <ul style={{ fontSize: '13px', color: '#334155', paddingLeft: '20px', margin: '0 0 18px', lineHeight: 1.75 }}>
                   <li>
                     {convertTarget.client_id
                       ? `Link to existing CRM Client: ${convertTarget.display_client}`
-                      : `New CRM Client: ${convertTarget.display_client}`}
+                      : `Create new CRM Client: ${convertTarget.display_client}`}
                   </li>
-                  <li>New Project: <strong>{convertTarget.title}</strong> (PM: {convertTarget.owner_name || 'Unassigned'})</li>
-                  {convertTarget.has_draft_design_fee && (
-                    <li>Design Fee in <strong>Design</strong> module under <strong>Draft / Pending</strong> (R {formatNum2(convertTarget.design_fee_value || 0)})</li>
+                  <li>Create Project: <strong>{convertTarget.title}</strong> (PM: {convertTarget.owner_name || 'Unassigned'})</li>
+                  {convertTarget.design_fee_ref && (
+                    <li>Promote Design Fee <strong>{convertTarget.design_fee_ref}</strong> into <strong>Design</strong> (Draft / Pending)</li>
                   )}
-                  {convertTarget.order_mode === 'full_order' && (
-                    <li>Order / BOQ in <strong>Orders</strong> module under <strong>Pending</strong> (R {formatNum2(convertTarget.value || 0)})</li>
-                  )}
-                  {convertTarget.order_mode === 'estimate' && (
-                    <li>Order Estimate (R {formatNum2(convertTarget.value || 0)}) saved on Project metadata (no empty Order created)</li>
+                  {convertTarget.order_po_number && (
+                    <li>Promote Order <strong>{convertTarget.order_po_number}</strong> into <strong>Orders</strong> (Pending)</li>
                   )}
                 </ul>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -1473,7 +1342,7 @@ export default function LeadsPage() {
                   <CheckCircle2 size={18} /> Lead Converted Successfully
                 </h3>
                 <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 12px' }}>
-                  Created in Cloud SQL:
+                  Promoted to live operations in Cloud SQL:
                 </p>
                 <ul style={{ fontSize: '13px', color: '#334155', paddingLeft: '20px', margin: '0 0 16px', lineHeight: 1.7 }}>
                   <li>Client: <strong>{convertResult.client?.name}</strong></li>

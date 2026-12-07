@@ -291,7 +291,7 @@ export default function ProjectList() {
   // Filter projects by Date Range first
   const dateFilteredProjects = useMemo(() => {
     let list = Object.values(projects).filter(p => {
-      if (p.isDraft) return false;
+      if (p.isDraft || p.isLeadProject || String(p.key || '').startsWith('lead-')) return false;
       if (!startDate && !endDate) return true;
       const projectDateMatch = p.start && p.start !== '—' && isDateInRange(p.start);
       const orderDateMatch = (p.orders || []).some(o => {

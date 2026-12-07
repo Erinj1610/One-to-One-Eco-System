@@ -173,6 +173,7 @@ export default function DesignPage() {
 
   const [filterStatus, setFilterStatus] = useState('All');
   const [projectFilterKey, setProjectFilterKey] = useState('All');
+  const [includeLeadDrafts, setIncludeLeadDrafts] = useState(false);
 
   // Date Filter States
   const [datePreset, setDatePreset] = useState('All Time');
@@ -316,10 +317,13 @@ export default function DesignPage() {
     }
   }, [location.state, allFees]);
 
-  // Filter design fees by Date Preset/Range
+  // Filter design fees by Date Preset/Range and Lead Draft toggle
   const dateFilteredFees = useMemo(() => {
-    return allFees.filter(f => isDateInRange(f.date || f.projectStart));
-  }, [allFees, startDate, endDate]);
+    return allFees.filter(f => {
+      if (!includeLeadDrafts && f.is_lead) return false;
+      return isDateInRange(f.date || f.projectStart);
+    });
+  }, [allFees, startDate, endDate, includeLeadDrafts]);
 
   // Dynamic KPI Metrics calculations (All, Pending, Active, Complete)
   const kpis = useMemo(() => {
@@ -898,10 +902,15 @@ export default function DesignPage() {
                   onChange={e => setProjectFilterKey(e.target.value)}
                 >
                   <option value="All">All Linked Projects</option>
-                  {Object.values(projects).map(p => (
+                  {Object.values(projects).filter(p => !p.isLeadProject && !String(p.key || '').startsWith('lead-')).map(p => (
                     <option key={p.key} value={p.key}>{p.name}</option>
                   ))}
                 </select>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b', cursor: 'pointer', userSelect: 'none' }}>
+                  <input type="checkbox" checked={includeLeadDrafts} onChange={e => setIncludeLeadDrafts(e.target.checked)} />
+                  Include Lead Drafts
+                </label>
               </div>
 
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>

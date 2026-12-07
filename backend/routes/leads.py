@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.cloud_sql import get_db
-from models.orm_models import Client, DesignFee, Lead, Order, OrderItem, Project
+from models.orm_models import Client, DesignFee, Lead, Order, Project
 from routes.projects import get_active_global_design_rates
 
 router = APIRouter()
@@ -36,6 +36,7 @@ def _extract_design_fee_product_value(df: DesignFee) -> float:
         "estProductValue",
         "estimated_order_value",
         "estimatedOrderValue",
+        "fittings",
         "product_budget",
         "productBudget",
     ):
@@ -52,13 +53,23 @@ def serialize_lead(
     ld: Lead,
     client_map: Optional[Dict[int, Client]] = None,
     fee_map: Optional[Dict[int, DesignFee]] = None,
+    order_map: Optional[Dict[int, Order]] = None,
 ) -> Dict[str, Any]:
     linked_client = client_map.get(ld.client_id) if (client_map and ld.client_id) else None
     linked_fee = fee_map.get(ld.design_fee_id) if (fee_map and ld.design_fee_id) else None
+    linked_order = order_map.get(ld.order_id) if (order_map and ld.order_id) else None
 
     prob = ld.probability if ld.probability is not None else STAGE_PROBABILITIES.get(ld.pipeline_status or "Enquiry", 10)
-    est_order_val = float(ld.value or 0.0)
-    est_fee_val = float(ld.design_fee_value or 0.0)
+    est_fee_val = float(linked_fee.fee_value or 0.0) if linked_fee else float(ld.design_fee_value or 0.0)
+    est_fee_product_val = _extract_design_fee_product_value(linked_fee) if linked_fee else 0.0
+
+    if linked_order:
+        est_order_val = float(linked_order.value or 0.0)
+    elif (ld.order_mode or "") == "none" and linked_fee and est_fee_product_val > 0:
+        est_order_val = est_fee_product_val
+    else:
+        est_order_val = float(ld.value or 0.0)
+
     total_val = est_order_val + est_fee_val
     weighted_val = round(total_val * (prob / 100.0), 2)
 
@@ -94,14 +105,21 @@ def serialize_lead(
         "owner_email": ld.owner_email or "",
         # Section 3: Quotes & Estimates
         "estimate_mode": ld.estimate_mode or "manual",
-        "has_draft_design_fee": bool(ld.has_draft_design_fee),
+        "has_draft_design_fee": bool(ld.has_draft_design_fee or linked_fee),
         "draft_design_fee": ld.draft_design_fee if isinstance(ld.draft_design_fee, dict) else None,
-        "order_mode": ld.order_mode or "estimate",
+        "order_mode": "full_order" if linked_order else (ld.order_mode or "estimate"),
         "draft_order": ld.draft_order if isinstance(ld.draft_order, dict) else None,
         "design_fee_id": ld.design_fee_id,
         "design_fee_ref": linked_fee.fee_ref if linked_fee else None,
         "design_fee_name": linked_fee.name if linked_fee else None,
+        "design_fee_status": linked_fee.status if linked_fee else None,
+        "design_fee_product_est": est_fee_product_val,
         "design_fee_value": est_fee_val,
+        "order_id": ld.order_id,
+        "order_po_number": linked_order.po_number if linked_order else ld.order_po_number,
+        "order_quote_name": linked_order.quote_name if linked_order else None,
+        "order_status": linked_order.status if linked_order else None,
+        "order_items_count": float(linked_order.items_count or 0) if linked_order else 0,
         "value": est_order_val,
         "total_estimate": round(total_val, 2),
         "probability": prob,
@@ -123,13 +141,24 @@ def serialize_lead(
     }
 
 
+def _load_maps(db: Session, ld: Optional[Lead] = None):
+    if ld is None:
+        client_map = {c.id: c for c in db.query(Client).all()}
+        fee_map = {f.id: f for f in db.query(DesignFee).all()}
+        order_map = {o.id: o for o in db.query(Order).all()}
+        return client_map, fee_map, order_map
+    client_map = {ld.client_id: db.query(Client).filter(Client.id == ld.client_id).first()} if ld.client_id else {}
+    fee_map = {ld.design_fee_id: db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id).first()} if ld.design_fee_id else {}
+    order_map = {ld.order_id: db.query(Order).filter(Order.id == ld.order_id).first()} if ld.order_id else {}
+    return client_map, fee_map, order_map
+
+
 @router.get("", response_model=List[Dict[str, Any]])
 @router.get("/", response_model=List[Dict[str, Any]])
 def list_leads(db: Session = Depends(get_db)):
     leads = db.query(Lead).order_by(Lead.id.desc()).all()
-    client_map = {c.id: c for c in db.query(Client).all()}
-    fee_map = {f.id: f for f in db.query(DesignFee).all()}
-    return [serialize_lead(ld, client_map, fee_map) for ld in leads]
+    client_map, fee_map, order_map = _load_maps(db)
+    return [serialize_lead(ld, client_map, fee_map, order_map) for ld in leads]
 
 
 @router.get("/design-fees/available", response_model=List[Dict[str, Any]])
@@ -147,6 +176,7 @@ def list_available_design_fees(db: Session = Depends(get_db)):
             "landscape_sqm": float(f.landscape_sqm or 0.0),
             "status": f.status,
             "project_id": f.project_id,
+            "is_lead": bool(getattr(f, "is_lead", False)),
         }
         for f in fees
     ]
@@ -259,10 +289,8 @@ def create_lead(payload: Dict[str, Any] = Body(...), db: Session = Depends(get_d
     db.add(ld)
     db.commit()
     db.refresh(ld)
-
-    client_map = {ld.client_id: db.query(Client).filter(Client.id == ld.client_id).first()} if ld.client_id else {}
-    fee_map = {ld.design_fee_id: db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id).first()} if ld.design_fee_id else {}
-    return serialize_lead(ld, client_map, fee_map)
+    c_map, f_map, o_map = _load_maps(db, ld)
+    return serialize_lead(ld, c_map, f_map, o_map)
 
 
 @router.put("/{lead_id}", response_model=Dict[str, Any])
@@ -288,9 +316,8 @@ def update_lead(lead_id: int, payload: Dict[str, Any] = Body(...), db: Session =
 
     db.commit()
     db.refresh(ld)
-    client_map = {ld.client_id: db.query(Client).filter(Client.id == ld.client_id).first()} if ld.client_id else {}
-    fee_map = {ld.design_fee_id: db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id).first()} if ld.design_fee_id else {}
-    return serialize_lead(ld, client_map, fee_map)
+    c_map, f_map, o_map = _load_maps(db, ld)
+    return serialize_lead(ld, c_map, f_map, o_map)
 
 
 @router.post("/{lead_id}/activities", response_model=Dict[str, Any])
@@ -316,9 +343,8 @@ def add_lead_activity(lead_id: int, payload: Dict[str, Any] = Body(...), db: Ses
     ld.updated_at = now
     db.commit()
     db.refresh(ld)
-    client_map = {ld.client_id: db.query(Client).filter(Client.id == ld.client_id).first()} if ld.client_id else {}
-    fee_map = {ld.design_fee_id: db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id).first()} if ld.design_fee_id else {}
-    return serialize_lead(ld, client_map, fee_map)
+    c_map, f_map, o_map = _load_maps(db, ld)
+    return serialize_lead(ld, c_map, f_map, o_map)
 
 
 def _next_fee_ref(db: Session) -> str:
@@ -329,25 +355,128 @@ def _next_fee_ref(db: Session) -> str:
     return f"DF-{n}"
 
 
-def _next_po_number(db: Session, preferred: Optional[str] = None) -> str:
-    if preferred:
-        clean = preferred.strip()
-        if clean and not db.query(Order).filter(Order.po_number == clean).first():
-            return clean
-    n = 1001
-    while db.query(Order).filter(Order.po_number == f"ORD-{n}").first():
+def _next_lead_po_number(db: Session, lead_id: int) -> str:
+    candidate = f"LEAD-{lead_id}-ORD"
+    if not db.query(Order).filter(Order.po_number == candidate).first():
+        return candidate
+    n = 2
+    while db.query(Order).filter(Order.po_number == f"LEAD-{lead_id}-ORD-{n}").first():
         n += 1
-    return f"ORD-{n}"
+    return f"LEAD-{lead_id}-ORD-{n}"
+
+
+@router.post("/{lead_id}/create-design-fee", response_model=Dict[str, Any])
+def create_lead_design_fee(lead_id: int, db: Session = Depends(get_db)):
+    """Create a real DesignFee tagged is_lead=True so the user can edit it in the full Design module."""
+    ld = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not ld:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    if ld.design_fee_id:
+        existing = db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id).first()
+        if existing:
+            return {"fee_ref": existing.fee_ref, "id": existing.id, "project_key": existing.project_key}
+
+    fee_ref = _next_fee_ref(db)
+    p_key = f"lead-{ld.id}"
+    now_date = _now_iso()[:10]
+    df = DesignFee(
+        fee_ref=fee_ref,
+        project_id=None,
+        project_key=p_key,
+        name=f"{ld.title} Design Fee",
+        sqm=float(ld.sqm or 1000.0),
+        landscape_sqm=float(ld.landscape_sqm or 500.0),
+        fee_type="Signature",
+        flat_base_fee=50000.0,
+        fee_value=float(ld.design_fee_value or 0.0),
+        paid=0.0,
+        outstanding=float(ld.design_fee_value or 0.0),
+        margin=18.0,
+        status="Draft",
+        creation_date=now_date,
+        is_lead=True,
+        lead_id=ld.id,
+        fee_json={
+            "id": fee_ref,
+            "name": f"{ld.title} Design Fee",
+            "sqm": float(ld.sqm or 1000.0),
+            "landscapeSqm": float(ld.landscape_sqm or 500.0),
+            "feeType": "Signature",
+            "status": "Draft",
+            "date": now_date,
+            "feeValue": float(ld.design_fee_value or 0.0),
+            "paid": 0,
+            "outstanding": float(ld.design_fee_value or 0.0),
+            "is_lead": True,
+            "lead_id": ld.id,
+        },
+    )
+    db.add(df)
+    db.flush()
+    ld.design_fee_id = df.id
+    ld.has_draft_design_fee = True
+    ld.updated_at = _now_iso()
+    db.commit()
+    return {"fee_ref": df.fee_ref, "id": df.id, "project_key": p_key}
+
+
+@router.post("/{lead_id}/create-order", response_model=Dict[str, Any])
+def create_lead_order(lead_id: int, db: Session = Depends(get_db)):
+    """Create a real Order tagged is_lead=True so the user can build it in the full Orders module."""
+    ld = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not ld:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    if ld.order_id:
+        existing = db.query(Order).filter(Order.id == ld.order_id).first()
+        if existing:
+            return {"id": existing.id, "po_number": existing.po_number, "project_key": existing.project_key}
+
+    po_num = _next_lead_po_number(db, ld.id)
+    p_key = f"lead-{ld.id}"
+    now_date = _now_iso()[:10]
+    client_label = ld.prospect_company or ld.prospect_name or "Lead Prospect"
+    if ld.client_id:
+        c = db.query(Client).filter(Client.id == ld.client_id).first()
+        if c:
+            client_label = c.company or c.name
+
+    order = Order(
+        project_id=None,
+        project_key=p_key,
+        po_number=po_num,
+        quote_name=ld.title,
+        status="Pending",
+        value=0.0,
+        paid=0.0,
+        outstanding=0.0,
+        items_count=0.0,
+        order_date=ld.start_order_date or now_date,
+        pm_name=ld.owner_name or "",
+        client_name=client_label,
+        is_lead=True,
+        lead_id=ld.id,
+        notes=f"Lead Draft Order for Lead #{ld.id}",
+    )
+    db.add(order)
+    db.flush()
+    ld.order_id = order.id
+    ld.order_po_number = order.po_number
+    ld.order_mode = "full_order"
+    ld.updated_at = _now_iso()
+    db.commit()
+    return {"id": order.id, "po_number": order.po_number, "project_key": p_key}
 
 
 @router.post("/{lead_id}/convert", response_model=Dict[str, Any])
 def convert_lead(lead_id: int, payload: Dict[str, Any] = Body(default={}), db: Session = Depends(get_db)):
     """
     Atomically convert a Lead into:
-      1. Client in CRM (links existing or creates new if not present)
-      2. Project in Projects (creates new if not present)
-      3. Draft Design Fee (if drafted on Lead) -> DesignFee table as Pending/Draft
-      4. Full Order / BOQ (if drafted on Lead) -> Order + OrderItems as Pending
+      1. Client in CRM (links existing or creates new)
+      2. Project in Projects
+      3. Promotes any Lead DesignFee (is_lead=True -> False, status=Draft) to the Project
+      4. Promotes any Lead Order (is_lead=True -> False, status=Pending) to the Project
       5. Marks Lead as Converted
     """
     ld = db.query(Lead).filter(Lead.id == lead_id).first()
@@ -437,78 +566,34 @@ def convert_lead(lead_id: int, payload: Dict[str, Any] = Body(default={}), db: S
     db.add(project_obj)
     db.flush()
 
-    # 3. Create DesignFee in Design module (Draft/Pending) if drafted on Lead
-    created_design_fee = None
-    if ld.has_draft_design_fee and isinstance(ld.draft_design_fee, dict):
-        ddf = ld.draft_design_fee
-        fee_ref = _next_fee_ref(db)
-        fee_val = float(ddf.get("feeValue") or ld.design_fee_value or 0.0)
-        created_design_fee = DesignFee(
-            fee_ref=fee_ref,
-            project_id=project_obj.id,
-            project_key=project_obj.project_key,
-            name=ddf.get("name") or f"{ld.title} Design Fee",
-            sqm=float(ddf.get("livingArea") or ld.sqm or 0.0),
-            landscape_sqm=float(ddf.get("landscapeArea") or ld.landscape_sqm or 0.0),
-            fee_type=ddf.get("feeType") or "Signature",
-            flat_base_fee=float(ddf.get("flatBaseFee") or 50000.0),
-            fee_value=fee_val,
-            paid=0.0,
-            outstanding=fee_val,
-            margin=float(ddf.get("margin") or 18.0),
-            status="Draft",
-            creation_date=now[:10],
-            fee_json=ddf,
-        )
-        db.add(created_design_fee)
-        db.flush()
-        ld.design_fee_id = created_design_fee.id
-    elif ld.design_fee_id:
+    # 3. Promote linked DesignFee (is_lead -> False, attach to Project, status=Draft/Pending)
+    promoted_df = None
+    if ld.design_fee_id:
         df = db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id).first()
-        if df and not df.project_id:
+        if df:
+            df.is_lead = False
             df.project_id = project_obj.id
             df.project_key = project_obj.project_key
+            if isinstance(df.fee_json, dict):
+                fj = dict(df.fee_json)
+                fj["is_lead"] = False
+                df.fee_json = fj
+            project_obj.design_fee = float(df.fee_value or 0.0)
+            promoted_df = df
 
-    # 4. Create Order in Orders module (Pending) ONLY if Full Order / BOQ was drafted
-    created_order = None
-    if (ld.order_mode or "") == "full_order" and isinstance(ld.draft_order, dict):
-        dord = ld.draft_order
-        items = dord.get("items") if isinstance(dord.get("items"), list) else []
-        po_num = _next_po_number(db, dord.get("quote_reference") or ld.quote_reference)
-        order_val = float(dord.get("total_value") or ld.value or 0.0)
-        created_order = Order(
-            project_id=project_obj.id,
-            project_key=project_obj.project_key,
-            po_number=po_num,
-            quote_name=dord.get("order_name") or ld.title,
-            status="Pending",
-            value=order_val,
-            paid=0.0,
-            outstanding=order_val,
-            items_count=float(len(items)),
-            order_date=ld.start_order_date or now[:10],
-            pm_name=ld.owner_name or "",
-            client_name=client_obj.name,
-            notes=dord.get("notes") or f"Converted from Lead #{ld.id}",
-        )
-        db.add(created_order)
-        db.flush()
-
-        for idx, it in enumerate(items):
-            qty = float(it.get("qty") or 0.0)
-            unit_retail = float(it.get("unit_price") or 0.0)
-            unit_cost = float(it.get("cost_price") or 0.0)
-            db.add(OrderItem(
-                id=f"{po_num}-IT-{idx+1}-{str(uuid.uuid4())[:4]}",
-                order_id=po_num,
-                qty=qty,
-                code=it.get("code") or "",
-                one_one_code=it.get("code") or "",
-                description=it.get("description") or "Item",
-                unit_cost=unit_cost,
-                unit_trade=unit_retail,
-                unit_retail=unit_retail,
-            ))
+    # 4. Promote linked Order (is_lead -> False, attach to Project, status=Pending)
+    promoted_order = None
+    if ld.order_id:
+        ord_obj = db.query(Order).filter(Order.id == ld.order_id).first()
+        if ord_obj:
+            ord_obj.is_lead = False
+            ord_obj.project_id = project_obj.id
+            ord_obj.project_key = project_obj.project_key
+            ord_obj.client_name = client_obj.name
+            ord_obj.pm_name = project_obj.pm_name
+            if (ord_obj.status or "").lower() in ("draft", ""):
+                ord_obj.status = "Pending"
+            promoted_order = ord_obj
 
     # 5. Mark Lead as Converted
     ld.client_id = client_obj.id
@@ -521,10 +606,10 @@ def convert_lead(lead_id: int, payload: Dict[str, Any] = Body(default={}), db: S
     ld.updated_at = now
 
     summary_parts = [f"Client '{client_obj.name}'", f"Project '{project_obj.name}'"]
-    if created_design_fee:
-        summary_parts.append(f"Design Fee '{created_design_fee.fee_ref}' (Draft/Pending)")
-    if created_order:
-        summary_parts.append(f"Order '{created_order.po_number}' (Pending)")
+    if promoted_df:
+        summary_parts.append(f"Design Fee '{promoted_df.fee_ref}' (Draft/Pending)")
+    if promoted_order:
+        summary_parts.append(f"Order '{promoted_order.po_number}' (Pending)")
 
     acts = list(ld.activities) if isinstance(ld.activities, list) else []
     acts.insert(0, {
@@ -538,15 +623,16 @@ def convert_lead(lead_id: int, payload: Dict[str, Any] = Body(default={}), db: S
 
     db.commit()
     db.refresh(ld)
+    c_map, f_map, o_map = _load_maps(db, ld)
 
     return {
         "status": "converted",
         "created_new_client": created_new_client,
         "client": {"id": client_obj.id, "name": client_obj.name},
         "project": {"id": project_obj.id, "project_key": project_obj.project_key, "name": project_obj.name},
-        "design_fee": {"id": created_design_fee.id, "fee_ref": created_design_fee.fee_ref} if created_design_fee else None,
-        "order": {"id": created_order.id, "po_number": created_order.po_number} if created_order else None,
-        "lead": serialize_lead(ld, {client_obj.id: client_obj}, {}),
+        "design_fee": {"id": promoted_df.id, "fee_ref": promoted_df.fee_ref} if promoted_df else None,
+        "order": {"id": promoted_order.id, "po_number": promoted_order.po_number} if promoted_order else None,
+        "lead": serialize_lead(ld, c_map, f_map, o_map),
     }
 
 
@@ -555,6 +641,15 @@ def delete_lead(lead_id: int, db: Session = Depends(get_db)):
     ld = db.query(Lead).filter(Lead.id == lead_id).first()
     if not ld:
         raise HTTPException(status_code=404, detail="Lead not found")
+    # Clean up any un-converted lead-tagged DesignFee or Order
+    if ld.design_fee_id:
+        df = db.query(DesignFee).filter(DesignFee.id == ld.design_fee_id, DesignFee.is_lead.is_(True)).first()
+        if df:
+            db.delete(df)
+    if ld.order_id:
+        ord_obj = db.query(Order).filter(Order.id == ld.order_id, Order.is_lead.is_(True)).first()
+        if ord_obj:
+            db.delete(ord_obj)
     db.delete(ld)
     db.commit()
     return {"status": "deleted", "id": lead_id}

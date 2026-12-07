@@ -141,6 +141,20 @@ def init_db():
                     if 'vat_percentage' not in o_cols:
                         quick_conn.execute(text("ALTER TABLE orders ADD COLUMN vat_percentage FLOAT DEFAULT 15.0;"))
                         quick_conn.commit()
+                    if 'is_lead' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_lead BOOLEAN DEFAULT FALSE;"))
+                        quick_conn.commit()
+                    if 'lead_id' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS lead_id INTEGER;"))
+                        quick_conn.commit()
+                if 'design_fees' in insp.get_table_names():
+                    df_cols = [c['name'] for c in insp.get_columns('design_fees')]
+                    if 'is_lead' not in df_cols:
+                        quick_conn.execute(text("ALTER TABLE design_fees ADD COLUMN IF NOT EXISTS is_lead BOOLEAN DEFAULT FALSE;"))
+                        quick_conn.commit()
+                    if 'lead_id' not in df_cols:
+                        quick_conn.execute(text("ALTER TABLE design_fees ADD COLUMN IF NOT EXISTS lead_id INTEGER;"))
+                        quick_conn.commit()
                 if 'order_items' in insp.get_table_names():
                     oi_cols_dict = {c['name']: c for c in insp.get_columns('order_items')}
                     if 'stock_available' not in oi_cols_dict:
@@ -197,6 +211,7 @@ def init_db():
                         ("estimate_mode", "VARCHAR DEFAULT 'manual'"), ("has_draft_design_fee", "BOOLEAN DEFAULT FALSE"),
                         ("draft_design_fee", "JSON"), ("order_mode", "VARCHAR DEFAULT 'estimate'"),
                         ("draft_order", "JSON"), ("design_fee_id", "INTEGER"),
+                        ("order_id", "INTEGER"), ("order_po_number", "VARCHAR"),
                         ("design_fee_value", "FLOAT DEFAULT 0.0"), ("probability", "INTEGER DEFAULT 10"),
                         ("quote_reference", "VARCHAR"), ("next_action", "VARCHAR"),
                         ("next_follow_up_date", "VARCHAR"), ("activities", "JSON DEFAULT '[]'"),

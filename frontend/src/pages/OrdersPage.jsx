@@ -887,6 +887,7 @@ export default function OrdersPage() {
 
   const [filterStatus, setFilterStatus] = useState('All');
   const [projectFilterKey, setProjectFilterKey] = useState('All');
+  const [includeLeadDrafts, setIncludeLeadDrafts] = useState(false);
   const [clientFilter, setClientFilter] = useState('All');
   const [pmFilter, setPmFilter] = useState('All');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('All');
@@ -1810,6 +1811,7 @@ export default function OrdersPage() {
   const filteredOrders = useMemo(() => {
     const query = debouncedSearchQuery.toLowerCase().trim();
     return allOrders.filter(o => {
+      if (!includeLeadDrafts && (o.is_lead || String(o.projectKey || '').startsWith('lead-'))) return false;
       const childSubs = subOrdersByParent[o.id] || subOrdersByParent[o.po_number] || [];
       const childMatch = query && childSubs.some(sub => 
         (sub.id || '').toLowerCase().includes(query) ||
@@ -3607,6 +3609,11 @@ export default function OrdersPage() {
                   allLabel="All Payments"
                   width="140px"
                 />
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b', cursor: 'pointer', userSelect: 'none' }}>
+                  <input type="checkbox" checked={includeLeadDrafts} onChange={e => setIncludeLeadDrafts(e.target.checked)} />
+                  Include Lead Drafts
+                </label>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

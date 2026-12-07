@@ -1552,7 +1552,9 @@ def list_all_projects_relational(db: Session = Depends(get_db)):
                 "is_sub_order": bool(getattr(order, 'is_sub_order', False)),
                 "subOrderIndex": getattr(order, 'sub_order_index', 0) or 0,
                 "phaseName": getattr(order, 'phase_name', '') or '',
-                "phase_name": getattr(order, 'phase_name', '') or ''
+                "phase_name": getattr(order, 'phase_name', '') or '',
+                "is_lead": bool(getattr(order, 'is_lead', False)),
+                "lead_id": getattr(order, 'lead_id', None)
             }
             orders_by_project[order.project_key].append(order_dict)
 
@@ -1582,6 +1584,8 @@ def list_all_projects_relational(db: Session = Depends(get_db)):
                         "status": df.status,
                         "date": df.creation_date
                     }
+                fee_dict["is_lead"] = bool(getattr(df, 'is_lead', False))
+                fee_dict["lead_id"] = getattr(df, 'lead_id', None)
                 fees_by_project[p_ref].append(fee_dict)
 
         # Build projects dictionary
@@ -1705,8 +1709,32 @@ def list_all_projects_relational(db: Session = Depends(get_db)):
                     "s3": "",
                     "s4": "",
                     "s5": "",
+                    "isLeadProject": bool(str(p_key).startswith("lead-")),
                     "designFees": fees_by_project.get(p_key, []),
                     "orders": p_orders
+                }
+
+        # Also include any lead-* containers that only have DesignFees (no Orders yet)
+        for p_key, p_fees in fees_by_project.items():
+            if str(p_key).startswith("lead-") and p_key not in projects_dict:
+                projects_dict[p_key] = {
+                    "id": p_key,
+                    "key": p_key,
+                    "name": f"Lead #{p_key.replace('lead-', '')}",
+                    "client": "Lead Prospect",
+                    "pm": "",
+                    "offering": "Signature",
+                    "sqm": "—",
+                    "status": "Draft",
+                    "deadline": "TBD",
+                    "start": "2026-01-01",
+                    "complete": "Draft",
+                    "targetMargin": 18.0,
+                    "actualMargin": 18.0,
+                    "s1": "", "s2": "", "s3": "", "s4": "", "s5": "",
+                    "isLeadProject": True,
+                    "designFees": p_fees,
+                    "orders": orders_by_project.get(p_key, [])
                 }
 
         return projects_dict

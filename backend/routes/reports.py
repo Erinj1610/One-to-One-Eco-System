@@ -203,6 +203,8 @@ def _build_pf_sent(db: Session, division: Optional[str] = None) -> Dict[str, Any
     rows = []
 
     for o in orders:
+        if getattr(o, "is_lead", False):
+            continue
         div = o.division if (o.division and o.division != "Auto-Detect (PM Name)") else _map_division(o.pm_name, o.quote_name, o.one_one_rep)
         if not _matches_division(div, o.one_one_rep or o.pm_name, division):
             continue
@@ -292,6 +294,8 @@ def _build_to_be_invoiced(db: Session, division: Optional[str] = None) -> Dict[s
 
     rows = []
     for o in orders:
+        if getattr(o, "is_lead", False):
+            continue
         div = o.division if (o.division and o.division != "Auto-Detect (PM Name)") else _map_division(o.pm_name, o.quote_name, o.one_one_rep)
         if not _matches_division(div, o.one_one_rep or o.pm_name, division):
             continue
@@ -442,6 +446,8 @@ def _build_pipeline(db: Session, division: Optional[str] = None) -> Dict[str, An
         })
 
     for o in orders:
+        if getattr(o, "is_lead", False):
+            continue
         div = o.division if (o.division and o.division != "Auto-Detect (PM Name)") else _map_division(o.pm_name, o.quote_name, o.one_one_rep)
         if not _matches_division(div, o.one_one_rep or o.pm_name, division):
             continue
