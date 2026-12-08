@@ -327,14 +327,18 @@ export default function LeadsPage() {
     }
   };
 
-  // Open Full Design Module for this Lead
-  const handleLaunchFullDesignFee = async () => {
+  // Open Full Design Module for this Lead (create new or open existing)
+  const handleLaunchFullDesignFee = async (existingFeeRef = null) => {
     setLaunchingTool(true);
     try {
       const savedLead = await persistLeadPayload();
-      let feeRef = savedLead.design_fee_ref;
+      let feeRef = existingFeeRef;
       if (!feeRef) {
-        const res = await fetch(`${API_BASE}/api/leads/${savedLead.id}/create-design-fee`, { method: 'POST' });
+        const res = await fetch(`${API_BASE}/api/leads/${savedLead.id}/create-design-fee`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
         if (!res.ok) throw new Error('Could not initialize Design Fee for Lead');
         const data = await res.json();
         feeRef = data.fee_ref;
@@ -348,14 +352,18 @@ export default function LeadsPage() {
     }
   };
 
-  // Open Full Orders Module for this Lead
-  const handleLaunchFullOrder = async () => {
+  // Open Full Orders Module for this Lead (create new or open existing)
+  const handleLaunchFullOrder = async (existingPoNumber = null) => {
     setLaunchingTool(true);
     try {
       const savedLead = await persistLeadPayload();
-      let poNumber = savedLead.order_po_number;
+      let poNumber = existingPoNumber;
       if (!poNumber) {
-        const res = await fetch(`${API_BASE}/api/leads/${savedLead.id}/create-order`, { method: 'POST' });
+        const res = await fetch(`${API_BASE}/api/leads/${savedLead.id}/create-order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
         if (!res.ok) throw new Error('Could not initialize Order for Lead');
         const data = await res.json();
         poNumber = data.po_number;
@@ -681,9 +689,16 @@ export default function LeadsPage() {
                         </td>
                         <td style={{ fontSize: '11.5px', color: '#475569' }}>
                           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                            {lead.design_fee_ref && <span className="badge b-info">{lead.design_fee_ref}</span>}
-                            {lead.order_po_number && <span className="badge b-success">{lead.order_po_number}</span>}
-                            {!lead.design_fee_ref && !lead.order_po_number && (
+                            {(lead.design_fees || []).map((df) => (
+                              <span key={df.fee_ref} className="badge b-info">{df.fee_ref}</span>
+                            ))}
+                            {(lead.orders || []).filter((o) => !o.is_sub_order).map((ord) => (
+                              <span key={ord.po_number} className="badge b-success">{ord.po_number}</span>
+                            ))}
+                            {(lead.orders || []).some((o) => o.is_sub_order) && (
+                              <span className="badge b-warning">+{lead.orders.filter((o) => o.is_sub_order).length} Sub</span>
+                            )}
+                            {(!lead.design_fees || lead.design_fees.length === 0) && (!lead.orders || lead.orders.length === 0) && (
                               <span className="badge b-default">{lead.order_mode === 'estimate' ? 'Manual Est.' : 'Enquiry'}</span>
                             )}
                           </div>
@@ -1046,51 +1061,61 @@ export default function LeadsPage() {
 
               {activeTab === 'quotes' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  {/* PART A: FULL DESIGN MODULE LAUNCHER */}
+                  {/* PART A: MULTIPLE DESIGN FEES (FULL DESIGN MODULE) */}
                   <div style={{ padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                       <div>
                         <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <Calculator size={15} color="#2563eb" /> A. Design Fee (Full Design Module)
-                          {form.design_fee_ref && <span className="badge b-info">{form.design_fee_ref}</span>}
+                          <Calculator size={15} color="#2563eb" /> A. Design Fees (Full Design Module)
+                          {(editingLead?.design_fees?.length || 0) > 0 && (
+                            <span className="badge b-info">{editingLead.design_fees.length}</span>
+                          )}
                         </div>
                         <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
-                          Creates a Lead-tagged Design Fee in the full Design module (hidden from Design table unless "Include Lead Drafts" is checked).
+                          Add one or more Lead-tagged Design Fees (hidden from Design table unless "Include Lead Drafts" is checked).
                         </div>
                       </div>
                       <button
                         type="button"
                         className="btn btn-primary"
                         disabled={launchingTool}
-                        onClick={handleLaunchFullDesignFee}
+                        onClick={() => handleLaunchFullDesignFee(null)}
                       >
-                        <ExternalLink size={13} /> {form.design_fee_ref ? `Open ${form.design_fee_ref} in Design` : 'Create & Open in Design Module'}
+                        <Plus size={13} /> Add Design Fee
                       </button>
                     </div>
 
-                    {form.design_fee_ref && (
-                      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-                        <div>
-                          <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Design Fee (Excl.)</div>
-                          <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>R {formatNum2(form.design_fee_value || 0)}</div>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Product Estimate Placeholder</div>
-                          <div style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'monospace', color: '#2563eb' }}>R {formatNum2(form.design_fee_product_est || 0)}</div>
-                        </div>
+                    {(editingLead?.design_fees || []).length > 0 && (
+                      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {editingLead.design_fees.map((df) => (
+                          <div key={df.fee_ref} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                            <div>
+                              <span className="badge b-info" style={{ marginRight: '8px' }}>{df.fee_ref}</span>
+                              <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>{df.name}</strong>
+                              <span style={{ fontSize: '11.5px', color: '#64748b', marginLeft: '10px', fontFamily: 'monospace' }}>
+                                Fee: R {formatNum2(df.fee_value || 0)} • Prod Est: R {formatNum2(df.product_est || 0)}
+                              </span>
+                            </div>
+                            <button type="button" className="btn btn-sm btn-ghost" disabled={launchingTool} onClick={() => handleLaunchFullDesignFee(df.fee_ref)}>
+                              <ExternalLink size={12} /> Open
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
 
-                  {/* PART B: FULL ORDERS MODULE LAUNCHER OR ESTIMATE */}
+                  {/* PART B: MULTIPLE ORDERS & SUB-ORDERS (FULL ORDERS MODULE OR ESTIMATE) */}
                   <div style={{ padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
                     <div style={{ marginBottom: '12px' }}>
                       <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <ClipboardList size={15} color="#16a34a" /> B. Order / Quotation (Full Orders Module or Estimate)
-                        {form.order_po_number && <span className="badge b-success">{form.order_po_number}</span>}
+                        <ClipboardList size={15} color="#16a34a" /> B. Orders & Quotations (Full Orders Module or Estimate)
+                        {(editingLead?.orders?.length || 0) > 0 && (
+                          <span className="badge b-success">{editingLead.orders.length}</span>
+                        )}
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
-                        Use a manual estimate placeholder OR build the full Order (Takeoff, BOQ, Quotes, Margin) in the Orders module.
+                        Add one or more Orders (and create Sub-Orders inside Orders — all stay Lead-tagged until conversion).
                       </div>
                     </div>
 
@@ -1098,7 +1123,7 @@ export default function LeadsPage() {
                       {[
                         { id: 'none', label: 'Design Fee Placeholder Only' },
                         { id: 'estimate', label: 'Manual Order Estimate' },
-                        { id: 'full_order', label: 'Full Order in Orders Module' },
+                        { id: 'full_order', label: 'Full Orders in Orders Module' },
                       ].map((opt) => (
                         <button
                           key={opt.id}
@@ -1137,27 +1162,42 @@ export default function LeadsPage() {
                     )}
 
                     {form.order_mode === 'full_order' && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', padding: '12px 14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                        <div>
-                          {form.order_po_number ? (
-                            <div style={{ fontSize: '13px', color: '#0f172a' }}>
-                              Linked Order <strong>{form.order_po_number}</strong> • {form.order_items_count} items • <strong style={{ fontFamily: 'monospace' }}>R {formatNum2(form.value || 0)}</strong>
-                            </div>
-                          ) : (
-                            <div style={{ fontSize: '12.5px', color: '#64748b' }}>
-                              Click the button to create this Lead's Order and open the full Orders workspace (Takeoff, BOQ, Quotes & Tech Pack).
-                            </div>
-                          )}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '10px 12px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>
+                            Build Master Orders here; any Sub-Orders you split inside Orders will automatically belong to this Lead.
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={launchingTool}
+                            onClick={() => handleLaunchFullOrder(null)}
+                            style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                          >
+                            <Plus size={13} /> Add Order in Orders Module
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          disabled={launchingTool}
-                          onClick={handleLaunchFullOrder}
-                          style={{ background: '#16a34a', borderColor: '#16a34a' }}
-                        >
-                          <ExternalLink size={13} /> {form.order_po_number ? `Open ${form.order_po_number} in Orders` : 'Create & Open in Orders Module'}
-                        </button>
+
+                        {(editingLead?.orders || []).length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            {editingLead.orders.map((ord) => (
+                              <div key={ord.po_number} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', marginLeft: ord.is_sub_order ? '18px' : '0' }}>
+                                <div>
+                                  <span className={`badge ${ord.is_sub_order ? 'b-warning' : 'b-success'}`} style={{ marginRight: '8px' }}>
+                                    {ord.po_number}{ord.is_sub_order ? ' (Sub-Order)' : ''}
+                                  </span>
+                                  <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>{ord.quote_name}</strong>
+                                  <span style={{ fontSize: '11.5px', color: '#64748b', marginLeft: '10px', fontFamily: 'monospace' }}>
+                                    {ord.items_count} items • R {formatNum2(ord.value || 0)}
+                                  </span>
+                                </div>
+                                <button type="button" className="btn btn-sm btn-ghost" disabled={launchingTool} onClick={() => handleLaunchFullOrder(ord.po_number)}>
+                                  <ExternalLink size={12} /> Open
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -1705,6 +1705,8 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
         is_sub_order=True,
         sub_order_index=next_idx,
         phase_name=phase_clean,
+        is_lead=bool(getattr(master_order, 'is_lead', False)),
+        lead_id=getattr(master_order, 'lead_id', None),
         client_name=master_order.client_name,
         client_company=master_order.client_company,
         client_contact=master_order.client_contact,
