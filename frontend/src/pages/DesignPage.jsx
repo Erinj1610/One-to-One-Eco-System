@@ -1021,13 +1021,25 @@ export default function DesignPage() {
         /* DESIGN FEE CALCULATOR WORKSPACE */
         <div style={{ width: '100%', marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <button 
-              className="btn btn-ghost btn-sm" 
-              style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}
-              onClick={() => setSelectedFeeId(null)}
-            >
-              <ArrowLeft size={14} /> Back to Ledger
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button 
+                className="btn btn-ghost btn-sm" 
+                style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}
+                onClick={() => setSelectedFeeId(null)}
+              >
+                <ArrowLeft size={14} /> Back to Ledger
+              </button>
+              {(location.state?.fromLeadId || activeFeeObject?.is_lead) && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff', fontWeight: 600 }}
+                  onClick={() => navigate('/leads', { state: { openLeadId: location.state?.fromLeadId || activeFeeObject?.lead_id } })}
+                >
+                  <ArrowLeft size={14} /> Back to Lead
+                </button>
+              )}
+            </div>
             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Design Fee Setup Workspace</h2>
           </div>
           <DesignFeeBuilder 

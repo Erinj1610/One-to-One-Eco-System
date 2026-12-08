@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Search, Plus, LayoutGrid, List, ArrowRight, CheckCircle2,
   Building2, User, Calculator, Clock, MessageSquare, Trash2,
@@ -79,6 +79,7 @@ const isOverdue = (dateStr, status) => {
 
 export default function LeadsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, canEdit } = useAuth();
   const { projectManagers } = useStore();
   const editable = canEdit ? canEdit('Pipeline') : true;
@@ -148,6 +149,16 @@ export default function LeadsPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (location.state?.openLeadId && leads.length > 0) {
+      const target = leads.find((l) => String(l.id) === String(location.state.openLeadId));
+      if (target) {
+        openEditModal(target, 'quotes');
+        window.history.replaceState({}, document.title);
+      }
+    }
+  }, [location.state, leads]);
 
   const owners = useMemo(() => {
     const set = new Set(pmOptions);
@@ -1180,7 +1191,18 @@ export default function LeadsPage() {
 
                         {(editingLead?.orders || []).length > 0 && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            {editingLead.orders.map((ord) => (
+                            {(() => {
+                              const allOrds = editingLead.orders || [];
+                              const masters = allOrds.filter((o) => !o.is_sub_order);
+                              const subs = allOrds.filter((o) => o.is_sub_order);
+                              const ordered = [];
+                              masters.forEach((m) => {
+                                ordered.push(m);
+                                subs.filter((s) => s.parent_po_number === m.po_number).forEach((s) => ordered.push(s));
+                              });
+                              subs.filter((s) => !masters.some((m) => m.po_number === s.parent_po_number)).forEach((s) => ordered.push(s));
+                              return ordered;
+                            })().map((ord) => (
                               <div key={ord.po_number} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', marginLeft: ord.is_sub_order ? '18px' : '0' }}>
                                 <div>
                                   <span className={`badge ${ord.is_sub_order ? 'b-warning' : 'b-success'}`} style={{ marginRight: '8px' }}>

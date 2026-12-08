@@ -1857,7 +1857,7 @@ export default function OrdersPage() {
       
       return matchesSearch && matchesStatus && matchesProject && matchesClient && matchesPm && matchesPaymentStatus && matchesDate;
     });
-  }, [allOrders, debouncedSearchQuery, filterStatus, projectFilterKey, clientFilter, pmFilter, paymentStatusFilter, startDate, endDate, subOrdersByParent]);
+  }, [allOrders, debouncedSearchQuery, filterStatus, projectFilterKey, clientFilter, pmFilter, paymentStatusFilter, startDate, endDate, subOrdersByParent, includeLeadDrafts]);
 
   // Primary rows for the ledger: master orders + orphan sub-orders (if any)
   const topLevelOrders = useMemo(() => {
@@ -4162,6 +4162,16 @@ export default function OrdersPage() {
                     >
                       <ArrowLeft size={13} /> Back to Ledger
                     </button>
+                    {(location.state?.fromLeadId || activeOrder?.is_lead) && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        style={{ color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff', fontWeight: 600 }}
+                        onClick={() => navigate('/leads', { state: { openLeadId: location.state?.fromLeadId || activeOrder?.lead_id } })}
+                      >
+                        <ArrowLeft size={13} /> Back to Lead
+                      </button>
+                    )}
                     <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', background: '#f1f5f9', color: '#475569', padding: '3px 8px', borderRadius: '4px', fontWeight: 700, border: '1px solid #e2e8f0' }}>
                       ORDER & BOQ WORKSPACE
                     </span>
