@@ -4192,12 +4192,12 @@ export default function OrdersPage() {
                     >
                       <ArrowLeft size={13} /> Back to Ledger
                     </button>
-                    {(location.state?.fromLeadId || activeOrder?.is_lead) && (
+                    {(location.state?.fromLeadId || currentOrderObj?.is_lead) && (
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost"
                         style={{ color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff', fontWeight: 600 }}
-                        onClick={() => navigate('/leads', { state: { openLeadId: location.state?.fromLeadId || activeOrder?.lead_id } })}
+                        onClick={() => navigate('/leads', { state: { openLeadId: location.state?.fromLeadId || currentOrderObj?.lead_id } })}
                       >
                         <ArrowLeft size={13} /> Back to Lead
                       </button>
