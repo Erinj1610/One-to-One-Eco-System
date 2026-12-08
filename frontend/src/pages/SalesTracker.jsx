@@ -6359,6 +6359,43 @@ export default function SalesTracker() {
                                 Stock on Hand: {totalStockOnHand} / {totalMasterQty} total
                               </span>
                             )}
+                            {activeTab === 'purchasing' && currentSelectedOrder && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{
+                                  height: '26px',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  padding: '0 10px',
+                                  borderRadius: '6px',
+                                  cursor: 'pointer',
+                                  background: currentSelectedOrder.stock_checked ? '#dcfce7' : '#ffffff',
+                                  color: currentSelectedOrder.stock_checked ? '#16a34a' : '#0f172a',
+                                  border: currentSelectedOrder.stock_checked ? '1px solid #86efac' : '1px solid #cbd5e1',
+                                }}
+                                onClick={async () => {
+                                  const po = currentSelectedOrder.po_number || currentSelectedOrder.id;
+                                  const nextVal = !currentSelectedOrder.stock_checked;
+                                  try {
+                                    const res = await fetch(`${API_BASE}/api/workspace/orders/${encodeURIComponent(po)}/stock-checked`, {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ stock_checked: nextVal, checked_by: user?.name || user?.email || 'Team' }),
+                                    });
+                                    if (res.ok) {
+                                      currentSelectedOrder.stock_checked = nextVal;
+                                      if (refreshData) refreshData();
+                                      alert(nextVal ? `Order ${po} marked as Stock Checked! Purchasing has been notified.` : `Order ${po} unmarked from Stock Checked.`);
+                                    }
+                                  } catch (err) {
+                                    alert('Failed to update stock checked status');
+                                  }
+                                }}
+                              >
+                                {currentSelectedOrder.stock_checked ? '✓ Stock Checked (Ready for Purchasing)' : 'Mark Stock Checked ✓'}
+                              </button>
+                            )}
                           </h4>
                           
                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>

@@ -44,6 +44,7 @@ const DebtorsForecastHub = lazyWithRetry(() => import('./pages/DebtorsForecastHu
 const MyWorkspace = lazyWithRetry(() => import('./pages/MyWorkspace'));
 
 const CrmPage = lazyWithRetry(() => import('./pages/CrmPage'));
+const LeadsPage = lazyWithRetry(() => import('./pages/LeadsPage'));
 const PipelinePage = lazyWithRetry(() => import('./pages/PipelinePage'));
 const TimePage = lazyWithRetry(() => import('./pages/TimePage'));
 const ProductsPage = lazyWithRetry(() => import('./pages/ProductsPage'));
@@ -128,9 +129,11 @@ function AppInner({ devBypass, setDevBypass }) {
             <Route path="tracker" element={<PermissionRoute module="Design tracker"><DesignTracker /></PermissionRoute>} />
             <Route path="projects" element={<PermissionRoute module="Projects"><ProjectList /></PermissionRoute>} />
             <Route path="projects/:id" element={<PermissionRoute module="Projects"><ProjectManagement /></PermissionRoute>} />
+            <Route path="projects/*" element={<PermissionRoute module="Projects"><ProjectManagement /></PermissionRoute>} />
             <Route path="designfee" element={<PermissionRoute module="Design fee"><DesignFeePage /></PermissionRoute>} />
             <Route path="design" element={<PermissionRoute module="Design fee"><DesignPage /></PermissionRoute>} />
             <Route path="crm" element={<PermissionRoute module="CRM"><CrmPage /></PermissionRoute>} />
+            <Route path="leads" element={<PermissionRoute module="Pipeline"><LeadsPage /></PermissionRoute>} />
             <Route path="pipeline" element={<PermissionRoute module="Pipeline"><PipelinePage /></PermissionRoute>} />
             <Route path="sales-tracker" element={<PermissionRoute module="Pipeline"><SalesTracker /></PermissionRoute>} />
             <Route path="debtors-hub" element={<PermissionRoute module="Pipeline"><DebtorsForecastHub /></PermissionRoute>} />

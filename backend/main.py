@@ -33,6 +33,8 @@ from routes.technical_pack import router as technical_pack_router
 from routes.management_ai import router as management_ai_router, public_router as management_ai_public_router
 from routes.logistics import router as logistics_router, public_router as logistics_public_router
 from routes.reports import router as reports_router, public_router as reports_public_router
+from routes.leads import router as leads_router
+from routes.workspace import router as workspace_router
 import services.firebase_auth
 
 app = FastAPI(title="One to One Eco System API")
@@ -118,6 +120,8 @@ app.include_router(logistics_public_router, prefix="/api", tags=["logistics"])
 app.include_router(logistics_router, prefix="/api", tags=["logistics"], dependencies=[Depends(verify_firebase_token)])
 app.include_router(reports_public_router, prefix="/api/reports", tags=["reports"])
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"], dependencies=[Depends(verify_firebase_token)])
+app.include_router(leads_router, prefix="/api/leads", tags=["leads"])
+app.include_router(workspace_router, prefix="/api/workspace", tags=["workspace"])
 
 # Mount uploads static directory
 from fastapi.staticfiles import StaticFiles
@@ -138,6 +142,29 @@ def init_db():
                     o_cols = [c['name'] for c in insp.get_columns('orders')]
                     if 'vat_percentage' not in o_cols:
                         quick_conn.execute(text("ALTER TABLE orders ADD COLUMN vat_percentage FLOAT DEFAULT 15.0;"))
+                        quick_conn.commit()
+                    if 'is_lead' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_lead BOOLEAN DEFAULT FALSE;"))
+                        quick_conn.commit()
+                    if 'lead_id' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS lead_id INTEGER;"))
+                        quick_conn.commit()
+                    if 'stock_checked' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_checked BOOLEAN DEFAULT FALSE;"))
+                        quick_conn.commit()
+                    if 'stock_checked_by' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_checked_by VARCHAR;"))
+                        quick_conn.commit()
+                    if 'stock_checked_at' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_checked_at VARCHAR;"))
+                        quick_conn.commit()
+                if 'design_fees' in insp.get_table_names():
+                    df_cols = [c['name'] for c in insp.get_columns('design_fees')]
+                    if 'is_lead' not in df_cols:
+                        quick_conn.execute(text("ALTER TABLE design_fees ADD COLUMN IF NOT EXISTS is_lead BOOLEAN DEFAULT FALSE;"))
+                        quick_conn.commit()
+                    if 'lead_id' not in df_cols:
+                        quick_conn.execute(text("ALTER TABLE design_fees ADD COLUMN IF NOT EXISTS lead_id INTEGER;"))
                         quick_conn.commit()
                 if 'order_items' in insp.get_table_names():
                     oi_cols_dict = {c['name']: c for c in insp.get_columns('order_items')}
@@ -181,6 +208,31 @@ def init_db():
                         quick_conn.execute(text("ALTER TABLE palladium_po_lines ADD COLUMN line_eta VARCHAR;"))
                         quick_conn.commit()
                         print("Database migration: ensured 'line_eta' column exists on 'palladium_po_lines' table.")
+                if 'leads' in insp.get_table_names():
+                    lead_cols = [c['name'] for c in insp.get_columns('leads')]
+                    for col_name, col_def in [
+                        ("prospect_name", "VARCHAR"), ("prospect_company", "VARCHAR"),
+                        ("prospect_email", "VARCHAR"), ("prospect_phone", "VARCHAR"),
+                        ("prospect_type", "VARCHAR DEFAULT 'Private'"), ("prospect_city", "VARCHAR"),
+                        ("offering", "VARCHAR"), ("sqm", "FLOAT DEFAULT 0.0"),
+                        ("landscape_sqm", "FLOAT DEFAULT 0.0"), ("site_location", "VARCHAR"),
+                        ("target_start_date", "VARCHAR"), ("start_design_date", "VARCHAR"),
+                        ("start_order_date", "VARCHAR"), ("expected_close_date", "VARCHAR"),
+                        ("source", "VARCHAR"), ("owner_name", "VARCHAR"), ("owner_email", "VARCHAR"),
+                        ("estimate_mode", "VARCHAR DEFAULT 'manual'"), ("has_draft_design_fee", "BOOLEAN DEFAULT FALSE"),
+                        ("draft_design_fee", "JSON"), ("order_mode", "VARCHAR DEFAULT 'estimate'"),
+                        ("draft_order", "JSON"), ("design_fee_id", "INTEGER"),
+                        ("order_id", "INTEGER"), ("order_po_number", "VARCHAR"),
+                        ("design_fee_value", "FLOAT DEFAULT 0.0"), ("probability", "INTEGER DEFAULT 10"),
+                        ("quote_reference", "VARCHAR"), ("next_action", "VARCHAR"),
+                        ("next_follow_up_date", "VARCHAR"), ("activities", "JSON DEFAULT '[]'"),
+                        ("converted_client_id", "INTEGER"), ("converted_project_id", "INTEGER"),
+                        ("converted_project_key", "VARCHAR"), ("converted_at", "VARCHAR"),
+                        ("created_at", "VARCHAR"), ("updated_at", "VARCHAR"),
+                    ]:
+                        if col_name not in lead_cols:
+                            quick_conn.execute(text(f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {col_name} {col_def};"))
+                    quick_conn.commit()
         except Exception as quick_err:
             print(f"Quick migration notice: {quick_err}")
 
@@ -297,6 +349,49 @@ def init_db():
                         print("Database migration: ensured 'line_eta' column exists on 'palladium_po_lines' table.")
                 except Exception as po_err:
                     print(f"reference/line_eta migration notice: {po_err}")
+
+                # Migrate leads table to ensure all new Lead module columns exist
+                try:
+                    if inspector.has_table('leads'):
+                        lead_cols = [c['name'] for c in inspector.get_columns('leads')]
+                        lead_migrations = [
+                            ("prospect_name", "VARCHAR"),
+                            ("prospect_company", "VARCHAR"),
+                            ("prospect_email", "VARCHAR"),
+                            ("prospect_phone", "VARCHAR"),
+                            ("prospect_type", "VARCHAR DEFAULT 'Private'"),
+                            ("prospect_city", "VARCHAR"),
+                            ("offering", "VARCHAR"),
+                            ("sqm", "FLOAT DEFAULT 0.0"),
+                            ("landscape_sqm", "FLOAT DEFAULT 0.0"),
+                            ("site_location", "VARCHAR"),
+                            ("target_start_date", "VARCHAR"),
+                            ("expected_close_date", "VARCHAR"),
+                            ("source", "VARCHAR"),
+                            ("owner_name", "VARCHAR"),
+                            ("owner_email", "VARCHAR"),
+                            ("estimate_mode", "VARCHAR DEFAULT 'manual'"),
+                            ("design_fee_id", "INTEGER"),
+                            ("design_fee_value", "FLOAT DEFAULT 0.0"),
+                            ("probability", "INTEGER DEFAULT 10"),
+                            ("quote_reference", "VARCHAR"),
+                            ("next_action", "VARCHAR"),
+                            ("next_follow_up_date", "VARCHAR"),
+                            ("activities", "JSON DEFAULT '[]'"),
+                            ("converted_client_id", "INTEGER"),
+                            ("converted_project_id", "INTEGER"),
+                            ("converted_project_key", "VARCHAR"),
+                            ("converted_at", "VARCHAR"),
+                            ("created_at", "VARCHAR"),
+                            ("updated_at", "VARCHAR"),
+                        ]
+                        for col_name, col_def in lead_migrations:
+                            if col_name not in lead_cols:
+                                conn.execute(text(f"ALTER TABLE leads ADD COLUMN {col_name} {col_def};"))
+                        conn.commit()
+                        print("Database migration: verified 'leads' columns.")
+                except Exception as lead_err:
+                    print(f"leads columns migration notice: {lead_err}")
                 
                 # Migrate template_configs table to ensure docx_binary exists
                 try:

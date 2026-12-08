@@ -11,6 +11,7 @@ import {
   Calendar, Clock, Play, TrendingDown, Calculator
 } from 'lucide-react';
 import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
+import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import DesignFeeBuilder from './projects/DesignFeeBuilder';
 
 const PHI_ADVISORIES = {
@@ -172,6 +173,7 @@ export default function DesignPage() {
 
   const [filterStatus, setFilterStatus] = useState('All');
   const [projectFilterKey, setProjectFilterKey] = useState('All');
+  const [includeLeadDrafts, setIncludeLeadDrafts] = useState(false);
 
   // Date Filter States
   const [datePreset, setDatePreset] = useState('All Time');
@@ -315,10 +317,13 @@ export default function DesignPage() {
     }
   }, [location.state, allFees]);
 
-  // Filter design fees by Date Preset/Range
+  // Filter design fees by Date Preset/Range and Lead Draft toggle
   const dateFilteredFees = useMemo(() => {
-    return allFees.filter(f => isDateInRange(f.date || f.projectStart));
-  }, [allFees, startDate, endDate]);
+    return allFees.filter(f => {
+      if (!includeLeadDrafts && f.is_lead) return false;
+      return isDateInRange(f.date || f.projectStart);
+    });
+  }, [allFees, startDate, endDate, includeLeadDrafts]);
 
   // Dynamic KPI Metrics calculations (All, Pending, Active, Complete)
   const kpis = useMemo(() => {
@@ -748,222 +753,197 @@ export default function DesignPage() {
       {/* HEADER BANNER */}
       {selectedFeeId === null ? (
         <div style={{ width: '100%' }}>
-          <div className="card" style={{ marginBottom: '16px', background: 'var(--bg-primary)' }}>
-            <div className="card-body" style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div className="av-md" style={{ background: 'rgba(24, 95, 165, 0.1)', color: 'var(--text-info)' }}>
-                  <Calculator size={18} />
-                </div>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>Standalone {getModuleName('design', 'Design')} Fees & CAD Module</h2>
-                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Central Design Fee Calculator & Deliverables Workspace.</div>
-                </div>
+          {/* PAGE HEADER (Matches ProjectList / OrdersPage / LeadsPage) */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a' }}>
+                {getModuleName('design', 'Design')} Fees & Deliverables
+              </h2>
+              <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                Central Design Fee Calculator, milestone billing & deliverables workspace.
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0' }}>
+                {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
+                  <button
+                    key={preset}
+                    onClick={() => applyPreset(preset)}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '4px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      background: datePreset === preset ? '#ffffff' : 'transparent',
+                      color: datePreset === preset ? '#0f172a' : '#64748b',
+                      boxShadow: datePreset === preset ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+                    }}
+                  >
+                    {preset}
+                  </button>
+                ))}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                {/* Date Filters */}
-                <div style={{ display: 'flex', background: 'var(--bg-secondary)', borderRadius: '6px', padding: '2px', border: '0.5px solid var(--border)' }}>
-                  {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
-                    <button
-                      key={preset}
-                      onClick={() => applyPreset(preset)}
-                      className={`btn btn-sm ${datePreset === preset ? 'btn-primary' : 'btn-ghost'}`}
-                      style={{ border: 'none', background: datePreset === preset ? 'var(--text-info)' : 'none', color: datePreset === preset ? 'white' : 'var(--text-secondary)' }}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Custom Date Inputs */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', borderLeft: '1px solid var(--border)', paddingLeft: '8px' }}>
-                  <Calendar size={13} color="var(--text-tertiary)" />
-                  <input
-                    type="date"
-                    className="form-control"
-                    style={{ width: '125px', padding: '3px 8px', fontSize: '11px' }}
-                    value={startDate}
-                    onChange={e => { setStartDate(e.target.value); setDatePreset('Custom'); }}
-                  />
-                  <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>to</span>
-                  <input
-                    type="date"
-                    className="form-control"
-                    style={{ width: '125px', padding: '3px 8px', fontSize: '11px' }}
-                    value={endDate}
-                    onChange={e => { setEndDate(e.target.value); setDatePreset('Custom'); }}
-                  />
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <input
+                  type="date"
+                  className="form-control"
+                  style={{ width: '122px', padding: '4px 8px', fontSize: '11.5px', height: '32px' }}
+                  value={startDate}
+                  onChange={e => { setStartDate(e.target.value); setDatePreset('Custom'); }}
+                />
+                <span style={{ fontSize: '11px', color: '#64748b' }}>to</span>
+                <input
+                  type="date"
+                  className="form-control"
+                  style={{ width: '122px', padding: '4px 8px', fontSize: '11.5px', height: '32px' }}
+                  value={endDate}
+                  onChange={e => { setEndDate(e.target.value); setDatePreset('Custom'); }}
+                />
               </div>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setShowCreateModal(true)}
+              >
+                <Plus size={14} /> Create Design Fee
+              </button>
             </div>
           </div>
 
-          {/* KPI STATS GRID */}
-          <div className="stat-grid stat-grid-4" style={{ marginBottom: '20px' }}>
-            <div 
-              className={`stat clickable hover-scale ${activeKpiFilter === 'all' ? 'active-filter' : ''}`}
-              onClick={() => setActiveKpiFilter(activeKpiFilter === 'all' ? null : 'all')}
-              style={{ border: activeKpiFilter === 'all' ? '2.5px solid var(--text-info)' : '1px solid var(--border)', cursor: 'pointer', background: 'var(--bg-primary)', transition: 'all 0.2s', padding: '16px', borderRadius: '12px' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>All Design Fees</span>
-                <Layers size={14} color="var(--text-info)" />
-              </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {kpis.all.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
-              </div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-info)', marginTop: '4px' }}>
-                R {formatNum2(kpis.all.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
-              </div>
-              <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {formatNum2(kpis.all.paid)}</strong></span>
-                <span>Outstanding: <strong>R {formatNum2(kpis.all.outstanding)}</strong></span>
-              </div>
-            </div>
-
-            <div 
-              className={`stat clickable hover-scale ${activeKpiFilter === 'pending' ? 'active-filter' : ''}`}
-              onClick={() => setActiveKpiFilter(activeKpiFilter === 'pending' ? null : 'pending')}
-              style={{ border: activeKpiFilter === 'pending' ? '2.5px solid var(--text-warning)' : '1px solid var(--border)', cursor: 'pointer', background: 'var(--bg-primary)', transition: 'all 0.2s', padding: '16px', borderRadius: '12px' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Pending Design</span>
-                <Clock size={14} color="var(--text-warning)" />
-              </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {kpis.pending.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
-              </div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-warning)', marginTop: '4px' }}>
-                R {formatNum2(kpis.pending.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
-              </div>
-              <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {formatNum2(kpis.pending.paid)}</strong></span>
-                <span>Outstanding: <strong>R {formatNum2(kpis.pending.outstanding)}</strong></span>
-              </div>
-            </div>
-
-            <div 
-              className={`stat clickable hover-scale ${activeKpiFilter === 'active' ? 'active-filter' : ''}`}
-              onClick={() => setActiveKpiFilter(activeKpiFilter === 'active' ? null : 'active')}
-              style={{ border: activeKpiFilter === 'active' ? '2.5px solid var(--text-success)' : '1px solid var(--border)', cursor: 'pointer', background: 'var(--bg-primary)', transition: 'all 0.2s', padding: '16px', borderRadius: '12px' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Active Design</span>
-                <Play size={14} color="var(--text-success)" />
-              </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {kpis.active.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
-              </div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-success)', marginTop: '4px' }}>
-                R {formatNum2(kpis.active.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
-              </div>
-              <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {formatNum2(kpis.active.paid)}</strong></span>
-                <span>Outstanding: <strong>R {formatNum2(kpis.active.outstanding)}</strong></span>
-              </div>
-            </div>
-
-            <div 
-              className={`stat clickable hover-scale ${activeKpiFilter === 'complete' ? 'active-filter' : ''}`}
-              onClick={() => setActiveKpiFilter(activeKpiFilter === 'complete' ? null : 'complete')}
-              style={{ border: activeKpiFilter === 'complete' ? '2.5px solid var(--text-muted)' : '1px solid var(--border)', cursor: 'pointer', background: 'var(--bg-primary)', transition: 'all 0.2s', padding: '16px', borderRadius: '12px' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Complete Design</span>
-                <CheckCircle size={14} color="var(--text-muted)" />
-              </div>
-              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {kpis.complete.qty} <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Qty</span>
-              </div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-muted)', marginTop: '4px' }}>
-                R {formatNum2(kpis.complete.value)} <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-tertiary)' }}>Val</span>
-              </div>
-              <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>Paid: <strong>R {formatNum2(kpis.complete.paid)}</strong></span>
-                <span>Outstanding: <strong>R {formatNum2(kpis.complete.outstanding)}</strong></span>
-              </div>
-            </div>
-          </div>
-
-          {/* LEDGER OVERVIEW LIST */}
-          <div className="card" style={{ border: '1.5px solid var(--border)' }}>
-            <div className="card-body" style={{ padding: '20px' }}>
-              
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-                <div style={{ display: 'flex', gap: '10px', flex: 1, minWidth: '300px' }}>
-                  <div style={{ position: 'relative', width: '100%', maxWidth: '360px' }}>
-                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-tertiary)' }} />
-                    <input 
-                      type="text"
-                      placeholder="Search by fee ref, project name, or sub-fee title..."
-                      className="form-control"
-                      style={{ paddingLeft: '32px', fontSize: '13px', height: '34px' }}
-                      value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
-                    />
-                  </div>
-                  
-                  <select 
-                    className="form-control"
-                    style={{ width: '150px', height: '34px', fontSize: '13px' }}
-                    value={filterStatus}
-                    onChange={e => setFilterStatus(e.target.value)}
-                  >
-                    <option value="All">All Statuses</option>
-                    <option value="Draft">Draft</option>
-                    <option value="In Review">In Review</option>
-                    <option value="Approved">Approved</option>
-                  </select>
-
-                  <select 
-                    className="form-control"
-                    style={{ width: '200px', height: '34px', fontSize: '13px' }}
-                    value={projectFilterKey}
-                    onChange={e => setProjectFilterKey(e.target.value)}
-                  >
-                    <option value="All">All Linked Projects</option>
-                    {Object.values(projects).map(p => (
-                      <option key={p.key} value={p.key}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <button 
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ height: '34px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '0 16px', background: 'var(--text-info)', borderColor: 'var(--text-info)', color: '#fff' }}
-                  onClick={() => setShowCreateModal(true)}
+          {/* KPI STATS GRID (Matches ProjectList / LeadsPage exact white card style) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+            {[
+              { id: 'all', label: 'ALL DESIGN FEES', data: kpis.all, icon: Layers, iconColor: '#2563eb' },
+              { id: 'pending', label: 'PENDING DESIGN', data: kpis.pending, icon: Clock, iconColor: '#d97706' },
+              { id: 'active', label: 'ACTIVE DESIGN', data: kpis.active, icon: Play, iconColor: '#16a34a' },
+              { id: 'complete', label: 'COMPLETE DESIGN', data: kpis.complete, icon: CheckCircle, iconColor: '#64748b' },
+            ].map(card => {
+              const Icon = card.icon;
+              const isSelected = activeKpiFilter === card.id;
+              return (
+                <div
+                  key={card.id}
+                  className="clickable"
+                  onClick={() => setActiveKpiFilter(isSelected ? null : card.id)}
+                  style={{
+                    background: '#ffffff',
+                    padding: '16px 18px',
+                    borderRadius: '12px',
+                    border: isSelected ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                    boxShadow: isSelected ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
                 >
-                  <Plus size={14} /> Create Design Fee
-                </button>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                      {card.label}
+                    </span>
+                    <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon size={14} color={card.iconColor} />
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                    R {formatNum2(card.data.value)}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{card.data.qty} fees • Paid: R {formatNum2(card.data.paid)}</span>
+                    <span>Out: R {formatNum2(card.data.outstanding)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* INTEGRATED DESIGN FEE DIRECTORY CARD */}
+          <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
+            {/* TIER 1: TOP FILTER TOOLBAR */}
+            <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', background: 'var(--bg-primary)', display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '10px', flex: 1, minWidth: '300px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', width: '100%', maxWidth: '340px' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-tertiary)' }} />
+                  <input 
+                    type="search"
+                    placeholder="Search DF#, project, or design fee title..."
+                    className="form-control"
+                    style={{ paddingLeft: '32px', fontSize: '13px', height: '34px' }}
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                  />
+                </div>
+
+                {activeKpiFilter && (
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => setActiveKpiFilter(null)}
+                    style={{ fontSize: '11px', color: 'var(--text-danger)', height: '34px' }}
+                  >
+                    Clear Filter ({activeKpiFilter})
+                  </button>
+                )}
+
+                <SearchableFilterDropdown
+                  value={filterStatus === 'All' ? 'All Statuses' : filterStatus}
+                  onChange={val => setFilterStatus(val === 'All Statuses' ? 'All' : val)}
+                  options={['Draft', 'In Review', 'Approved', 'Cancelled']}
+                  allLabel="All Statuses"
+                  width="145px"
+                />
+
+                <select
+                  className="form-control"
+                  style={{ width: '200px', height: '34px', fontSize: '12.5px' }}
+                  value={projectFilterKey}
+                  onChange={e => setProjectFilterKey(e.target.value)}
+                >
+                  <option value="All">All Linked Projects</option>
+                  {Object.values(projects).filter(p => !p.isLeadProject && !String(p.key || '').startsWith('lead-')).map(p => (
+                    <option key={p.key} value={p.key}>{p.name}</option>
+                  ))}
+                </select>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b', cursor: 'pointer', userSelect: 'none' }}>
+                  <input type="checkbox" checked={includeLeadDrafts} onChange={e => setIncludeLeadDrafts(e.target.checked)} />
+                  Include Lead Drafts
+                </label>
               </div>
 
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Showing <strong>{filteredFees.length}</strong> design fees
+              </div>
+            </div>
 
-              {/* TABLE */}
-              <div style={{ overflowX: 'auto' }}>
-                <table className="table" style={{ margin: 0, fontSize: '12.5px' }}>
-                  <thead>
-                    <tr>
-                      <th>DF#</th>
-                      <th>Design Fee Name</th>
-                      <th>Project Name</th>
-                      <th>Client Name</th>
-                      <th>Design Value Ex. Vat</th>
-                      <th>Amount Paid</th>
-                      <th>Amount Outstanding</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'center' }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredFees.map(f => (
-                      <tr key={f.id} className="clickable" onClick={() => handleOpenWorkspace(f)}>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--text-info)', display: 'flex', alignItems: 'center', gap: '6px' }} onClick={e => e.stopPropagation()}>
-                          <span className="btn-link" style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => handleOpenWorkspace(f)}>{f.id}</span>
+            {/* FULL-BLEED TABLE */}
+            <div style={{ overflowX: 'auto' }}>
+              <table className="table" style={{ margin: 0, fontSize: '12.5px' }}>
+                <thead>
+                  <tr>
+                    <th>DF#</th>
+                    <th>Design Fee Name</th>
+                    <th>Project Name</th>
+                    <th>Client Name</th>
+                    <th style={{ textAlign: 'right' }}>Design Value Ex. VAT</th>
+                    <th style={{ textAlign: 'right' }}>Amount Paid</th>
+                    <th style={{ textAlign: 'right' }}>Amount Outstanding</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredFees.map(f => (
+                    <tr key={f.id} className="clickable" onClick={() => handleOpenWorkspace(f)}>
+                      <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }} onClick={e => e.stopPropagation()}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => handleOpenWorkspace(f)}>{f.id}</span>
                           {isAdmin && (
                             <button
                               className="btn btn-ghost btn-sm"
-                              style={{ padding: '2px 4px', height: '20px', border: '1px solid var(--border)', fontSize: '9px', display: 'inline-flex', alignItems: 'center', gap: '2px', background: 'var(--bg-secondary)' }}
+                              style={{ padding: '2px 5px', height: '20px', fontSize: '9.5px' }}
                               title="Link / Shift Project or Client"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -975,50 +955,49 @@ export default function DesignPage() {
                               <Layers size={10} /> Link
                             </button>
                           )}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>{f.name}</td>
-                        <td style={{ fontWeight: 500, color: 'var(--text-info)', cursor: 'pointer', textDecoration: 'underline' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${f.projectKey}`); }}>{f.projectName}</td>
-                        <td style={{ color: 'var(--text-info)', cursor: 'pointer', textDecoration: 'underline' }} onClick={(e) => { e.stopPropagation(); navigate('/crm', { state: { selectedClientName: f.projectClient } }); }}>{f.projectClient}</td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                          R {formatNum2((f.feeValue || 0))}
-                        </td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-success)' }}>
-                          R {formatNum2((f.paid || 0))}
-                        </td>
-                        <td style={{ fontWeight: 600, color: (f.outstanding || 0) > 0 ? 'var(--text-warning)' : 'var(--text-tertiary)' }}>
-                          R {formatNum2((f.outstanding || 0))}
-                        </td>
-                        <td>
-                          <span className={`badge ${statusColor[f.status] || 'b-default'}`}>{f.status}</span>
-                        </td>
-                        <td style={{ textAlign: 'center' }} onClick={e => e.stopPropagation()}>
-                          {f.status !== 'Cancelled' && (
-                            <button 
-                              className="btn btn-ghost btn-sm" 
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-danger)', border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.02)' }}
-                              onClick={() => setCancelModalItem({
-                                feeId: f.id,
-                                projectKey: f.projectKey,
-                                clientName: f.projectClient
-                              })}
-                            >
-                              <TrendingDown size={13} /> Cancel
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {filteredFees.length === 0 && (
-                      <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-tertiary)' }}>
-                          No active design sub-fees found within range.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
+                        </div>
+                      </td>
+                      <td style={{ fontWeight: 600, color: '#0f172a' }}>{f.name}</td>
+                      <td style={{ fontWeight: 500, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline' }} onClick={(e) => { e.stopPropagation(); navigate(`/projects/${f.projectKey}`); }}>{f.projectName}</td>
+                      <td style={{ color: '#2563eb', cursor: 'pointer', textDecoration: 'underline' }} onClick={(e) => { e.stopPropagation(); navigate('/crm', { state: { selectedClientName: f.projectClient } }); }}>{f.projectClient}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>
+                        R {formatNum2((f.feeValue || 0))}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: '#16a34a' }}>
+                        R {formatNum2((f.paid || 0))}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 600, fontFamily: 'monospace', color: (f.outstanding || 0) > 0 ? '#d97706' : '#64748b' }}>
+                        R {formatNum2((f.outstanding || 0))}
+                      </td>
+                      <td>
+                        <span className={`badge ${statusColor[f.status] || 'b-default'}`}>{f.status}</span>
+                      </td>
+                      <td style={{ textAlign: 'center' }} onClick={e => e.stopPropagation()}>
+                        {f.status !== 'Cancelled' && (
+                          <button 
+                            className="btn btn-ghost btn-sm" 
+                            style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                            onClick={() => setCancelModalItem({
+                              feeId: f.id,
+                              projectKey: f.projectKey,
+                              clientName: f.projectClient
+                            })}
+                          >
+                            <TrendingDown size={13} /> Cancel
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredFees.length === 0 && (
+                    <tr>
+                      <td colSpan={9} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                        No active design fees found within range.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
           <CollapsibleAlertSidebar 
@@ -1042,13 +1021,25 @@ export default function DesignPage() {
         /* DESIGN FEE CALCULATOR WORKSPACE */
         <div style={{ width: '100%', marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <button 
-              className="btn btn-ghost btn-sm" 
-              style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}
-              onClick={() => setSelectedFeeId(null)}
-            >
-              <ArrowLeft size={14} /> Back to Ledger
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button 
+                className="btn btn-ghost btn-sm" 
+                style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}
+                onClick={() => setSelectedFeeId(null)}
+              >
+                <ArrowLeft size={14} /> Back to Ledger
+              </button>
+              {(location.state?.fromLeadId || activeFeeObject?.is_lead) && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff', fontWeight: 600 }}
+                  onClick={() => navigate('/leads', { state: { openLeadId: location.state?.fromLeadId || activeFeeObject?.lead_id } })}
+                >
+                  <ArrowLeft size={14} /> Back to Lead
+                </button>
+              )}
+            </div>
             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Design Fee Setup Workspace</h2>
           </div>
           <DesignFeeBuilder 

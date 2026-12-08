@@ -41,6 +41,7 @@ export default function AppLayout() {
   const pathToModuleId = {
     '/dashboard': 'dashboard',
     '/crm': 'crm',
+    '/leads': 'leads',
     '/pipeline': 'pipeline',
     '/sales-tracker': 'sales_tracker',
     '/tracker': 'tracker',

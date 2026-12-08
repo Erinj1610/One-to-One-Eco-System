@@ -1201,6 +1201,7 @@ export function StoreProvider({ children }) {
     { id: 'workspace', label: 'My Workspace', icon: 'Inbox', path: '/workspace', sectionId: 'general', visible: true, order: -1 },
     { id: 'dashboard', label: 'Dashboard', icon: 'Home', path: '/dashboard', sectionId: 'general', visible: true, order: 0 },
     { id: 'crm', label: 'CRM', icon: 'Users', path: '/crm', sectionId: 'clients_sales', visible: true, order: 1 },
+    { id: 'leads', label: 'Leads', icon: 'UserPlus', path: '/leads', sectionId: 'projects_sec', visible: true, order: 1.5 },
     { id: 'projects', label: 'Projects', icon: 'Layout', path: '/projects', sectionId: 'projects_sec', visible: true, order: 2 },
     { id: 'design', label: 'Design', icon: 'Calculator', path: '/design', sectionId: 'projects_sec', visible: true, order: 3 },
     { id: 'orders', label: 'Orders', icon: 'ClipboardList', path: '/orders', sectionId: 'projects_sec', visible: true, order: 4 },

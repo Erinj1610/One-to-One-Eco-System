@@ -1705,6 +1705,8 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
         is_sub_order=True,
         sub_order_index=next_idx,
         phase_name=phase_clean,
+        is_lead=bool(getattr(master_order, 'is_lead', False)),
+        lead_id=getattr(master_order, 'lead_id', None),
         client_name=master_order.client_name,
         client_company=master_order.client_company,
         client_contact=master_order.client_contact,
@@ -1889,6 +1891,13 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
             sub_total_value += alloc_qty * float(master_item.unit_retail or 0.0)
             sub_items_count += alloc_qty
             allocated_master_items.append(split_m_id)
+
+    if len(created_sub_items) == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail="No eligible unallocated items were found to allocate. Please save the Master Order first or select unallocated items."
+        )
 
     # Remap parent_item_id on newly created sub-order and split items
     for s_it in created_sub_items:
