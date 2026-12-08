@@ -301,6 +301,9 @@ class Order(Base):
     order_date = Column(String, nullable=True)
     is_lead = Column(Boolean, default=False)
     lead_id = Column(Integer, nullable=True)
+    stock_checked = Column(Boolean, default=False)
+    stock_checked_by = Column(String, nullable=True)
+    stock_checked_at = Column(String, nullable=True)
     quotation_sent_date = Column(String, nullable=True)
     pf_date = Column(String, nullable=True)
 

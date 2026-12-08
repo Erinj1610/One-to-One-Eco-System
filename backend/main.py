@@ -34,6 +34,7 @@ from routes.management_ai import router as management_ai_router, public_router a
 from routes.logistics import router as logistics_router, public_router as logistics_public_router
 from routes.reports import router as reports_router, public_router as reports_public_router
 from routes.leads import router as leads_router
+from routes.workspace import router as workspace_router
 import services.firebase_auth
 
 app = FastAPI(title="One to One Eco System API")
@@ -120,6 +121,7 @@ app.include_router(logistics_router, prefix="/api", tags=["logistics"], dependen
 app.include_router(reports_public_router, prefix="/api/reports", tags=["reports"])
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"], dependencies=[Depends(verify_firebase_token)])
 app.include_router(leads_router, prefix="/api/leads", tags=["leads"])
+app.include_router(workspace_router, prefix="/api/workspace", tags=["workspace"])
 
 # Mount uploads static directory
 from fastapi.staticfiles import StaticFiles
@@ -146,6 +148,15 @@ def init_db():
                         quick_conn.commit()
                     if 'lead_id' not in o_cols:
                         quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS lead_id INTEGER;"))
+                        quick_conn.commit()
+                    if 'stock_checked' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_checked BOOLEAN DEFAULT FALSE;"))
+                        quick_conn.commit()
+                    if 'stock_checked_by' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_checked_by VARCHAR;"))
+                        quick_conn.commit()
+                    if 'stock_checked_at' not in o_cols:
+                        quick_conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_checked_at VARCHAR;"))
                         quick_conn.commit()
                 if 'design_fees' in insp.get_table_names():
                     df_cols = [c['name'] for c in insp.get_columns('design_fees')]

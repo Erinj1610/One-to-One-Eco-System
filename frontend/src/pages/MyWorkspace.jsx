@@ -1,555 +1,674 @@
-import React, { useState, useEffect } from 'react';
-import ClientPeekCard from '../components/common/ClientPeekCard';
-import TableViewOptions from '../components/common/TableViewOptions';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { useStore } from '../context/StoreContext';
-import { API_BASE } from '../api_config';
-import { 
-  Inbox, 
-  Clock, 
-  CheckCircle, 
-  AlertTriangle, 
-  ArrowRight, 
-  User, 
-  RefreshCw, 
-  Send, 
-  Compass, 
-  TrendingUp, 
-  ShoppingCart, 
-  Package, 
-  FileText, 
-  Truck, 
-  Search,
-  Filter,
-  Sparkles,
-  Layers
+import {
+  TrendingUp, CreditCard, PackageCheck, ShoppingCart, Boxes,
+  RefreshCw, ChevronDown, ChevronRight, ExternalLink, CheckCircle2,
+  AlertTriangle, Clock, Search
 } from 'lucide-react';
-import UniversalWorkflowBar from '../components/workflow/UniversalWorkflowBar';
+import { API_BASE } from '../api_config';
+import { useAuth } from '../context/AuthContext';
+import { formatNum2 } from '../utils/currency';
 
-const ICON_MAP = {
-  Compass: Compass,
-  TrendingUp: TrendingUp,
-  ShoppingCart: ShoppingCart,
-  Package: Package,
-  FileText: FileText,
-  Truck: Truck,
-  CheckCircle: CheckCircle,
-  Layers: Layers
-};
+const PERIODS = [
+  { id: 'week', label: 'This Week' },
+  { id: 'month', label: 'This Month' },
+  { id: 'next_4_weeks', label: 'Next 4 Weeks' },
+  { id: 'all', label: 'All Time' },
+];
+
+function KpiCard({ label, value, sub, icon: Icon, iconColor = '#2563eb', valueColor = '#0f172a', onClick, active }) {
+  return (
+    <div
+      className={onClick ? 'clickable' : ''}
+      onClick={onClick}
+      style={{
+        background: '#ffffff',
+        padding: '15px 18px',
+        borderRadius: '12px',
+        border: active ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+        boxShadow: active ? '0 2px 6px rgba(15,23,42,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+        cursor: onClick ? 'pointer' : 'default',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+          {label}
+        </span>
+        <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon size={14} color={iconColor} />
+        </div>
+      </div>
+      <div style={{ fontSize: '21px', fontWeight: 700, color: valueColor, fontFamily: 'monospace' }}>{value}</div>
+      {sub && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '5px' }}>{sub}</div>}
+    </div>
+  );
+}
+
+function LineItemsSubTable({ items = [], mode = 'default' }) {
+  if (!items || items.length === 0) {
+    return (
+      <div style={{ padding: '12px 20px', fontSize: '12px', color: '#64748b', background: '#f8fafc' }}>
+        No line items recorded on this order yet.
+      </div>
+    );
+  }
+  return (
+    <div style={{ padding: '10px 18px 14px', background: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+      <table className="table" style={{ margin: 0, fontSize: '11.5px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+        <thead>
+          <tr>
+            <th>1:1 Code</th>
+            <th>Item Code</th>
+            <th>Description</th>
+            <th style={{ textAlign: 'right' }}>Qty</th>
+            <th>Stock Status</th>
+            <th style={{ textAlign: 'right' }}>On Hand</th>
+            <th>PO Ref</th>
+            <th style={{ textAlign: 'right' }}>Ordered</th>
+            <th style={{ textAlign: 'right' }}>Received</th>
+            <th>ETA</th>
+            {mode === 'picking' ? <th style={{ textAlign: 'right' }}>Ready to Pick</th> : <th style={{ textAlign: 'right' }}>Line Value</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((it, idx) => (
+            <tr key={it.id || idx}>
+              <td style={{ fontFamily: 'monospace', color: '#475569' }}>{it.one_one_code || '—'}</td>
+              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{it.code || '—'}</td>
+              <td style={{ color: '#0f172a', maxWidth: '280px' }}>{it.description || '—'}</td>
+              <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{it.qty}</td>
+              <td><span className="badge b-default">{it.stock_status || '—'}</span></td>
+              <td style={{ textAlign: 'right', fontFamily: 'monospace', color: it.stock_available > 0 ? '#16a34a' : '#64748b', fontWeight: 600 }}>
+                {it.stock_available}
+              </td>
+              <td style={{ fontFamily: 'monospace', color: '#475569' }}>{it.po_ref || '—'}</td>
+              <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{it.po_qty_ordered}</td>
+              <td style={{ textAlign: 'right', fontFamily: 'monospace', color: it.received_qty > 0 ? '#16a34a' : '#64748b' }}>{it.received_qty}</td>
+              <td>
+                {it.eta_state === 'PAST_ETA' ? (
+                  <span className="badge b-danger">{it.eta} (Past ETA)</span>
+                ) : it.eta_state === 'RECEIVED' ? (
+                  <span className="badge b-success">Received</span>
+                ) : (
+                  <span style={{ color: '#475569' }}>{it.eta || '—'}</span>
+                )}
+              </td>
+              {mode === 'picking' ? (
+                <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#16a34a' }}>{it.ready_to_pick}</td>
+              ) : (
+                <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(it.line_total)}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export default function MyWorkspace() {
-  const { user } = useAuth();
-  const { projects } = useStore();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
-  const [queue, setQueue] = useState([]);
+  const [period, setPeriod] = useState('month');
+  const [activeStage, setActiveStage] = useState('pipeline');
+  const [subView, setSubView] = useState('all');
+  const [search, setSearch] = useState('');
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [filterRole, setFilterRole] = useState('All');
-  // Table View Options (Density & Column Toggles)
-  const [tableDensity, setTableDensity] = useState(() => {
-    return localStorage.getItem('myworkspace_table_density') || 'comfortable';
-  });
-  const [visibleColumns, setVisibleColumns] = useState(() => {
-    try {
-      const saved = localStorage.getItem('myworkspace_visible_columns');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [error, setError] = useState('');
+  const [expandedRows, setExpandedRows] = useState({});
 
-  const handleToggleColumn = (colId, isVisible) => {
-    setVisibleColumns(prev => {
-      const updated = { ...prev, [colId]: isVisible };
-      localStorage.setItem('myworkspace_visible_columns', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  const handleChangeDensity = (newDensity) => {
-    setTableDensity(newDensity);
-    localStorage.setItem('myworkspace_table_density', newDensity);
-  };
-
-  const WORKSPACE_TABLE_COLUMNS = [
-    { id: 'age', label: 'Age', locked: true },
-    { id: 'project', label: 'Project', locked: true },
-    { id: 'client', label: 'Client' },
-    { id: 'stage', label: 'Stage & Desk' },
-    { id: 'details', label: 'Details / Note' },
-    { id: 'priority', label: 'Priority' }
-  ];
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewScope, setViewScope] = useState('all'); // default to 'all' so users immediately see active company tasks
-  const [selectedTicketForRoute, setSelectedTicketForRoute] = useState(null);
-
-  const fetchQueue = async () => {
+  const loadHub = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      let url = `${API_BASE}/api/workflow/my-queue`;
-      if (viewScope === 'my') {
-        const userParam = user?.name || user?.email ? `?user_email=${encodeURIComponent(user?.email || '')}&user_name=${encodeURIComponent(user?.name || '')}` : '';
-        url = `${url}${userParam}`;
-      }
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setQueue(data);
-      }
+      const res = await fetch(`${API_BASE}/api/workspace/process-hub?period=${encodeURIComponent(period)}`);
+      if (!res.ok) throw new Error(`Failed to load workspace (${res.status})`);
+      const json = await res.json();
+      setData(json);
     } catch (err) {
-      console.error('Failed to fetch user queue:', err);
+      setError(err.message || 'Could not load process workspace');
     } finally {
       setLoading(false);
     }
-  };
+  }, [period]);
 
   useEffect(() => {
-    fetchQueue();
-  }, [user, viewScope]);
+    loadHub();
+  }, [loadHub]);
 
-  // Priority and Filtering
-  const filteredQueue = queue.filter(item => {
-    if (filterRole !== 'All' && item.stage_name !== filterRole) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const matchProj = (item.project_name || '').toLowerCase().includes(q);
-      const matchClient = (item.client_name || '').toLowerCase().includes(q);
-      const matchNote = (item.action_note || '').toLowerCase().includes(q);
-      const matchStage = (item.stage_name || '').toLowerCase().includes(q);
-      if (!matchProj && !matchClient && !matchNote && !matchStage) return false;
-    }
-    return true;
-  });
+  const toggleExpand = (key) => {
+    setExpandedRows((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
-  const handleLaunchTask = (ticket) => {
-    const projKey = ticket.project_key;
-    if (ticket.target_module === 'takeoff') {
-      navigate(`/projects/${encodeURIComponent(projKey)}`);
-    } else if (ticket.target_module === 'orders') {
-      navigate('/orders', { state: { projectKey: projKey } });
-    } else if (ticket.target_module === 'invoices') {
-      navigate('/invoices', { state: { projectKey: projKey } });
-    } else {
-      // Default: Sales Tracker
-      navigate('/sales-tracker', { state: { projectKey: projKey, activeTab: ticket.target_tab || 'purchasing' } });
+  const handleMarkStockChecked = async (poNumber) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/workspace/orders/${encodeURIComponent(poNumber)}/stock-checked`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stock_checked: true, checked_by: user?.name || user?.email || 'Team' }),
+      });
+      if (res.ok) loadHub();
+    } catch (err) {
+      alert('Failed to mark stock checked');
     }
   };
 
-  const totalWaiting = queue.length;
-  const urgentCount = queue.filter(q => q.priority === 'Urgent').length;
-  const oldestTicket = queue.length > 0 ? queue[0] : null;
+  const q = search.trim().toLowerCase();
+  const matches = (txt) => !q || String(txt || '').toLowerCase().includes(q);
+
+  const s1 = data?.stage1_pipeline || { summary: {}, leads: [], design_fees: [], pending_orders: [], pf_sent: [] };
+  const s2 = data?.stage2_payments || { summary: {}, expected_deposits: [], unallocated_payments: [], balance_due_orders: [] };
+  const s3 = data?.stage3_stock_check || { summary: {}, orders: [] };
+  const s4 = data?.stage4_purchasing || { summary: {}, ongoing_without_po: [], unallocated_pos: [], overdue_pos: [], upcoming_etas: [], grn_received: [], project_progress: [] };
+  const s5 = data?.stage5_picking || { summary: {}, orders: [] };
+
+  const stages = [
+    { id: 'pipeline', label: '1. Pipeline', count: (s1.summary.leads_count || 0) + (s1.summary.pending_orders_count || 0), icon: TrendingUp },
+    { id: 'payments', label: '2. Payments & ETAs', count: (s2.summary.expected_deposits_count || 0) + (s2.summary.balance_due_count || 0), icon: CreditCard },
+    { id: 'stock_check', label: '3. Initial Stock Check', count: s3.summary.awaiting_check_count || 0, icon: PackageCheck },
+    { id: 'purchasing', label: '4. Purchasing & GRN', count: (s4.summary.without_po_count || 0) + (s4.summary.overdue_po_count || 0), icon: ShoppingCart },
+    { id: 'picking', label: '5. Warehouse Picking', count: s5.summary.orders_ready_count || 0, icon: Boxes },
+  ];
 
   return (
-    <div className="animation-fade-in" style={{ width: '100%', maxWidth: '1400px', margin: '0 auto', padding: '16px 20px' }}>
-      
-      {/* TOP HERO HEADER */}
-      <div style={{ background: 'transparent', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-              <span style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                padding: '3px 8px', 
-                borderRadius: '4px', 
-                fontSize: '11px', 
-                fontWeight: 700, 
-                letterSpacing: '0.08em', 
-                textTransform: 'uppercase', 
-                background: '#f1f5f9', 
-                color: '#475569', 
-                border: '1px solid #e2e8f0' 
-              }}>
-                WORKSPACE SUITE
-              </span>
-              <span style={{ fontSize: '11.5px', color: '#64748b' }}>
-                First-In, First-Out (FIFO) Departmental Workflow & Task Handover Desk
-              </span>
-            </div>
-            <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
-              My Workspace Hub
-            </h1>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button 
-              className="btn btn-sm"
-              onClick={fetchQueue}
-              disabled={loading}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontWeight: 600,
-                fontSize: '12px',
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                color: '#0f172a',
-                borderRadius: '8px',
-                padding: '6px 14px',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-              }}
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh Queue</span>
-            </button>
-          </div>
+    <div style={{ paddingBottom: '32px' }}>
+      {/* HEADER */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#0f172a' }}>
+            Team Process Workspace
+          </h2>
+          <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+            Live workflow queues from Pipeline → Payments → Stock Check → Purchasing & GRN → Warehouse Picking
+            {data ? ` (${data.period_start} to ${data.period_end})` : ''}.
+          </p>
         </div>
 
-        {/* QUICK STATS CARDS */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginTop: '20px' }}>
-          {/* Card 1 */}
-          <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-                TOTAL TASKS ON DESK
-              </span>
-              <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Inbox size={14} color="#0f172a" />
-              </div>
-            </div>
-            <div style={{ fontSize: '22px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-              {totalWaiting} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>tasks</span>
-            </div>
-            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-              Active FIFO departmental handovers
-            </div>
-          </div>
-
-          {/* Card 2 */}
-          <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-                URGENT / SNAGS
-              </span>
-              <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <AlertTriangle size={14} color={urgentCount > 0 ? '#dc2626' : '#64748b'} />
-              </div>
-            </div>
-            <div style={{ fontSize: '22px', fontWeight: 700, color: urgentCount > 0 ? '#dc2626' : '#0f172a', fontFamily: 'monospace' }}>
-              {urgentCount} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>urgent</span>
-            </div>
-            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-              High-priority snag alerts
-            </div>
-          </div>
-
-          {/* Card 3 */}
-          <div style={{ background: '#ffffff', padding: '16px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
-                OLDEST PENDING TASK
-              </span>
-              <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Clock size={14} color="#d97706" />
-              </div>
-            </div>
-            <div style={{ fontSize: '15px', fontWeight: 700, color: oldestTicket ? '#0f172a' : '#16a34a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {oldestTicket ? `${oldestTicket.project_name}` : 'Queue Clear 🎉'}
-            </div>
-            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
-              {oldestTicket ? `Waiting: ${oldestTicket.age_str}` : 'No backlogged handovers'}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* FILTER & SEARCH STRIP */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
-        {/* SCOPE TOGGLE: MY TASKS VS ALL COMPANY */}
-        <div style={{ display: 'inline-flex', background: '#f8fafc', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ 
-              fontSize: '12px', 
-              fontWeight: 600, 
-              padding: '6px 14px', 
-              borderRadius: '6px',
-              border: 'none',
-              background: viewScope === 'all' ? '#0f172a' : 'transparent',
-              color: viewScope === 'all' ? '#ffffff' : '#64748b',
-              transition: 'all 0.15s ease'
-            }}
-            onClick={() => setViewScope('all')}
-          >
-            All Company Projects ({totalWaiting})
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ 
-              fontSize: '12px', 
-              fontWeight: 600, 
-              padding: '6px 14px', 
-              borderRadius: '6px',
-              border: 'none',
-              background: viewScope === 'my' ? '#0f172a' : 'transparent',
-              color: viewScope === 'my' ? '#ffffff' : '#64748b',
-              transition: 'all 0.15s ease'
-            }}
-            onClick={() => setViewScope('my')}
-          >
-            Assigned to Me
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, maxWidth: '420px' }}>
-          <div style={{ position: 'relative', width: '100%' }}>
-            <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-            <input 
-              type="text" 
-              className="form-control" 
-              placeholder="Search by project, client, or action required..." 
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              style={{ paddingLeft: '34px', width: '100%', fontSize: '12.5px', height: '34px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff' }}
-            />
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage:</span>
-          <select 
-            className="form-control" 
-            value={filterRole} 
-            onChange={e => setFilterRole(e.target.value)}
-            style={{ fontSize: '12px', fontWeight: 500, height: '34px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#0f172a' }}
-          >
-            <option value="All">All Stages</option>
-            <option value="Design & Specification">Design & Specification</option>
-            <option value="Sales & Estimating">Sales & Estimating</option>
-            <option value="Procurement / Purchasing">Procurement / Purchasing</option>
-            <option value="Warehouse & Receiving">Warehouse & Receiving</option>
-            <option value="Invoicing / Debtors">Invoicing / Debtors</option>
-            <option value="Logistics & Delivery">Logistics & Delivery</option>
-          </select>
-          <TableViewOptions 
-            storageKey="myworkspace"
-            columns={WORKSPACE_TABLE_COLUMNS}
-            visibleColumns={visibleColumns}
-            onToggleColumn={handleToggleColumn}
-            density={tableDensity}
-            onChangeDensity={handleChangeDensity}
-          />
-        </div>
-      </div>
-      {/* FIFO TASK QUEUES: SPLIT INTO CRITICAL BLOCKERS VS ROUTINE TASKS */}
-      {(() => {
-        const blockerItems = filteredQueue.filter(t => t.priority === 'Urgent' || (t.action_note && t.action_note.includes('[⚠️ BLOCKED:')));
-        const routineItems = filteredQueue.filter(t => !blockerItems.includes(t));
-
-        const renderTableRows = (items, isBlockerSection = false) => {
-          if (items.length === 0) {
-            return (
-              <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: isBlockerSection ? '24px 20px' : '40px 20px', color: 'var(--text-secondary)' }}>
-                  <CheckCircle size={24} style={{ color: '#4ade80', margin: '0 auto 6px auto', display: 'block' }} />
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    {isBlockerSection ? 'No Active Blockers or Site Snags!' : 'Routine Task Queue Clear'}
-                  </div>
-                </td>
-              </tr>
-            );
-          }
-
-          return items.map((ticket) => {
-            const isBlocked = ticket.priority === 'Urgent' || (ticket.action_note && ticket.action_note.includes('[⚠️ BLOCKED:'));
-            return (
-              <tr 
-                key={ticket.id} 
-                style={{ 
-                  borderBottom: '1px solid var(--border)',
-                  background: isBlocked ? 'rgba(239, 68, 68, 0.05)' : undefined
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0' }}>
+            {PERIODS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriod(p.id)}
+                style={{
+                  padding: '5px 10px', borderRadius: '4px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600,
+                  background: period === p.id ? '#ffffff' : 'transparent',
+                  color: period === p.id ? '#0f172a' : '#64748b',
+                  boxShadow: period === p.id ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
                 }}
               >
-                {/* FIFO AGE */}
-                <td style={{ textAlign: 'center', padding: '12px 8px' }}>
-                  <span 
-                    style={{
-                      fontFamily: 'monospace',
-                      fontWeight: 700,
-                      fontSize: '11px',
-                      color: isBlocked ? '#ef4444' : ticket.age_seconds > 86400 ? 'var(--text-danger)' : ticket.age_seconds > 14400 ? '#f59e0b' : 'var(--text-secondary)',
-                      background: isBlocked ? 'rgba(239, 68, 68, 0.12)' : ticket.age_seconds > 86400 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255, 255, 255, 0.04)',
-                      padding: '3px 8px',
-                      borderRadius: '4px',
-                      border: isBlocked ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid var(--border)'
-                    }}
-                  >
-                    {ticket.age_str}
-                  </span>
-                </td>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <button className="btn btn-ghost" onClick={loadHub} disabled={loading}>
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </div>
+      </div>
 
-                {/* PROJECT NAME */}
-                <td style={{ padding: '12px 10px' }}>
-                  <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '13px' }}>
-                    {ticket.project_name}
+      {/* 5 PROCESS STAGE TABS */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+        {stages.map((st) => {
+          const Icon = st.icon;
+          const active = activeStage === st.id;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => { setActiveStage(st.id); setSubView('all'); setExpandedRows({}); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px',
+                borderRadius: '10px', cursor: 'pointer', fontSize: '13px', fontWeight: 600,
+                background: active ? '#0f172a' : '#ffffff',
+                color: active ? '#ffffff' : '#334155',
+                border: active ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+              }}
+            >
+              <Icon size={15} />
+              {st.label}
+              <span style={{
+                fontSize: '11px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px',
+                background: active ? 'rgba(255,255,255,0.2)' : '#f1f5f9',
+                color: active ? '#ffffff' : '#0f172a',
+              }}>
+                {st.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {error && (
+        <div style={{ padding: '12px 16px', marginBottom: '16px', borderRadius: '8px', background: '#fef2f2', color: '#dc2626', fontSize: '13px' }}>
+          {error}
+        </div>
+      )}
+
+      {loading && !data ? (
+        <div style={{ padding: '48px', textAlign: 'center', color: '#64748b' }}>Loading live process queues...</div>
+      ) : (
+        <>
+          {/* ── STAGE 1: PIPELINE ── */}
+          {activeStage === 'pipeline' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+                <KpiCard label="LEADS MADE (OPEN)" value={`R ${formatNum2(s1.summary.leads_value || 0)}`} sub={`${s1.summary.leads_count || 0} open enquiries`} icon={TrendingUp} active={subView === 'leads'} onClick={() => setSubView('leads')} />
+                <KpiCard label="DESIGN FEES (PENDING)" value={`R ${formatNum2(s1.summary.design_fees_value || 0)}`} sub={`${s1.summary.design_fees_count || 0} awaiting approval`} icon={Clock} iconColor="#d97706" active={subView === 'design_fees'} onClick={() => setSubView('design_fees')} />
+                <KpiCard label="ORDERS MADE (PENDING)" value={`R ${formatNum2(s1.summary.pending_orders_value || 0)}`} sub={`${s1.summary.pending_orders_count || 0} awaiting deposit`} icon={ShoppingCart} active={subView === 'all' || subView === 'orders'} onClick={() => setSubView('orders')} />
+                <KpiCard label="PF INVOICES SENT" value={`R ${formatNum2(s1.summary.pf_sent_value || 0)}`} sub={`${s1.summary.pf_sent_count || 0} proformas sent • Conv in period: R ${formatNum2(s1.summary.period_actual_converted || 0)}`} icon={CheckCircle2} iconColor="#16a34a" active={subView === 'pf'} onClick={() => setSubView('pf')} />
+              </div>
+
+              <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: '#ffffff' }}>
+                <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all', label: `Pending Orders (${s1.pending_orders.length})` },
+                      { id: 'leads', label: `Open Leads (${s1.leads.length})` },
+                      { id: 'design_fees', label: `Pending Design Fees (${s1.design_fees.length})` },
+                      { id: 'pf', label: `PF Invoices Sent (${s1.pf_sent.length})` },
+                    ].map((t) => (
+                      <button key={t.id} type="button" className={`btn btn-sm ${(subView === t.id || (subView === 'orders' && t.id === 'all')) ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSubView(t.id)}>
+                        {t.label}
+                      </button>
+                    ))}
                   </div>
-                  <div style={{ fontSize: '10.5px', fontFamily: 'monospace', color: 'var(--text-secondary)' }}>
-                    {ticket.project_key}
+                  <div style={{ position: 'relative', width: '260px' }}>
+                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '9px', color: '#94a3b8' }} />
+                    <input className="form-control" style={{ paddingLeft: '30px', height: '32px', fontSize: '12.5px' }} placeholder="Search pipeline..." value={search} onChange={(e) => setSearch(e.target.value)} />
                   </div>
-                </td>
-
-                {/* CLIENT */}
-                {visibleColumns.client !== false && (
-                  <td style={{ padding: '12px 10px', color: 'var(--text-secondary)' }} onClick={(e) => e.stopPropagation()}>
-                    <ClientPeekCard clientName={ticket.client_name} style={{ fontSize: '12px' }} />
-                  </td>
-                )}
-
-                {/* STAGE & DESK */}
-                {visibleColumns.stage !== false && (
-                  <td style={{ padding: '12px 10px' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 600, color: isBlocked ? '#ef4444' : 'var(--text-info)', marginBottom: '2px' }}>
-                      <span>{ticket.stage_name}</span>
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                      Desk: <strong style={{ color: 'var(--text-primary)' }}>{ticket.assigned_to || ticket.assigned_role || 'Unassigned'}</strong>
-                    </div>
-                  </td>
-                )}
-
-                {/* ACTION REQUIRED / NOTE */}
-                {visibleColumns.details !== false && (
-                  <td style={{ padding: '12px 10px' }}>
-                    <div style={{ color: isBlocked ? '#dc2626' : 'var(--text-primary)', fontWeight: isBlocked ? 700 : 500, lineHeight: 1.4 }}>
-                      {ticket.action_note || 'Review project and progress to next stage.'}
-                    </div>
-                    {ticket.routed_by && (
-                      <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                        Logged / Handed over by: <em>{ticket.routed_by}</em>
-                      </div>
-                    )}
-                  </td>
-                )}
-
-                {/* PRIORITY / STATUS */}
-                {visibleColumns.priority !== false && (
-                  <td style={{ textAlign: 'center', padding: '12px 8px' }}>
-                    <span 
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: '4px',
-                        background: isBlocked ? '#ef4444' : 'rgba(100, 116, 139, 0.15)',
-                        color: isBlocked ? '#ffffff' : 'var(--text-secondary)',
-                        border: isBlocked ? 'none' : '1px solid var(--border)'
-                      }}
-                    >
-                      {isBlocked ? '⚠️ BLOCKED' : (ticket.priority || 'Normal')}
-                    </span>
-                  </td>
-                )}
-
-                {/* DIRECT ACTION BUTTON */}
-                <td style={{ textAlign: 'center', padding: '12px 10px' }}>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${isBlocked ? 'btn-danger' : 'btn-primary'}`}
-                    onClick={() => handleLaunchTask(ticket)}
-                    style={{
-                      width: '100%',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      fontSize: '11.5px',
-                      fontWeight: 700,
-                      boxShadow: isBlocked ? '0 2px 4px rgba(239, 68, 68, 0.3)' : '0 2px 4px rgba(59, 130, 246, 0.25)'
-                    }}
-                  >
-                    <span>{isBlocked ? 'Resolve Issue' : 'Open'}</span>
-                    <ArrowRight size={12} />
-                  </button>
-                </td>
-              </tr>
-            );
-          });
-        };
-
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            {/* 1. CRITICAL BLOCKERS & SNAGS QUEUE */}
-            {blockerItems.length > 0 && (
-              <div style={{ background: '#ffffff', border: '1px solid #fecaca', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-                <div style={{ padding: '12px 18px', background: '#fef2f2', borderBottom: '1px solid #fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <AlertTriangle size={16} style={{ color: '#dc2626' }} />
-                    <h3 style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#991b1b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Blocked Projects & Site Snags ({blockerItems.length})
-                    </h3>
-                  </div>
-                  <span style={{ fontSize: '11.5px', color: '#b91c1c', fontWeight: 500 }}>
-                    Projects halted until issues below are cleared.
-                  </span>
                 </div>
-                <div style={{ overflowX: 'auto' }}>
-                  <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, fontSize: tableDensity === 'compact' ? '11px' : '12px', width: '100%', borderCollapse: 'collapse' }}>
-                    <thead style={{ background: '#f8fafc' }}>
-                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                        <th style={{ width: '100px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Age</th>
-                        <th style={{ width: '180px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Project</th>
-                        {visibleColumns.client !== false && (
-                          <th style={{ width: '140px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Client</th>
-                        )}
-                        {visibleColumns.stage !== false && (
-                          <th style={{ width: '170px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage & Desk</th>
-                        )}
-                        {visibleColumns.details !== false && (
-                          <th style={{ padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Blocker Details</th>
-                        )}
-                        {visibleColumns.priority !== false && (
-                          <th style={{ width: '100px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Status</th>
-                        )}
-                        <th style={{ width: '130px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Action</th>
-                      </tr>
-                    </thead>
+
+                {subView === 'leads' ? (
+                  <table className="table">
+                    <thead><tr><th>Lead</th><th>Client / Prospect</th><th>PM</th><th>Stage</th><th>Expected Close</th><th style={{ textAlign: 'right' }}>Est. Value</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
                     <tbody>
-                      {renderTableRows(blockerItems, true)}
+                      {s1.leads.filter((x) => matches(`${x.title} ${x.client} ${x.pm}`)).map((x) => (
+                        <tr key={x.id}>
+                          <td style={{ fontWeight: 600 }}>{x.title}</td>
+                          <td>{x.client}</td>
+                          <td>{x.pm}</td>
+                          <td><span className="badge b-info">{x.stage}</span></td>
+                          <td>{x.expected_close_date}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.value)}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button className="btn btn-sm btn-ghost" onClick={() => navigate('/leads', { state: { openLeadId: x.id } })}>
+                              Open <ExternalLink size={12} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
-                </div>
+                ) : subView === 'design_fees' ? (
+                  <table className="table">
+                    <thead><tr><th>DF#</th><th>Name</th><th>Project</th><th>Status</th><th>Date</th><th style={{ textAlign: 'right' }}>Fee Value</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
+                    <tbody>
+                      {s1.design_fees.filter((x) => matches(`${x.fee_ref} ${x.name} ${x.project_name}`)).map((x) => (
+                        <tr key={x.id}>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.fee_ref}</td>
+                          <td style={{ fontWeight: 600 }}>{x.name}</td>
+                          <td>{x.project_name}</td>
+                          <td><span className="badge b-warning">{x.status}</span></td>
+                          <td>{x.creation_date}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.fee_value)}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button className="btn btn-sm btn-ghost" onClick={() => navigate('/design', { state: { openFeeId: x.fee_ref } })}>
+                              Open <ExternalLink size={12} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="table">
+                    <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Quote / Spec</th><th>Project / Client</th><th>PF#</th><th>Expected Deposit</th><th style={{ textAlign: 'right' }}>Value (Excl.)</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
+                    <tbody>
+                      {(subView === 'pf' ? s1.pf_sent : s1.pending_orders).filter((x) => matches(`${x.po_number} ${x.quote_name} ${x.project_name} ${x.client}`)).map((x) => {
+                        const open = !!expandedRows[`s1-${x.po_number}`];
+                        return (
+                          <React.Fragment key={x.po_number}>
+                            <tr className="clickable" onClick={() => toggleExpand(`s1-${x.po_number}`)}>
+                              <td>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
+                              <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ fontSize: '11px', color: '#64748b' }}>({x.items_count} lines)</span></td>
+                              <td>{x.project_name} • <span style={{ color: '#64748b' }}>{x.client}</span></td>
+                              <td>{x.pf_number || '—'}</td>
+                              <td><span className="badge b-default">{x.expected_deposit_month}</span></td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.value)}</td>
+                              <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                                <button className="btn btn-sm btn-ghost" onClick={() => navigate('/orders', { state: { openOrderId: x.po_number } })}>
+                                  Open <ExternalLink size={12} />
+                                </button>
+                              </td>
+                            </tr>
+                            {open && (
+                              <tr><td colSpan={8} style={{ padding: 0 }}><LineItemsSubTable items={x.items} /></td></tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
-            )}
+            </>
+          )}
 
-            {/* 2. ROUTINE OPERATIONAL TASKS QUEUE */}
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-              <div style={{ padding: '12px 18px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Layers size={15} style={{ color: '#64748b' }} />
-                  <h3 style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Standard Workflow Queue (FIFO Tasks) ({routineItems.length})
-                  </h3>
+          {/* ── STAGE 2: PAYMENTS & ETAs ── */}
+          {activeStage === 'payments' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+                <KpiCard label="EXPECTED DEPOSITS" value={`R ${formatNum2(s2.summary.expected_deposits_value || 0)}`} sub={`${s2.summary.expected_deposits_count || 0} pending orders & fees`} icon={Clock} iconColor="#d97706" active={subView === 'deposits'} onClick={() => setSubView('deposits')} />
+                <KpiCard label="PAYMENTS RECEIVED" value={`R ${formatNum2(s2.summary.payments_received_value || 0)}`} sub={`In selected period`} icon={CheckCircle2} iconColor="#16a34a" />
+                <KpiCard label="OUTSTANDING BALANCES" value={`R ${formatNum2(s2.summary.balance_due_value || 0)}`} sub={`${s2.summary.balance_due_count || 0} ongoing orders owing`} icon={CreditCard} active={subView === 'all' || subView === 'balances'} onClick={() => setSubView('balances')} />
+                <KpiCard label="PAST-ETA STOCK LINES" value={s2.summary.past_eta_lines_count || 0} sub={`${s2.summary.unallocated_count || 0} unallocated payments`} icon={AlertTriangle} iconColor="#dc2626" valueColor={(s2.summary.past_eta_lines_count || 0) > 0 ? '#dc2626' : '#0f172a'} active={subView === 'unallocated'} onClick={() => setSubView('unallocated')} />
+              </div>
+
+              <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: '#ffffff' }}>
+                <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all', label: `Ongoing Balance Due & ETAs (${s2.balance_due_orders.length})` },
+                      { id: 'deposits', label: `Expected Deposits (${s2.expected_deposits.length})` },
+                      { id: 'unallocated', label: `Unallocated Payments (${s2.unallocated_payments.length})` },
+                    ].map((t) => (
+                      <button key={t.id} type="button" className={`btn btn-sm ${(subView === t.id || (subView === 'balances' && t.id === 'all')) ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSubView(t.id)}>
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ position: 'relative', width: '260px' }}>
+                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '9px', color: '#94a3b8' }} />
+                    <input className="form-control" style={{ paddingLeft: '30px', height: '32px', fontSize: '12.5px' }} placeholder="Search order, client..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                  </div>
                 </div>
-                <span style={{ fontSize: '11.5px', color: '#64748b' }}>
-                  Forward-moving project stages awaiting departmental action.
-                </span>
+
+                {subView === 'deposits' ? (
+                  <table className="table">
+                    <thead><tr><th style={{ width: '30px' }}></th><th>Type</th><th>Ref</th><th>Project / Name</th><th>Client</th><th>Expected</th><th style={{ textAlign: 'right' }}>Amount Due</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
+                    <tbody>
+                      {s2.expected_deposits.filter((x) => matches(`${x.ref} ${x.name} ${x.project_name} ${x.client}`)).map((x) => {
+                        const open = !!expandedRows[`s2d-${x.ref}`];
+                        return (
+                          <React.Fragment key={`${x.type}-${x.ref}`}>
+                            <tr className="clickable" onClick={() => toggleExpand(`s2d-${x.ref}`)}>
+                              <td>{x.items?.length > 0 ? (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : null}</td>
+                              <td><span className="badge b-default">{x.type}</span></td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.ref}</td>
+                              <td style={{ fontWeight: 600 }}>{x.name} <span style={{ color: '#64748b', fontWeight: 400 }}>({x.project_name})</span></td>
+                              <td>{x.client}</td>
+                              <td>{x.expected}</td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.amount_due)}</td>
+                              <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                                <button className="btn btn-sm btn-ghost" onClick={() => navigate('/payments')}>Payments <ExternalLink size={12} /></button>
+                              </td>
+                            </tr>
+                            {open && x.items?.length > 0 && <tr><td colSpan={8} style={{ padding: 0 }}><LineItemsSubTable items={x.items} /></td></tr>}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : subView === 'unallocated' ? (
+                  <table className="table">
+                    <thead><tr><th>Payment ID</th><th>Date</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+                    <tbody>
+                      {s2.unallocated_payments.length === 0 ? (
+                        <tr><td colSpan={4} style={{ padding: '32px', textAlign: 'center', color: '#64748b' }}>No unallocated payments.</td></tr>
+                      ) : s2.unallocated_payments.map((p) => (
+                        <tr key={p.id}>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>PAY-{p.id}</td>
+                          <td>{p.payment_date}</td>
+                          <td>{p.note}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(p.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="table">
+                    <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Project / Spec</th><th>Client</th><th>Stock / ETA Status</th><th style={{ textAlign: 'right' }}>Order Value</th><th style={{ textAlign: 'right' }}>Paid</th><th style={{ textAlign: 'right' }}>Balance Due</th></tr></thead>
+                    <tbody>
+                      {s2.balance_due_orders.filter((x) => matches(`${x.po_number} ${x.quote_name} ${x.project_name} ${x.client}`)).map((x) => {
+                        const open = !!expandedRows[`s2b-${x.po_number}`];
+                        return (
+                          <React.Fragment key={x.po_number}>
+                            <tr className="clickable" onClick={() => toggleExpand(`s2b-${x.po_number}`)}>
+                              <td>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
+                              <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ color: '#64748b', fontWeight: 400 }}>({x.project_name})</span></td>
+                              <td>{x.client}</td>
+                              <td>
+                                <span className={`badge ${x.past_eta_count > 0 ? 'b-danger' : x.eta_summary.includes('All Stock') ? 'b-success' : 'b-warning'}`}>
+                                  {x.eta_summary}
+                                </span>
+                              </td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(x.value)}</td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#16a34a' }}>R {formatNum2(x.paid)}</td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#d97706' }}>R {formatNum2(x.outstanding)}</td>
+                            </tr>
+                            {open && <tr><td colSpan={8} style={{ padding: 0 }}><LineItemsSubTable items={x.items} /></td></tr>}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table className={`table ${tableDensity === 'compact' ? 'density-compact' : ''}`} style={{ margin: 0, fontSize: tableDensity === 'compact' ? '11px' : '12px', width: '100%', borderCollapse: 'collapse' }}>
-                  <thead style={{ background: '#f8fafc' }}>
-                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                      <th style={{ width: '100px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>FIFO Age</th>
-                      <th style={{ width: '180px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Project</th>
-                      <th style={{ width: '140px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Client</th>
-                      <th style={{ width: '170px', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage & Desk</th>
-                      <th style={{ padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Action Required</th>
-                      <th style={{ width: '90px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Priority</th>
-                      <th style={{ width: '130px', textAlign: 'center', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Direct Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {renderTableRows(routineItems, false)}
-                  </tbody>
-                </table>
+            </>
+          )}
+
+          {/* ── STAGE 3: INITIAL STOCK CHECK ── */}
+          {activeStage === 'stock_check' && (
+            <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: '#ffffff' }}>
+              <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div>
+                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>Newly Ongoing Orders Awaiting Stock Check ({s3.orders.length})</strong>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>
+                    Open in Sales Tracker, fill in Stock Status & Stock on Hand, then click <strong>Mark Stock Checked ✓</strong> to hand off to Purchasing.
+                  </div>
+                </div>
+                <div style={{ position: 'relative', width: '260px' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '9px', color: '#94a3b8' }} />
+                  <input className="form-control" style={{ paddingLeft: '30px', height: '32px', fontSize: '12.5px' }} placeholder="Search ongoing orders..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
               </div>
+              <table className="table">
+                <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Project / Spec</th><th>Client</th><th>Lines (On Hand)</th><th style={{ textAlign: 'right' }}>Value</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+                <tbody>
+                  {s3.orders.length === 0 ? (
+                    <tr><td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>All Ongoing orders have been stock-checked!</td></tr>
+                  ) : s3.orders.filter((x) => matches(`${x.po_number} ${x.quote_name} ${x.project_name} ${x.client}`)).map((x) => {
+                    const open = !!expandedRows[`s3-${x.po_number}`];
+                    return (
+                      <React.Fragment key={x.po_number}>
+                        <tr className="clickable" onClick={() => toggleExpand(`s3-${x.po_number}`)}>
+                          <td>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
+                          <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ color: '#64748b', fontWeight: 400 }}>({x.project_name})</span></td>
+                          <td>{x.client}</td>
+                          <td><span className="badge b-info">{x.in_stock_lines} / {x.items_count} lines on hand</span></td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.value)}</td>
+                          <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                            <div style={{ display: 'inline-flex', gap: '6px' }}>
+                              <button className="btn btn-sm btn-ghost" onClick={() => navigate('/sales-tracker', { state: { projectKey: x.project_key, activeTab: 'purchasing' } })}>
+                                Sales Tracker <ExternalLink size={12} />
+                              </button>
+                              <button className="btn btn-sm btn-primary" style={{ background: '#16a34a', borderColor: '#16a34a' }} onClick={() => handleMarkStockChecked(x.po_number)}>
+                                <CheckCircle2 size={12} /> Stock Checked
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {open && <tr><td colSpan={7} style={{ padding: 0 }}><LineItemsSubTable items={x.items} /></td></tr>}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          </div>
-        );
-      })()}
+          )}
+
+          {/* ── STAGE 4: PURCHASING & RECEIVING ── */}
+          {activeStage === 'purchasing' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+                <KpiCard label="ONGOING WITHOUT POs" value={s4.summary.without_po_count || 0} sub="Orders needing supplier POs" icon={ShoppingCart} iconColor="#d97706" active={subView === 'all' || subView === 'no_po'} onClick={() => setSubView('no_po')} />
+                <KpiCard label="OVERDUE PURCHASES" value={`R ${formatNum2(s4.summary.overdue_po_value || 0)}`} sub={`${s4.summary.overdue_po_count || 0} PO lines past ETA`} icon={AlertTriangle} iconColor="#dc2626" valueColor={(s4.summary.overdue_po_count || 0) > 0 ? '#dc2626' : '#0f172a'} active={subView === 'overdue'} onClick={() => setSubView('overdue')} />
+                <KpiCard label="ETA EXPECTED (PERIOD)" value={`R ${formatNum2(s4.summary.eta_expected_value || 0)}`} sub={`Still to receive total: R ${formatNum2(s4.summary.still_to_receive_value || 0)}`} icon={Clock} active={subView === 'etas'} onClick={() => setSubView('etas')} />
+                <KpiCard label="GRN RECEIVED (PERIOD)" value={`R ${formatNum2(s4.summary.grn_received_value || 0)}`} sub={`${s4.summary.unallocated_po_count || 0} unallocated PO lines`} icon={CheckCircle2} iconColor="#16a34a" active={subView === 'grn'} onClick={() => setSubView('grn')} />
+              </div>
+
+              <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: '#ffffff' }}>
+                <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all', label: `Need POs (${s4.ongoing_without_po.length})` },
+                      { id: 'progress', label: `Project % Ordered / Received (${s4.project_progress.length})` },
+                      { id: 'overdue', label: `Overdue POs (${s4.overdue_pos.length})` },
+                      { id: 'etas', label: `Supplier ETAs / Payments (${s4.upcoming_etas.length})` },
+                      { id: 'unallocated', label: `Unallocated POs (${s4.unallocated_pos.length})` },
+                      { id: 'grn', label: `Period GRNs (${s4.grn_received.length})` },
+                    ].map((t) => (
+                      <button key={t.id} type="button" className={`btn btn-sm ${(subView === t.id || (subView === 'no_po' && t.id === 'all')) ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSubView(t.id)}>
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button className="btn btn-sm btn-ghost" onClick={() => navigate('/purchasing')}>
+                    Open Purchasing <ExternalLink size={12} />
+                  </button>
+                </div>
+
+                {subView === 'progress' ? (
+                  <table className="table">
+                    <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Project / Spec</th><th>Stock Checked</th><th>% Ordered</th><th>% Received</th><th style={{ textAlign: 'right' }}>Value</th></tr></thead>
+                    <tbody>
+                      {s4.project_progress.map((x) => {
+                        const open = !!expandedRows[`s4p-${x.po_number}`];
+                        return (
+                          <React.Fragment key={x.po_number}>
+                            <tr className="clickable" onClick={() => toggleExpand(`s4p-${x.po_number}`)}>
+                              <td>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
+                              <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ color: '#64748b', fontWeight: 400 }}>({x.project_name})</span></td>
+                              <td><span className={`badge ${x.stock_checked ? 'b-success' : 'b-warning'}`}>{x.stock_checked ? 'Checked' : 'Pending Check'}</span></td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{x.pct_ordered}%</td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#16a34a' }}>{x.pct_received}%</td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(x.value)}</td>
+                            </tr>
+                            {open && <tr><td colSpan={7} style={{ padding: 0 }}><LineItemsSubTable items={x.items} /></td></tr>}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : ['overdue', 'etas', 'unallocated'].includes(subView) ? (
+                  <table className="table">
+                    <thead><tr><th>PO #</th><th>Supplier</th><th>SKU</th><th>Description</th><th style={{ textAlign: 'right' }}>Open Qty</th><th>ETA / Due</th><th style={{ textAlign: 'right' }}>Open Value</th></tr></thead>
+                    <tbody>
+                      {(subView === 'overdue' ? s4.overdue_pos : subView === 'unallocated' ? s4.unallocated_pos : s4.upcoming_etas).map((pl) => (
+                        <tr key={pl.id}>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{pl.document_no}</td>
+                          <td>{pl.vendor_name}</td>
+                          <td style={{ fontFamily: 'monospace' }}>{pl.item_code}</td>
+                          <td style={{ maxWidth: '280px' }}>{pl.item_description}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{pl.open_qty}</td>
+                          <td><span className={`badge ${pl.is_overdue ? 'b-danger' : 'b-default'}`}>{pl.eta}</span></td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(pl.open_value)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : subView === 'grn' ? (
+                  <table className="table">
+                    <thead><tr><th>GRN #</th><th>Supplier</th><th>SKU</th><th>Description</th><th>Date</th><th style={{ textAlign: 'right' }}>Received Qty</th><th style={{ textAlign: 'right' }}>Total Excl.</th></tr></thead>
+                    <tbody>
+                      {s4.grn_received.map((g, i) => (
+                        <tr key={`${g.document_no}-${i}`}>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#16a34a' }}>{g.document_no}</td>
+                          <td>{g.vendor_name}</td>
+                          <td style={{ fontFamily: 'monospace' }}>{g.item_code}</td>
+                          <td style={{ maxWidth: '280px' }}>{g.item_description}</td>
+                          <td>{g.date}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{g.received_qty}</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(g.total_excl)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="table">
+                    <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Project / Spec</th><th>Client</th><th>Stock Check</th><th>Items Needing PO</th><th style={{ textAlign: 'right' }}>Order Value</th></tr></thead>
+                    <tbody>
+                      {s4.ongoing_without_po.map((x) => {
+                        const open = !!expandedRows[`s4n-${x.po_number}`];
+                        return (
+                          <React.Fragment key={x.po_number}>
+                            <tr className="clickable" onClick={() => toggleExpand(`s4n-${x.po_number}`)}>
+                              <td>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
+                              <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ color: '#64748b', fontWeight: 400 }}>({x.project_name})</span></td>
+                              <td>{x.client}</td>
+                              <td><span className={`badge ${x.stock_checked ? 'b-success' : 'b-warning'}`}>{x.stock_checked ? 'Stock Checked ✓' : 'Awaiting Check'}</span></td>
+                              <td><span className="badge b-danger">{x.unpurchased_count} / {x.total_items} lines need PO</span></td>
+                              <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.value)}</td>
+                            </tr>
+                            {open && <tr><td colSpan={7} style={{ padding: 0 }}><LineItemsSubTable items={x.items} /></td></tr>}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* ── STAGE 5: WAREHOUSE PICKING ── */}
+          {activeStage === 'picking' && (
+            <div className="card" style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden', background: '#ffffff' }}>
+              <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div>
+                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>Received & On-Hand Stock Ready to Pick ({s5.orders.length} orders)</strong>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>
+                    Click any order to see the exact line items already received (GRN) or on hand ready to pick for Logistics.
+                  </div>
+                </div>
+                <button className="btn btn-sm btn-ghost" onClick={() => navigate('/logistics')}>
+                  Open Logistics <ExternalLink size={12} />
+                </button>
+              </div>
+              <table className="table">
+                <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Project / Spec</th><th>Client</th><th>Pickable Lines</th></tr></thead>
+                <tbody>
+                  {s5.orders.map((x) => {
+                    const open = !!expandedRows[`s5-${x.po_number}`];
+                    return (
+                      <React.Fragment key={x.po_number}>
+                        <tr className="clickable" onClick={() => toggleExpand(`s5-${x.po_number}`)}>
+                          <td>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                          <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
+                          <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ color: '#64748b', fontWeight: 400 }}>({x.project_name})</span></td>
+                          <td>{x.client}</td>
+                          <td><span className="badge b-success">{x.pickable_lines} / {x.total_lines} lines ready</span></td>
+                        </tr>
+                        {open && <tr><td colSpan={5} style={{ padding: 0 }}><LineItemsSubTable items={x.items} mode="picking" /></td></tr>}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

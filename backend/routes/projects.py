@@ -1554,7 +1554,10 @@ def list_all_projects_relational(db: Session = Depends(get_db)):
                 "phaseName": getattr(order, 'phase_name', '') or '',
                 "phase_name": getattr(order, 'phase_name', '') or '',
                 "is_lead": bool(getattr(order, 'is_lead', False)),
-                "lead_id": getattr(order, 'lead_id', None)
+                "lead_id": getattr(order, 'lead_id', None),
+                "stock_checked": bool(getattr(order, 'stock_checked', False)),
+                "stock_checked_by": getattr(order, 'stock_checked_by', None),
+                "stock_checked_at": getattr(order, 'stock_checked_at', None)
             }
             orders_by_project[order.project_key].append(order_dict)
 
