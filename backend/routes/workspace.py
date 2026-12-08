@@ -11,6 +11,9 @@ from models.orm_models import (
 
 router = APIRouter()
 
+MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
 
 def _parse_date(val: Optional[str]) -> Optional[datetime]:
     if not val:
@@ -29,6 +32,35 @@ def _parse_date(val: Optional[str]) -> Optional[datetime]:
         return None
 
 
+def _parse_expected_month(val: Optional[str], fy_start_year: int) -> Optional[datetime]:
+    """Parse expected_deposit_month like 'DEC', 'Dec 2026', '2026-12' into a date inside the FY."""
+    if not val:
+        return None
+    s = str(val).strip().upper()
+    if not s or s in ("TBC", "TBD", "NONE", "—", "-"):
+        return None
+    dt = _parse_date(s)
+    if dt:
+        return dt.replace(day=1)
+    for idx, m_abbr in enumerate(MONTH_NAMES, start=1):
+        if m_abbr in s:
+            yr = fy_start_year if idx >= 3 else fy_start_year + 1
+            for y_tok in s.split():
+                if y_tok.isdigit() and len(y_tok) == 4:
+                    yr = int(y_tok)
+                    break
+            return datetime(yr, idx, 1)
+    return None
+
+
+def _fy_bounds(today: datetime):
+    """South African / 1-to-1 Financial Year: March 1 to Feb 28/29."""
+    fy_start_year = today.year if today.month >= 3 else today.year - 1
+    fy_start = datetime(fy_start_year, 3, 1)
+    fy_end = datetime(fy_start_year + 1, 3, 1) - timedelta(days=1)
+    return fy_start_year, fy_start, fy_end
+
+
 def _period_bounds(period: str):
     today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     p = (period or "month").lower()
@@ -38,6 +70,8 @@ def _period_bounds(period: str):
     elif p == "next_4_weeks":
         start = today
         end = today + timedelta(days=28)
+    elif p == "fy":
+        _, start, end = _fy_bounds(today)
     elif p == "all":
         return None, None, today
     else:  # month
@@ -84,10 +118,11 @@ def mark_order_stock_checked(
 
 @router.get("/process-hub")
 def get_process_hub(
-    period: str = Query("month", description="week | month | next_4_weeks | all"),
+    period: str = Query("month", description="week | month | next_4_weeks | fy | all"),
     db: Session = Depends(get_db),
 ):
     p_start, p_end, today = _period_bounds(period)
+    fy_start_year, fy_start, fy_end = _fy_bounds(today)
     today_str = today.strftime("%Y-%m-%d")
 
     projects_by_id = {p.id: p for p in db.query(Project).all()}
@@ -149,23 +184,84 @@ def get_process_hub(
             return projects_by_key[o.project_key].name
         return o.project_full_name or o.project_key or "—"
 
-    # ── STAGE 1: PIPELINE (Leads, Pending/Draft Design Fees, Pending/Draft Orders, PF Sent) ──
+    # ── BUILD FULL FINANCIAL YEAR FORECAST (12 MONTHS & ALL WEEKS) ──
+    fy_months: List[Dict[str, Any]] = []
+    for i in range(12):
+        m_num = ((2 + i) % 12) + 1  # Mar=3 .. Feb=2
+        yr = fy_start_year if m_num >= 3 else fy_start_year + 1
+        m_start = datetime(yr, m_num, 1)
+        m_end = (datetime(yr + 1, 1, 1) if m_num == 12 else datetime(yr, m_num + 1, 1)) - timedelta(days=1)
+        fy_months.append({
+            "key": f"{yr}-{m_num:02d}",
+            "label": f"{MONTH_LABELS[m_num - 1]} {yr}",
+            "start": m_start,
+            "end": m_end,
+            "is_current": m_start <= today <= m_end,
+            "leads_expected": 0.0,
+            "design_fees_expected": 0.0,
+            "orders_expected": 0.0,
+            "total_expected": 0.0,
+            "actual_converted": 0.0,
+        })
+
+    fy_weeks: List[Dict[str, Any]] = []
+    w_cursor = fy_start
+    w_idx = 1
+    while w_cursor <= fy_end:
+        w_end = min(w_cursor + timedelta(days=6), fy_end)
+        fy_weeks.append({
+            "key": f"W{w_idx:02d}",
+            "label": f"W{w_idx:02d} ({w_cursor.strftime('%d %b')} – {w_end.strftime('%d %b')})",
+            "start": w_cursor,
+            "end": w_end,
+            "is_current": w_cursor <= today <= w_end,
+            "leads_expected": 0.0,
+            "design_fees_expected": 0.0,
+            "orders_expected": 0.0,
+            "total_expected": 0.0,
+            "actual_converted": 0.0,
+        })
+        w_cursor = w_end + timedelta(days=1)
+        w_idx += 1
+
+    def _add_to_fy(dt: Optional[datetime], field: str, amount: float):
+        if not dt or amount <= 0:
+            return
+        d_norm = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        for m in fy_months:
+            if m["start"] <= d_norm <= m["end"]:
+                m[field] += amount
+                break
+        for w in fy_weeks:
+            if w["start"] <= d_norm <= w["end"]:
+                w[field] += amount
+                break
+
+    # ── STAGE 1: PIPELINE (Filtered by Selected Period for Actual Activity Tables) ──
     open_leads = []
     converted_in_period_val = 0.0
     expected_leads_val = 0.0
     for ld in leads:
-        st = (ld.pipeline_status or "Enquiry")
+        st = ld.pipeline_status or "Enquiry"
         est_val = float(ld.value or 0.0) + float(ld.design_fee_value or 0.0)
         if st in ("Converted", "Won"):
             conv_dt = _parse_date(ld.converted_at)
+            _add_to_fy(conv_dt, "actual_converted", est_val)
             if _in_bounds(conv_dt, p_start, p_end):
                 converted_in_period_val += est_val
             continue
         if st == "Lost":
             continue
-        exp_dt = _parse_date(ld.expected_close_date)
+
+        exp_dt = _parse_date(ld.expected_close_date) or _parse_date(ld.start_order_date) or _parse_date(ld.start_design_date)
+        _add_to_fy(exp_dt, "leads_expected", est_val)
         if _in_bounds(exp_dt, p_start, p_end):
             expected_leads_val += est_val
+
+        created_dt = _parse_date(ld.created_at)
+        if not _in_bounds(created_dt, p_start, p_end):
+            continue
+
         c_name = clients_by_id[ld.client_id].name if (ld.client_id and ld.client_id in clients_by_id) else (ld.prospect_company or ld.prospect_name or "Prospect")
         open_leads.append({
             "id": ld.id,
@@ -173,6 +269,7 @@ def get_process_hub(
             "client": c_name,
             "pm": ld.owner_name or "—",
             "stage": st,
+            "created_at": ld.created_at[:10] if ld.created_at else "—",
             "expected_close_date": ld.expected_close_date or "—",
             "value": round(est_val, 2),
         })
@@ -182,8 +279,18 @@ def get_process_hub(
         if getattr(df, "is_lead", False):
             continue
         st_low = (df.status or "Draft").lower()
-        if st_low in ("approved", "cancelled", "complete"):
+        df_val = float(df.fee_value or 0.0)
+        df_dt = _parse_date(df.creation_date)
+        if st_low == "approved":
+            _add_to_fy(df_dt, "actual_converted", df_val)
             continue
+        if st_low == "cancelled" or st_low == "complete":
+            continue
+
+        _add_to_fy(df_dt, "design_fees_expected", float(df.outstanding or df_val))
+        if not _in_bounds(df_dt, p_start, p_end):
+            continue
+
         p_name = projects_by_id[df.project_id].name if (df.project_id and df.project_id in projects_by_id) else (df.project_key or "—")
         pending_design_fees.append({
             "id": df.id,
@@ -193,19 +300,33 @@ def get_process_hub(
             "project_key": df.project_key or "",
             "status": df.status or "Draft",
             "creation_date": df.creation_date or "—",
-            "fee_value": round(float(df.fee_value or 0.0), 2),
+            "fee_value": round(df_val, 2),
             "outstanding": round(float(df.outstanding or 0.0), 2),
         })
 
     pending_orders = []
     pf_sent_orders = []
+    all_pending_orders_for_deposits = []
     for o in orders:
         if getattr(o, "is_lead", False) or getattr(o, "is_sub_order", False):
             continue
         st_low = (o.status or "Pending").lower()
+        o_val = float(o.value or 0.0)
+
+        if st_low in ("ongoing", "complete"):
+            act_dt = _parse_date(o.deposit_payment_date) or _parse_date(o.order_date)
+            _add_to_fy(act_dt, "actual_converted", o_val)
+            continue
         if st_low not in ("pending", "draft"):
             continue
+
+        exp_dep_dt = _parse_expected_month(o.expected_deposit_month, fy_start_year) or _parse_date(o.quotation_sent_date) or _parse_date(o.order_date)
+        _add_to_fy(exp_dep_dt, "orders_expected", o_val)
+
         o_items = items_by_order.get(o.po_number or "", [])
+        created_dt = _parse_date(o.order_date) or _parse_date(o.quotation_sent_date)
+        pf_sent_dt = _parse_date(getattr(o, "last_pf_sent_date", None)) or _parse_date(getattr(o, "first_pf_sent_date", None)) or _parse_date(o.pf_date)
+
         row = {
             "id": o.id,
             "po_number": o.po_number or f"ORD-{o.id}",
@@ -216,15 +337,31 @@ def get_process_hub(
             "pm": o.pm_name or "—",
             "status": o.status or "Pending",
             "pf_number": o.pf_number or "",
+            "pf_sent_date": (getattr(o, "last_pf_sent_date", None) or getattr(o, "first_pf_sent_date", None) or o.pf_date or "—")[:10] if pf_sent_dt else "—",
             "expected_deposit_month": o.expected_deposit_month or "TBC",
-            "quotation_sent_date": o.quotation_sent_date or o.order_date or "—",
-            "value": round(float(o.value or 0.0), 2),
+            "order_date": (o.order_date or o.quotation_sent_date or "—")[:10] if created_dt else "—",
+            "value": round(o_val, 2),
             "items": o_items,
             "items_count": len(o_items),
         }
-        pending_orders.append(row)
-        if o.pf_number:
+        all_pending_orders_for_deposits.append(row)
+
+        if _in_bounds(created_dt, p_start, p_end):
+            pending_orders.append(row)
+
+        # Strictly require an actual PF sent date in the selected period
+        if pf_sent_dt and _in_bounds(pf_sent_dt, p_start, p_end):
             pf_sent_orders.append(row)
+
+    for bucket in (fy_months, fy_weeks):
+        for row in bucket:
+            row["leads_expected"] = round(row["leads_expected"], 2)
+            row["design_fees_expected"] = round(row["design_fees_expected"], 2)
+            row["orders_expected"] = round(row["orders_expected"], 2)
+            row["total_expected"] = round(row["leads_expected"] + row["design_fees_expected"] + row["orders_expected"], 2)
+            row["actual_converted"] = round(row["actual_converted"], 2)
+            row.pop("start", None)
+            row.pop("end", None)
 
     stage1 = {
         "summary": {
@@ -239,6 +376,9 @@ def get_process_hub(
             "period_actual_converted": round(converted_in_period_val, 2),
             "period_expected_leads": round(expected_leads_val, 2),
         },
+        "fy_label": f"FY {fy_start_year}-{fy_start_year + 1}",
+        "forecast_monthly": fy_months,
+        "forecast_weekly": fy_weeks,
         "leads": open_leads,
         "design_fees": pending_design_fees,
         "pending_orders": pending_orders,
@@ -258,7 +398,7 @@ def get_process_hub(
             "amount_due": x["value"],
             "items": x["items"],
         }
-        for x in pending_orders if x["value"] > 0
+        for x in all_pending_orders_for_deposits if x["value"] > 0
     ] + [
         {
             "type": "Design Fee",
@@ -294,7 +434,6 @@ def get_process_hub(
                 "payment_date": pay.payment_date or "—",
             })
 
-    # Also count invoice/order payments if Payment table is sparse
     inv_paid_in_period = 0.0
     for inv in invoices:
         i_dt = _parse_date(inv.created_at)
@@ -442,6 +581,7 @@ def get_process_hub(
     open_po_lines = []
     unallocated_po_lines = []
     overdue_po_lines = []
+    upcoming_eta_lines = []
     eta_expected_val = 0.0
     still_to_receive_val = 0.0
 
@@ -478,6 +618,8 @@ def get_process_hub(
             unallocated_po_lines.append(row)
         if is_overdue:
             overdue_po_lines.append(row)
+        elif _in_bounds(eta_dt, p_start, p_end):
+            upcoming_eta_lines.append(row)
 
     grn_received_in_period = []
     grn_received_val = 0.0
@@ -510,7 +652,7 @@ def get_process_hub(
         "ongoing_without_po": ongoing_without_po,
         "unallocated_pos": unallocated_po_lines[:100],
         "overdue_pos": overdue_po_lines[:100],
-        "upcoming_etas": [x for x in open_po_lines if not x["is_overdue"]][:100],
+        "upcoming_etas": upcoming_eta_lines[:100],
         "grn_received": grn_received_in_period[:100],
         "project_progress": project_progress,
     }

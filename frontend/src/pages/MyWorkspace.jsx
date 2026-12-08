@@ -13,6 +13,7 @@ const PERIODS = [
   { id: 'week', label: 'This Week' },
   { id: 'month', label: 'This Month' },
   { id: 'next_4_weeks', label: 'Next 4 Weeks' },
+  { id: 'fy', label: 'Financial Year' },
   { id: 'all', label: 'All Time' },
 ];
 
@@ -113,6 +114,7 @@ export default function MyWorkspace() {
   const [period, setPeriod] = useState('month');
   const [activeStage, setActiveStage] = useState('pipeline');
   const [subView, setSubView] = useState('all');
+  const [forecastGranularity, setForecastGranularity] = useState('monthly'); // 'monthly' | 'weekly'
   const [search, setSearch] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -271,19 +273,78 @@ export default function MyWorkspace() {
                       { id: 'leads', label: `Open Leads (${s1.leads.length})` },
                       { id: 'design_fees', label: `Pending Design Fees (${s1.design_fees.length})` },
                       { id: 'pf', label: `PF Invoices Sent (${s1.pf_sent.length})` },
+                      { id: 'forecast', label: `Forecast (${s1.fy_label || 'FY'})` },
                     ].map((t) => (
                       <button key={t.id} type="button" className={`btn btn-sm ${(subView === t.id || (subView === 'orders' && t.id === 'all')) ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSubView(t.id)}>
                         {t.label}
                       </button>
                     ))}
                   </div>
-                  <div style={{ position: 'relative', width: '260px' }}>
-                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '9px', color: '#94a3b8' }} />
-                    <input className="form-control" style={{ paddingLeft: '30px', height: '32px', fontSize: '12.5px' }} placeholder="Search pipeline..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {subView === 'forecast' && (
+                      <div style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: '6px', overflow: 'hidden', background: '#f8fafc' }}>
+                        <button
+                          type="button"
+                          onClick={() => setForecastGranularity('monthly')}
+                          style={{
+                            padding: '5px 10px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600,
+                            background: forecastGranularity === 'monthly' ? '#ffffff' : 'transparent',
+                            color: forecastGranularity === 'monthly' ? '#0f172a' : '#64748b',
+                            borderRight: '1px solid #e2e8f0'
+                          }}
+                        >
+                          Monthly (12M)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setForecastGranularity('weekly')}
+                          style={{
+                            padding: '5px 10px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600,
+                            background: forecastGranularity === 'weekly' ? '#ffffff' : 'transparent',
+                            color: forecastGranularity === 'weekly' ? '#0f172a' : '#64748b',
+                          }}
+                        >
+                          Weekly (All FY Weeks)
+                        </button>
+                      </div>
+                    )}
+                    <div style={{ position: 'relative', width: '240px' }}>
+                      <Search size={14} style={{ position: 'absolute', left: '10px', top: '9px', color: '#94a3b8' }} />
+                      <input className="form-control" style={{ paddingLeft: '30px', height: '32px', fontSize: '12.5px' }} placeholder="Search pipeline..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                    </div>
                   </div>
                 </div>
 
-                {subView === 'leads' ? (
+                {subView === 'forecast' ? (
+                  <div style={{ overflowX: 'auto', maxHeight: '520px', overflowY: 'auto' }}>
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>{forecastGranularity === 'monthly' ? `Month (${s1.fy_label || 'FY'})` : `Week (${s1.fy_label || 'FY'})`}</th>
+                          <th style={{ textAlign: 'right' }}>Leads Expected</th>
+                          <th style={{ textAlign: 'right' }}>Design Fees Expected</th>
+                          <th style={{ textAlign: 'right' }}>Orders Expected</th>
+                          <th style={{ textAlign: 'right' }}>Total Forecast</th>
+                          <th style={{ textAlign: 'right' }}>Actual Converted</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(forecastGranularity === 'monthly' ? (s1.forecast_monthly || []) : (s1.forecast_weekly || [])).map((row) => (
+                          <tr key={row.key} style={{ background: row.is_current ? '#eff6ff' : undefined }}>
+                            <td style={{ fontWeight: row.is_current ? 700 : 600, color: row.is_current ? '#1d4ed8' : '#0f172a' }}>
+                              {row.label} {row.is_current && <span className="badge b-info" style={{ marginLeft: '6px' }}>Current</span>}
+                            </td>
+                            <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(row.leads_expected)}</td>
+                            <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(row.design_fees_expected)}</td>
+                            <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(row.orders_expected)}</td>
+                            <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>R {formatNum2(row.total_expected)}</td>
+                            <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#16a34a' }}>R {formatNum2(row.actual_converted)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : subView === 'leads' ? (
                   <table className="table">
                     <thead><tr><th>Lead</th><th>Client / Prospect</th><th>PM</th><th>Stage</th><th>Expected Close</th><th style={{ textAlign: 'right' }}>Est. Value</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
                     <tbody>
@@ -327,7 +388,7 @@ export default function MyWorkspace() {
                   </table>
                 ) : (
                   <table className="table">
-                    <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Quote / Spec</th><th>Project / Client</th><th>PF#</th><th>Expected Deposit</th><th style={{ textAlign: 'right' }}>Value (Excl.)</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
+                    <thead><tr><th style={{ width: '30px' }}></th><th>Order #</th><th>Quote / Spec</th><th>Project / Client</th><th>{subView === 'pf' ? 'PF# / Sent Date' : 'Order Date'}</th><th>Expected Deposit</th><th style={{ textAlign: 'right' }}>Value (Excl.)</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
                     <tbody>
                       {(subView === 'pf' ? s1.pf_sent : s1.pending_orders).filter((x) => matches(`${x.po_number} ${x.quote_name} ${x.project_name} ${x.client}`)).map((x) => {
                         const open = !!expandedRows[`s1-${x.po_number}`];
@@ -338,7 +399,7 @@ export default function MyWorkspace() {
                               <td style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2563eb' }}>{x.po_number}</td>
                               <td style={{ fontWeight: 600 }}>{x.quote_name} <span style={{ fontSize: '11px', color: '#64748b' }}>({x.items_count} lines)</span></td>
                               <td>{x.project_name} • <span style={{ color: '#64748b' }}>{x.client}</span></td>
-                              <td>{x.pf_number || '—'}</td>
+                              <td>{subView === 'pf' ? `${x.pf_number || 'PF'} (${x.pf_sent_date})` : (x.order_date || '—')}</td>
                               <td><span className="badge b-default">{x.expected_deposit_month}</span></td>
                               <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>R {formatNum2(x.value)}</td>
                               <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
