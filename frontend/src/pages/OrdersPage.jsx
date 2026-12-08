@@ -2507,27 +2507,29 @@ export default function OrdersPage() {
     setActiveOrderItems(prev => [...prev, newRow]);
   };
 
-  // Add a new row to the active spreadsheet
+  // Add a new row to the active spreadsheet (starts blank)
   const handleAddSpreadsheetRow = () => {
     const newId = 'I-' + Date.now();
     const newRow = {
       id: newId,
-      qty: 1,
-      type: 'NEW',
+      qty: '',
+      type: '',
       oneOneCode: '',
       code: '',
-      description: 'New custom fixture description',
-      floor: 'Ground',
-      area: 'TBD Area',
+      description: '',
+      floor: '',
+      area: '',
       dimming: 'Non-dim',
-      brand: 'Delta Light',
-      supplier: orderSupplier,
-      unitCost: 100,
-      unitTrade: 130,
-      unitRetail: 150,
+      brand: '',
+      supplier: orderSupplier || '',
+      unitCost: 0,
+      unitTrade: 0,
+      unitRetail: 0,
       selection: 'Selection',
       stockStatus: 'Ordered',
-      eta: '4 weeks'
+      supplyStatus: '1TO1',
+      supply_status: '1TO1',
+      eta: ''
     };
     setActiveOrderItems(prev => [...prev, newRow]);
   };
@@ -2938,24 +2940,27 @@ export default function OrdersPage() {
       supply_note: item.supply_note || item.supplyNote || null
     }));
 
-    try {
-      const batchRes = await fetch(`${API_BASE}/api/orders/${selectedOrderId}/items/batch`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(itemsPayload)
-      });
-      if (!batchRes.ok) {
-        throw new Error(`Batch upsert error: ${batchRes.status}`);
-      }
-    } catch (batchErr) {
-      console.warn("Batch item upsert fallback to parallel individual calls:", batchErr);
-      await Promise.allSettled(itemsPayload.map(itemSchema => 
-        fetch(`${API_BASE}/api/orders/${selectedOrderId}/items`, {
+    // Step 2: Persist items batch ONLY on Master Orders (Sub-Order BOQ is View-Only)
+    if (!isSubOrderWorkspace) {
+      try {
+        const batchRes = await fetch(`${API_BASE}/api/orders/${selectedOrderId}/items/batch`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(itemSchema)
-        })
-      ));
+          body: JSON.stringify(itemsPayload)
+        });
+        if (!batchRes.ok) {
+          throw new Error(`Batch upsert error: ${batchRes.status}`);
+        }
+      } catch (batchErr) {
+        console.warn("Batch item upsert fallback to parallel individual calls:", batchErr);
+        await Promise.allSettled(itemsPayload.map(itemSchema => 
+          fetch(`${API_BASE}/api/orders/${selectedOrderId}/items`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(itemSchema)
+          })
+        ));
+      }
     }
 
     // 3. Immediately re-fetch and refresh projects state
@@ -3110,17 +3115,42 @@ export default function OrdersPage() {
       });
 
       // Step B: Append any brand-new Takeoff items that didn't previously exist
+      const idRemap = new Map();
+      activeOrderItems.forEach(existing => {
+        if (existing.isBlankSpacer || (!existing.code && !existing.description && !existing.tag)) return;
+        const key = makeKey(existing);
+        if (incomingMap.has(key)) {
+          const inc = incomingMap.get(key);
+          if (inc?.id && existing?.id && inc.id !== existing.id) {
+            idRemap.set(inc.id, existing.id);
+          }
+        }
+      });
+
       generatedItems.forEach((incoming, idx) => {
         const key = makeKey(incoming);
         if (!matchedIncomingKeys.has(key)) {
           addedCount++;
+          const rawParent = incoming.parent_item_id || incoming.parentItemId || null;
+          const mappedParent = rawParent && idRemap.has(rawParent) ? idRemap.get(rawParent) : rawParent;
           updatedList.push({
             ...incoming,
             id: incoming.id || `boq-gen-${Date.now()}-${idx}`,
+            parent_item_id: mappedParent,
+            parentItemId: mappedParent,
             source: 'takeoff',
             isTakeoffItem: true,
           });
         }
+      });
+
+      updatedList = updatedList.map(it => {
+        const pId = it.parent_item_id || it.parentItemId;
+        if (pId && idRemap.has(pId)) {
+          const newPId = idRemap.get(pId);
+          return { ...it, parent_item_id: newPId, parentItemId: newPId };
+        }
+        return it;
       });
     }
 
@@ -5391,24 +5421,54 @@ export default function OrdersPage() {
                               (o.parentPoNumber && String(o.parentPoNumber) === String(selectedOrderId)) ||
                               ((o.is_sub_order || o.isSubOrder) && String(o.po_number || o.id || '').startsWith(String(selectedOrderId) + '-'))
                             ).map(sub => (
-                              <button
+                              <div
                                 key={sub.id || sub.po_number}
-                                type="button"
-                                onClick={() => setScopeFilter(sub.po_number || sub.poNumber || sub.id)}
-                                className="btn btn-xs"
                                 style={{
-                                  padding: '3px 10px',
-                                  fontSize: '11px',
-                                  fontWeight: 600,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '2px',
+                                  background: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#8b5cf6' : 'rgba(139, 92, 246, 0.08)',
                                   borderRadius: '4px',
-                                  border: 'none',
-                                  background: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#8b5cf6' : 'transparent',
-                                  color: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#fff' : 'var(--text-secondary)',
-                                  cursor: 'pointer'
+                                  padding: '1px 3px'
                                 }}
                               >
-                                {sub.po_number || sub.id} ({sub.phase_name || sub.phaseName || 'Sub'})
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setScopeFilter(sub.po_number || sub.poNumber || sub.id)}
+                                  className="btn btn-xs"
+                                  style={{
+                                    padding: '2px 7px',
+                                    fontSize: '11px',
+                                    fontWeight: 600,
+                                    borderRadius: '3px',
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#fff' : 'var(--text-primary)',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Filter Master BOQ to this phase"
+                                >
+                                  {sub.po_number || sub.id} ({sub.phase_name || sub.phaseName || 'Sub'})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenWorkspace(sub)}
+                                  className="btn btn-xs"
+                                  style={{
+                                    padding: '2px 5px',
+                                    fontSize: '10px',
+                                    fontWeight: 700,
+                                    borderRadius: '3px',
+                                    border: 'none',
+                                    background: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? 'rgba(255,255,255,0.22)' : 'rgba(139, 92, 246, 0.16)',
+                                    color: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#fff' : '#7c3aed',
+                                    cursor: 'pointer'
+                                  }}
+                                  title={`Open Sub-Order ${sub.po_number || sub.id}`}
+                                >
+                                  Open ↗
+                                </button>
+                              </div>
                             ))}
                           </div>
 
@@ -5478,7 +5538,10 @@ export default function OrdersPage() {
                             <button
                               type="button"
                               className="btn btn-sm btn-primary"
-                              onClick={() => setShowSubOrderModal(true)}
+                              onClick={async () => {
+                                await handleSaveOrderSpreadsheet(false, true);
+                                setShowSubOrderModal(true);
+                              }}
                               style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', border: 'none', color: '#fff' }}
                             >
                               <GitBranch size={13} /> ⚡ Create Sub-Order / Phase (-01)

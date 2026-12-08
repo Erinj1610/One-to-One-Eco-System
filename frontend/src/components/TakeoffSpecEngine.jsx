@@ -865,19 +865,18 @@ export default function TakeoffSpecEngine({
   // -------------------------------------------------------------
   const handleAddRow = (defaults = {}, focusAfter = true) => {
     const newId = 'tu-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
-    const lastRow = countUpRows[countUpRows.length - 1];
-    const newTag = (defaults.tag || (lastRow ? lastRow.tag : 'DL1')).trim().toUpperCase();
-    const existingSpecType = specifications[newTag]?.itemType;
-    const inferredType = defaults.itemType || existingSpecType || (lastRow ? lastRow.itemType : 'fixture');
+    const newTag = (defaults.tag || '').trim().toUpperCase();
+    const existingSpecType = newTag ? specifications[newTag]?.itemType : null;
+    const inferredType = defaults.itemType || existingSpecType || 'fixture';
     const newRow = {
       id: newId,
       tag: newTag,
       itemType: inferredType,
       unit: inferredType === 'fixture' ? 'pcs' : 'm',
-      firstFix: defaults.firstFix || (lastRow ? (lastRow.firstFix || 'No') : 'No'),
-      floor: defaults.floor || (lastRow ? lastRow.floor : 'Ground'),
-      area: defaults.area || (lastRow ? lastRow.area : ''),
-      qty: defaults.qty || (inferredType === 'fixture' ? 1 : 3),
+      firstFix: defaults.firstFix || 'No',
+      floor: defaults.floor || '',
+      area: defaults.area || '',
+      qty: defaults.qty !== undefined ? defaults.qty : '',
       notes: defaults.notes || ''
     };
     setCountUpRows(prev => [...prev, newRow]);
@@ -892,18 +891,15 @@ export default function TakeoffSpecEngine({
   };
 
   const handleAddMultipleRows = (count = 5) => {
-    const lastRow = countUpRows[countUpRows.length - 1];
-    const defTag = (lastRow ? lastRow.tag : 'DL1').trim().toUpperCase();
-    const defType = lastRow ? (lastRow.itemType || 'fixture') : 'fixture';
     const newRows = Array.from({ length: count }, (_, i) => ({
       id: 'tu-' + Date.now() + '-' + i + '-' + Math.random().toString(36).substr(2, 4),
-      tag: defTag,
-      itemType: defType,
-      unit: defType === 'fixture' ? 'pcs' : 'm',
-      firstFix: lastRow ? (lastRow.firstFix || 'No') : 'No',
-      floor: lastRow ? lastRow.floor : 'Ground',
+      tag: '',
+      itemType: 'fixture',
+      unit: 'pcs',
+      firstFix: 'No',
+      floor: '',
       area: '',
-      qty: defType === 'fixture' ? 1 : 3,
+      qty: '',
       notes: ''
     }));
     setCountUpRows(prev => [...prev, ...newRows]);
@@ -1495,12 +1491,30 @@ export default function TakeoffSpecEngine({
               retail_price: trackConfig.railRetail !== undefined ? Number(trackConfig.railRetail) : (trackConfig.railProduct.retail_price || 0),
               image_url: trackConfig.railProduct.image_url || ''
             }] : []);
+        const parseProfileLengthMeters = (prod) => {
+          if (!prod) return null;
+          const text = `${prod.dimensions || ''} ${prod.client_description || ''} ${prod.name || ''} ${prod.sku || ''}`;
+          const mmMatch = text.match(/(\d+(?:\.\d+)?)\s*mm\b/i);
+          if (mmMatch) {
+            const mmVal = parseFloat(mmMatch[1]);
+            if (mmVal >= 500 && mmVal <= 10000) return Math.round((mmVal / 1000) * 100) / 100;
+          }
+          const mMatch = text.match(/\b(\d+(?:\.\d+)?)\s*m\b/i);
+          if (mMatch) {
+            const mVal = parseFloat(mMatch[1]);
+            if (mVal >= 0.5 && mVal <= 10) return mVal;
+          }
+          return null;
+        };
+        const detectedLen = parseProfileLengthMeters(product) || 1;
         const newRail = {
           id: 'rail-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
           product,
           name: product.client_description || product.name,
           sku: product.sku || product.one_to_one_code,
-          meters: 1,
+          pieceLength: detectedLen,
+          qty: 1,
+          meters: detectedLen,
           cost_price: product.cost_price !== undefined ? Number(product.cost_price) : 0,
           trade_price: product.trade_price !== undefined ? Number(product.trade_price) : 0,
           retail_price: product.retail_price !== undefined ? Number(product.retail_price) : 0,
@@ -1941,7 +1955,16 @@ export default function TakeoffSpecEngine({
     setSpecifications(prev => {
       const cur = prev[tag] || {};
       const trackConfig = cur.trackConfig || {};
-      const rails = (trackConfig.rails || []).map(r => r.id === railId ? { ...r, [field]: value } : r);
+      const rails = (trackConfig.rails || []).map(r => {
+        if (r.id !== railId) return r;
+        const updated = { ...r, [field]: value };
+        if (field === 'pieceLength' || field === 'qty') {
+          const pLen = Number(field === 'pieceLength' ? value : (r.pieceLength ?? r.meters ?? 1)) || 0;
+          const pQty = Number(field === 'qty' ? value : (r.qty ?? 1)) || 0;
+          updated.meters = Math.round(pLen * pQty * 100) / 100;
+        }
+        return updated;
+      });
       return {
         ...prev,
         [tag]: {
@@ -6761,11 +6784,29 @@ export default function TakeoffSpecEngine({
 
                       let railsCost = 0;
                       let railsRetail = 0;
+                      let totalSelectedRailMeters = 0;
                       railsList.forEach(rl => {
                         const m = Number(rl.meters !== undefined ? rl.meters : cleanLen) || 0;
+                        totalSelectedRailMeters += m;
                         railsCost += m * Number(rl.cost_price || 0);
                         railsRetail += m * Number(rl.retail_price || 0);
                       });
+                      totalSelectedRailMeters = Math.round(totalSelectedRailMeters * 100) / 100;
+                      const railLengthMismatch = railsList.length > 0 && Math.abs(totalSelectedRailMeters - cleanLen) > 0.05;
+                      const suggestTrackLayout = (targetM) => {
+                        let rem = Math.round(Number(targetM || 0) * 100) / 100;
+                        if (rem <= 0) return '';
+                        const parts = [];
+                        for (const size of [3, 2, 1]) {
+                          const cnt = Math.floor((rem + 1e-6) / size);
+                          if (cnt > 0) {
+                            parts.push(`${cnt}× ${size}m`);
+                            rem = Math.round((rem - cnt * size) * 100) / 100;
+                          }
+                        }
+                        if (rem > 0.05) parts.push(`${rem}m custom`);
+                        return parts.join(' + ');
+                      };
 
                       let driversCost = 0;
                       let driversRetail = 0;
@@ -6871,17 +6912,17 @@ export default function TakeoffSpecEngine({
                             
                             {/* COMPONENT 1: TRACK RAILS */}
                             <div style={{ 
-                              background: 'var(--bg-secondary)', 
-                              border: '1px solid var(--border)', 
+                              background: railLengthMismatch ? 'rgba(239, 68, 68, 0.05)' : 'var(--bg-secondary)', 
+                              border: railLengthMismatch ? '1.5px solid #ef4444' : '1px solid var(--border)', 
                               borderRadius: '8px', 
                               padding: '12px',
                               display: 'flex',
                               flexDirection: 'column',
                               gap: '10px'
                             }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                  1. Track Profiles & Rails ({railsList.length})
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                                <span style={{ fontSize: '11px', fontWeight: 700, color: railLengthMismatch ? '#dc2626' : 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                  1. Track Profiles & Rails ({railsList.length}) · {totalSelectedRailMeters}m / {cleanLen}m
                                 </span>
                                 <button
                                   className="btn btn-primary btn-xs"
@@ -6891,6 +6932,31 @@ export default function TakeoffSpecEngine({
                                   + Add Profile / Rail
                                 </button>
                               </div>
+
+                              {railLengthMismatch && (
+                                <div style={{
+                                  background: 'rgba(239, 68, 68, 0.1)',
+                                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                                  borderRadius: '6px',
+                                  padding: '7px 10px',
+                                  fontSize: '11.5px',
+                                  color: '#b91c1c',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '3px'
+                                }}>
+                                  <div style={{ fontWeight: 700 }}>
+                                    ⚠️ Profile Length Mismatch: Selected {totalSelectedRailMeters}m vs Required {cleanLen}m (
+                                    {totalSelectedRailMeters < cleanLen
+                                      ? `${Math.round((cleanLen - totalSelectedRailMeters) * 100) / 100}m short`
+                                      : `+${Math.round((totalSelectedRailMeters - cleanLen) * 100) / 100}m excess`}
+                                    )
+                                  </div>
+                                  <div style={{ fontSize: '11px', color: '#7f1d1d' }}>
+                                    💡 <strong>Suggested Layout ({cleanLen}m):</strong> Use {suggestTrackLayout(cleanLen)}
+                                  </div>
+                                </div>
+                              )}
 
                               {railsList.length > 0 ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -7010,17 +7076,28 @@ export default function TakeoffSpecEngine({
                                           flexWrap: 'wrap',
                                           gap: '8px'
                                         }}>
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Meters:</span>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>Qty:</span>
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                value={rail.qty !== undefined ? rail.qty : 1}
+                                                onChange={e => handleUpdateTrackRail(tag, rail.id, 'qty', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                                style={{ width: '42px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
+                                              />
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>× Piece:</span>
                                               <input
                                                 type="number"
                                                 step="0.1"
-                                                value={rMeters}
-                                                onChange={e => handleUpdateTrackRail(tag, rail.id, 'meters', parseFloat(e.target.value) || 0)}
-                                                style={{ width: '60px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
+                                                value={rail.pieceLength !== undefined ? rail.pieceLength : rMeters}
+                                                onChange={e => handleUpdateTrackRail(tag, rail.id, 'pieceLength', parseFloat(e.target.value) || 0)}
+                                                style={{ width: '50px', height: '22px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '4px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: 'var(--text-primary)' }}
                                               />
-                                              <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>m</span>
+                                              <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>m = <strong>{rMeters}m</strong></span>
                                             </div>
 
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
