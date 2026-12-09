@@ -1439,6 +1439,24 @@ export function StoreProvider({ children }) {
       });
   }, [parseProjectsPayload]);
 
+  const refreshActivityLogs = React.useCallback(() => {
+    if (!user) return Promise.resolve();
+    return fetch(`${API_BASE}/api/activity-logs?limit=2000&_t=${Date.now()}`, { cache: 'no-store' })
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (data && Array.isArray(data.logs)) {
+          setActivityLogs(data.logs);
+        }
+        isLoaded.current.activity_logs = true;
+      })
+      .catch(err => {
+        console.error('Error refreshing activity_logs:', err);
+      });
+  }, [user]);
+
   // Load all states when user logs in
   React.useEffect(() => {
     if (!user || authLoading) {
@@ -1465,8 +1483,8 @@ export function StoreProvider({ children }) {
     loadState('alertSettings', setAlertSettings);
     loadState('moduleConfig', setModuleConfig);
     loadState('projectManagers', setProjectManagers);
-    loadState('activity_logs', setActivityLogs);
-  }, [user, authLoading, loadState]);
+    refreshActivityLogs();
+  }, [user, authLoading, loadState, refreshActivityLogs]);
 
   // Live Background Polling & Focus / Visibility Change Revalidation (ensures real-time updates across sessions)
   React.useEffect(() => {
@@ -1521,7 +1539,7 @@ export function StoreProvider({ children }) {
   React.useEffect(() => { saveState('alertSettings', alertSettings); }, [alertSettings]);
   React.useEffect(() => { saveState('moduleConfig', moduleConfig); }, [moduleConfig]);
   React.useEffect(() => { saveState('projectManagers', projectManagers); }, [projectManagers]);
-  React.useEffect(() => { saveState('activity_logs', activityLogs); }, [activityLogs]);
+  // Activity logs are appended atomically via POST /api/activity-logs inside logActivity() so concurrent users never overwrite each other.
 
   // Global self-healing: clean up orphaned purchaseHistory, receivingHistory, and invoiceHistory records
   React.useEffect(() => {
@@ -2137,7 +2155,8 @@ export function StoreProvider({ children }) {
 
 
   const logActivity = React.useCallback((type, details, specificEmail = null) => {
-    const activeEmail = specificEmail || (user ? user.email : 'anonymous@1-to-1.world');
+    const activeEmail = specificEmail || (user ? user.email : null);
+    if (!activeEmail) return;
     const newLog = {
       id: `act_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
       timestamp: new Date().toISOString(),
@@ -2147,8 +2166,13 @@ export function StoreProvider({ children }) {
     };
     setActivityLogs(prev => {
       const currentList = Array.isArray(prev) ? prev : [];
-      return [newLog, ...currentList].slice(0, 1000);
+      return [newLog, ...currentList].slice(0, 2000);
     });
+    fetch(`${API_BASE}/api/activity-logs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newLog)
+    }).catch(err => console.error('Error appending activity log:', err));
   }, [user]);
 
   const lastUserRef = React.useRef(null);
@@ -2563,6 +2587,7 @@ export function StoreProvider({ children }) {
       setProjectManagers,
       activityLogs,
       logActivity,
+      refreshActivityLogs,
       supportTickets,
       setSupportTickets,
       tickets: supportTickets,

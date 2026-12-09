@@ -361,7 +361,8 @@ export default function SettingsPage() {
     setModuleConfig, 
     projectManagers, 
     setProjectManagers, 
-    activityLogs 
+    activityLogs,
+    refreshActivityLogs
   } = useStore();
 
 
@@ -1060,13 +1061,33 @@ export default function SettingsPage() {
   const [activitySearch, setActivitySearch] = useState('');
   const [activityFilterType, setActivityFilterType] = useState('All');
   const [selectedUserFilter, setSelectedUserFilter] = useState('All');
+  const [isRefreshingLogs, setIsRefreshingLogs] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'Activity log' || !isAdmin || !refreshActivityLogs) return;
+    refreshActivityLogs();
+    const timer = setInterval(() => {
+      refreshActivityLogs();
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [activeTab, isAdmin, refreshActivityLogs]);
+
+  const handleManualRefreshLogs = async () => {
+    if (!refreshActivityLogs) return;
+    setIsRefreshingLogs(true);
+    try {
+      await refreshActivityLogs();
+    } finally {
+      setIsRefreshingLogs(false);
+    }
+  };
 
   const uniqueUsers = useMemo(() => {
     const users = new Set();
     (activityLogs || []).forEach(log => {
       if (log.userEmail) users.add(log.userEmail);
     });
-    return Array.from(users);
+    return Array.from(users).sort((a, b) => a.localeCompare(b));
   }, [activityLogs]);
 
   const filteredActivityLogs = (activityLogs || []).filter(log => {
@@ -2653,21 +2674,44 @@ export default function SettingsPage() {
               </p>
             </div>
             
-            <span style={{ 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '6px', 
-              fontSize: '12px', 
-              fontWeight: 500, 
-              color: '#15803d', 
-              background: '#f0fdf4', 
-              border: '1px solid #bbf7d0', 
-              padding: '6px 12px', 
-              borderRadius: '20px' 
-            }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#16a34a' }} />
-              Live Telemetry Active
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={handleManualRefreshLogs}
+                disabled={isRefreshingLogs}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: '#334155',
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  padding: '6px 12px',
+                  borderRadius: '20px',
+                  cursor: isRefreshingLogs ? 'wait' : 'pointer'
+                }}
+              >
+                <RefreshCw size={12} style={{ animation: isRefreshingLogs ? 'spin 1s linear infinite' : 'none' }} />
+                {isRefreshingLogs ? 'Refreshing...' : 'Refresh'}
+              </button>
+              <span style={{ 
+                display: 'inline-flex', 
+                alignItems: 'center', 
+                gap: '6px', 
+                fontSize: '12px', 
+                fontWeight: 500, 
+                color: '#15803d', 
+                background: '#f0fdf4', 
+                border: '1px solid #bbf7d0', 
+                padding: '6px 12px', 
+                borderRadius: '20px' 
+              }}>
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#16a34a' }} />
+                Live Telemetry Active
+              </span>
+            </div>
           </div>
 
           {/* Metric Summary Cards */}

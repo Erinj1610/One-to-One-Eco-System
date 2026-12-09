@@ -1130,6 +1130,18 @@ class LogisticsLabelTemplate(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class UserActivityLog(Base):
+    __tablename__ = "user_activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    log_id = Column(String, unique=True, index=True, nullable=False)
+    timestamp = Column(String, index=True, nullable=False)
+    user_email = Column(String, index=True, nullable=False)
+    type = Column(String, index=True, nullable=False)
+    details = Column(Text, nullable=True)
+
+
+
 
 
 

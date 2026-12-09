@@ -131,7 +131,7 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 def init_db():
     from database.cloud_sql import engine, Base, SessionLocal
-    from models.orm_models import Project, ProjectFolder, Product, ProductFile, Supplier, LookupValue, PalladiumPOLine, PalladiumGRNLine, ProcurementAllocation
+    from models.orm_models import Project, ProjectFolder, Product, ProductFile, Supplier, LookupValue, PalladiumPOLine, PalladiumGRNLine, ProcurementAllocation, UserActivityLog, PortalSetting
     from sqlalchemy import text, inspect
     try:
         # 1. Fast synchronous check for critical columns so requests never crash with UndefinedColumn
@@ -237,6 +237,40 @@ def init_db():
             print(f"Quick migration notice: {quick_err}")
 
         Base.metadata.create_all(bind=engine)
+
+        # Backfill UserActivityLog from legacy PortalSetting('activity_logs') if empty
+        try:
+            db_act = SessionLocal()
+            if db_act.query(UserActivityLog).count() == 0:
+                legacy_setting = db_act.query(PortalSetting).filter(PortalSetting.key == "activity_logs").first()
+                if legacy_setting and isinstance(legacy_setting.value, list) and len(legacy_setting.value) > 0:
+                    seen_ids = set()
+                    batch = []
+                    for item in legacy_setting.value:
+                        if not isinstance(item, dict):
+                            continue
+                        lid = str(item.get("id") or "").strip()
+                        ts = str(item.get("timestamp") or "").strip()
+                        email = str(item.get("userEmail") or item.get("user_email") or "").strip()
+                        ev_type = str(item.get("type") or "page_view").strip()
+                        details = str(item.get("details") or "")
+                        if not lid or not ts or not email or lid in seen_ids:
+                            continue
+                        seen_ids.add(lid)
+                        batch.append(UserActivityLog(
+                            log_id=lid,
+                            timestamp=ts,
+                            user_email=email,
+                            type=ev_type,
+                            details=details
+                        ))
+                    if batch:
+                        db_act.bulk_save_objects(batch)
+                        db_act.commit()
+                        print(f"Database migration: backfilled {len(batch)} legacy activity logs into user_activity_logs.")
+            db_act.close()
+        except Exception as act_err:
+            print(f"Activity log backfill notice: {act_err}")
         
         # Run migration to add disabled column if it doesn't exist
         try:

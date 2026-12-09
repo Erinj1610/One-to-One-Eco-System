@@ -1,9 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Body
 from sqlalchemy.orm import Session
+from sqlalchemy import desc
 from database.cloud_sql import get_db
-from models.orm_models import PortalSetting, SupportTicket
+from models.orm_models import PortalSetting, SupportTicket, UserActivityLog
 from pydantic import BaseModel
 from typing import Optional, List, Any
+from datetime import datetime, timezone
+import uuid
 
 router = APIRouter()
 
@@ -38,8 +41,89 @@ class TicketUpdate(BaseModel):
     comments: Optional[List[Any]] = None
     new_comment: Optional[dict] = None
 
+def _serialize_activity_log(row: UserActivityLog):
+    return {
+        "id": row.log_id,
+        "timestamp": row.timestamp,
+        "userEmail": row.user_email,
+        "type": row.type,
+        "details": row.details or ""
+    }
+
+
+def _insert_activity_items(items: List[dict], db: Session) -> int:
+    if not items:
+        return 0
+    candidate_ids = [str(it.get("id") or "").strip() for it in items if isinstance(it, dict) and it.get("id")]
+    existing_ids = set()
+    if candidate_ids:
+        # Query in chunks to avoid huge IN clauses
+        for i in range(0, len(candidate_ids), 500):
+            chunk = candidate_ids[i:i+500]
+            rows = db.query(UserActivityLog.log_id).filter(UserActivityLog.log_id.in_(chunk)).all()
+            existing_ids.update(r[0] for r in rows)
+
+    added = 0
+    seen_batch = set()
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        lid = str(it.get("id") or f"act_{uuid.uuid4().hex[:12]}").strip()
+        if lid in existing_ids or lid in seen_batch:
+            continue
+        email = str(it.get("userEmail") or it.get("user_email") or "").strip()
+        if not email or email == "anonymous@1-to-1.world":
+            continue
+        ts = str(it.get("timestamp") or datetime.now(timezone.utc).isoformat()).strip()
+        ev_type = str(it.get("type") or "page_view").strip()
+        details = str(it.get("details") or "")
+        seen_batch.add(lid)
+        db.add(UserActivityLog(
+            log_id=lid,
+            timestamp=ts,
+            user_email=email,
+            type=ev_type,
+            details=details
+        ))
+        added += 1
+    if added > 0:
+        db.commit()
+    return added
+
+
+@router.get("/activity-logs")
+def get_activity_logs(
+    limit: int = Query(2000, ge=1, le=10000),
+    user_email: Optional[str] = None,
+    event_type: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    q = db.query(UserActivityLog)
+    if user_email and user_email != "All":
+        q = q.filter(UserActivityLog.user_email == user_email)
+    if event_type and event_type != "All":
+        q = q.filter(UserActivityLog.type == event_type)
+    rows = q.order_by(desc(UserActivityLog.timestamp)).limit(limit).all()
+    total = db.query(UserActivityLog).count()
+    return {
+        "logs": [_serialize_activity_log(r) for r in rows],
+        "total": total
+    }
+
+
+@router.post("/activity-logs")
+def append_activity_log(payload: Any = Body(...), db: Session = Depends(get_db)):
+    items = payload if isinstance(payload, list) else ([payload] if isinstance(payload, dict) else [])
+    added = _insert_activity_items(items, db)
+    return {"status": "ok", "added": added}
+
+
 @router.get("/settings/{key}")
 def get_setting(key: str, db: Session = Depends(get_db)):
+    if key == "activity_logs":
+        rows = db.query(UserActivityLog).order_by(desc(UserActivityLog.timestamp)).limit(2000).all()
+        if rows:
+            return {"key": key, "value": [_serialize_activity_log(r) for r in rows]}
     setting = db.query(PortalSetting).filter(PortalSetting.key == key).first()
     if not setting:
         return {"key": key, "value": None}
@@ -47,6 +131,13 @@ def get_setting(key: str, db: Session = Depends(get_db)):
 
 @router.post("/settings/{key}")
 def save_setting(key: str, data: SettingSave, db: Session = Depends(get_db)):
+    if key == "activity_logs":
+        # Never overwrite all users' activity logs from a single client's stale array!
+        # Only safely insert any unseen events into user_activity_logs.
+        items = data.value if isinstance(data.value, list) else ([data.value] if isinstance(data.value, dict) else [])
+        added = _insert_activity_items(items, db)
+        return {"status": "ok", "message": f"Merged {added} new activity log(s) safely"}
+
     setting = db.query(PortalSetting).filter(PortalSetting.key == key).first()
     if setting:
         setting.value = data.value
