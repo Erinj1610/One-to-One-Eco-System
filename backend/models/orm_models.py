@@ -906,6 +906,32 @@ class PalladiumInvoiceLine(Base):
     last_synced_at = Column(DateTime, default=datetime.utcnow)
 
 
+class PalladiumPickTicketLine(Base):
+    __tablename__ = "palladium_pick_tickets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_no = Column(String, index=True, nullable=False)      # strPkTkDocID e.g. "TK-000000001"
+    sales_order_no = Column(String, index=True, nullable=True)    # strOrdDocID e.g. "SO-000000002"
+    customer_code = Column(String, index=True, nullable=True)     # strCustName
+    customer_name = Column(String, index=True, nullable=True)     # strSoldTo / strField1
+    reference = Column(String, index=True, nullable=True)         # strReference
+    sales_person = Column(String, nullable=True)                  # strSalesName
+    doc_date = Column(DateTime, nullable=True)                    # dteJournalDate
+    required_date = Column(DateTime, nullable=True)               # dteRequired
+    picked_date = Column(DateTime, nullable=True)                 # dtePicked
+    bit_printed = Column(Boolean, default=False)
+    bit_picked = Column(Boolean, default=False)
+    bit_cleared = Column(Boolean, default=False)
+    bit_da = Column(Boolean, default=False)                       # Delivery Advice created
+    item_code = Column(String, index=True, nullable=True)         # strPartNumber
+    item_description = Column(Text, nullable=True)                # strPartDesc
+    qty = Column(Float, default=0.0)                              # decQty
+    qty_picked = Column(Float, default=0.0)                       # decQtyPicked
+    location = Column(String, nullable=True)                      # strLocation
+    line_eta = Column(String, nullable=True)                      # strLineField4
+    last_synced_at = Column(DateTime, default=datetime.utcnow)
+
+
 class PalladiumPayment(Base):
     __tablename__ = "palladium_payments"
     

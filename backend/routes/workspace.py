@@ -5,9 +5,12 @@ from sqlalchemy.orm import Session
 
 from database.cloud_sql import get_db
 from models.orm_models import (
-    Client, DesignFee, Invoice, Lead, Order, OrderItem,
-    PalladiumGRNLine, PalladiumPOLine, Payment, ProcurementAllocation, Project
+    Client, DesignFee, Invoice, Lead, LogisticsDeliveryNote, LogisticsPackingList,
+    Order, OrderItem, PalladiumGRNLine, PalladiumInvoiceLine,
+    PalladiumPOLine, PalladiumPickTicketLine, Payment, ProcurementAllocation, Project,
+    TemplateConfig
 )
+from services.palladium_sync import sync_palladium_pick_tickets
 
 router = APIRouter()
 
@@ -116,6 +119,11 @@ def mark_order_stock_checked(
     }
 
 
+@router.post("/sync-pick-tickets")
+def trigger_pick_tickets_sync(db: Session = Depends(get_db)):
+    return sync_palladium_pick_tickets(db)
+
+
 @router.get("/process-hub")
 def get_process_hub(
     period: str = Query("month", description="week | month | next_4_weeks | fy | all"),
@@ -173,6 +181,8 @@ def get_process_hub(
             "supplier": it.po_supplier or it.supplier or "",
             "po_qty_ordered": po_ord,
             "received_qty": rec_qty,
+            "invoice_qty": float(it.invoice_qty or 0.0),
+            "remaining_to_invoice": max(0.0, qty - float(it.invoice_qty or 0.0)),
             "eta": eta_str,
             "eta_state": eta_state,
         })
@@ -690,6 +700,296 @@ def get_process_hub(
         "orders": picking_orders,
     }
 
+    # ── STAGE 6: INVOICING (Open Pick Tickets, Still to Invoice, Invoiced, Unallocated, Overdue ETAs, Targets vs Actual & Credits) ──
+    pick_ticket_lines = db.query(PalladiumPickTicketLine).all()
+    pal_inv_lines = db.query(PalladiumInvoiceLine).all()
+    packing_lists = db.query(LogisticsPackingList).all()
+    delivery_notes = db.query(LogisticsDeliveryNote).all()
+
+    open_pick_tickets_map: Dict[str, Dict[str, Any]] = {}
+    for pt in pick_ticket_lines:
+        if pt.bit_cleared:
+            continue
+        doc = pt.document_no
+        if doc not in open_pick_tickets_map:
+            open_pick_tickets_map[doc] = {
+                "document_no": doc,
+                "sales_order_no": pt.sales_order_no or "—",
+                "customer_name": pt.customer_name or pt.customer_code or "—",
+                "reference": pt.reference or "—",
+                "sales_person": pt.sales_person or "—",
+                "doc_date": pt.doc_date.strftime("%Y-%m-%d") if pt.doc_date else "—",
+                "required_date": pt.required_date.strftime("%Y-%m-%d") if pt.required_date else "—",
+                "picked_date": pt.picked_date.strftime("%Y-%m-%d") if pt.picked_date else "—",
+                "bit_printed": bool(pt.bit_printed),
+                "bit_picked": bool(pt.bit_picked),
+                "bit_da": bool(pt.bit_da),
+                "items": [],
+            }
+        open_pick_tickets_map[doc]["items"].append({
+            "item_code": pt.item_code or "",
+            "item_description": pt.item_description or "",
+            "qty": float(pt.qty or 0.0),
+            "qty_picked": float(pt.qty_picked or 0.0),
+            "location": pt.location or "STOCK",
+            "line_eta": pt.line_eta or "—",
+        })
+    open_pick_tickets = sorted(open_pick_tickets_map.values(), key=lambda x: x["document_no"], reverse=True)
+
+    still_to_invoice_orders = []
+    overdue_to_invoice_orders = []
+    for o in orders:
+        if getattr(o, "is_lead", False) or getattr(o, "is_sub_order", False):
+            continue
+        if (o.status or "").lower() != "ongoing":
+            continue
+        o_items = items_by_order.get(o.po_number or "", [])
+        if not o_items:
+            continue
+        total_qty = sum(i["qty"] for i in o_items)
+        inv_qty = sum(min(i["qty"], i["invoice_qty"]) for i in o_items)
+        rem_items = [i for i in o_items if i["remaining_to_invoice"] > 0]
+        if not rem_items:
+            continue
+        rem_val = round(sum(i["remaining_to_invoice"] * i["unit_retail"] for i in rem_items), 2)
+        invoiced_val = round(sum(min(i["qty"], i["invoice_qty"]) * i["unit_retail"] for i in o_items), 2)
+        pct_inv = round((inv_qty / total_qty) * 100, 1) if total_qty > 0 else 0.0
+        overdue_items = [i for i in rem_items if i["eta_state"] == "PAST_ETA"]
+
+        row = {
+            "po_number": o.po_number or f"ORD-{o.id}",
+            "quote_name": o.quote_name or "General Spec",
+            "project_name": _proj_name(o),
+            "client": o.client_name or o.client or "—",
+            "invoiced_pct": pct_inv,
+            "invoiced_val": invoiced_val,
+            "to_invoice_val": rem_val,
+            "overdue_lines_count": len(overdue_items),
+            "items": rem_items,
+        }
+        still_to_invoice_orders.append(row)
+        if overdue_items:
+            overdue_to_invoice_orders.append({**row, "items": overdue_items})
+
+    allocated_inv_docs = {a.source_doc_no for a in allocations if (a.allocation_type or "").upper() in ("INVOICE", "CN")}
+    invoiced_docs_map: Dict[str, Dict[str, Any]] = {}
+    unallocated_inv_docs_map: Dict[str, Dict[str, Any]] = {}
+    actual_invoiced_period = 0.0
+    actual_credits_period = 0.0
+
+    for il in pal_inv_lines:
+        doc = il.document_no
+        is_credit = doc.upper().startswith("CN") or float(il.line_total_excl or 0.0) < 0
+        amt = float(il.line_total_excl or 0.0)
+        t_dt = il.transaction_date
+        if _in_bounds(t_dt, p_start, p_end):
+            if is_credit:
+                actual_credits_period += abs(amt)
+            else:
+                actual_invoiced_period += amt
+            if doc not in invoiced_docs_map:
+                invoiced_docs_map[doc] = {
+                    "document_no": doc,
+                    "type": "Credit Note" if is_credit else "Invoice",
+                    "customer_name": il.customer_name or il.customer_code or "—",
+                    "reference": il.reference or "—",
+                    "sales_rep": il.sales_rep or "—",
+                    "date": t_dt.strftime("%Y-%m-%d") if t_dt else "—",
+                    "total_excl": 0.0,
+                    "is_allocated": doc in allocated_inv_docs,
+                }
+            invoiced_docs_map[doc]["total_excl"] = round(invoiced_docs_map[doc]["total_excl"] + amt, 2)
+
+        if doc not in allocated_inv_docs:
+            if doc not in unallocated_inv_docs_map:
+                unallocated_inv_docs_map[doc] = {
+                    "document_no": doc,
+                    "type": "Credit Note" if is_credit else "Invoice",
+                    "customer_name": il.customer_name or il.customer_code or "—",
+                    "reference": il.reference or "—",
+                    "date": t_dt.strftime("%Y-%m-%d") if t_dt else "—",
+                    "total_excl": 0.0,
+                }
+            unallocated_inv_docs_map[doc]["total_excl"] = round(unallocated_inv_docs_map[doc]["total_excl"] + amt, 2)
+
+    # Team Revenue Target for selected period (from REPORTS_BUDGETS_CONFIG if saved)
+    fy_key = f"{fy_start_year}-{fy_start_year + 1}"
+    period_target = 0.0
+    try:
+        cfg_row = db.query(TemplateConfig).filter(TemplateConfig.template_key == "REPORTS_BUDGETS_CONFIG").first()
+        if cfg_row and isinstance(cfg_row.config_json, dict):
+            fy_cfg = cfg_row.config_json.get(fy_key) or {}
+            b_kpi1 = fy_cfg.get("budgetsKPI1") or {}
+            monthly_sum = 0.0
+            for div_vals in b_kpi1.values():
+                if isinstance(div_vals, list):
+                    monthly_sum += sum(float(v or 0.0) for v in div_vals)
+                elif isinstance(div_vals, dict):
+                    monthly_sum += sum(float(v or 0.0) for v in div_vals.values())
+            if monthly_sum > 0:
+                if period == "fy" or period == "all":
+                    period_target = monthly_sum
+                elif period == "week":
+                    period_target = round(monthly_sum / 52.0, 2)
+                else:
+                    period_target = round(monthly_sum / 12.0, 2)
+    except Exception:
+        period_target = 0.0
+
+    stage6 = {
+        "summary": {
+            "open_pick_tickets_count": len(open_pick_tickets),
+            "still_to_invoice_count": len(still_to_invoice_orders),
+            "still_to_invoice_value": round(sum(x["to_invoice_val"] for x in still_to_invoice_orders), 2),
+            "overdue_to_invoice_count": len(overdue_to_invoice_orders),
+            "overdue_to_invoice_value": round(sum(x["to_invoice_val"] for x in overdue_to_invoice_orders), 2),
+            "unallocated_invoices_count": len(unallocated_inv_docs_map),
+            "unallocated_invoices_value": round(sum(x["total_excl"] for x in unallocated_inv_docs_map.values()), 2),
+            "actual_invoiced_period": round(actual_invoiced_period, 2),
+            "actual_credits_period": round(actual_credits_period, 2),
+            "net_invoiced_period": round(actual_invoiced_period - actual_credits_period, 2),
+            "period_target": round(period_target, 2),
+        },
+        "open_pick_tickets": open_pick_tickets[:150],
+        "still_to_invoice": still_to_invoice_orders,
+        "overdue_to_invoice": overdue_to_invoice_orders,
+        "invoiced_in_period": sorted(invoiced_docs_map.values(), key=lambda x: x["date"], reverse=True)[:150],
+        "unallocated_invoices": sorted(unallocated_inv_docs_map.values(), key=lambda x: x["date"], reverse=True)[:150],
+    }
+
+    # ── STAGE 7: PACKING (Ready to Pack, Packed Orders, Prepare for Packing by ETA) ──
+    packed_qty_by_order_item: Dict[str, float] = {}
+    packed_orders_list = []
+    packed_awaiting_delivery = []
+    dn_by_id = {dn.id: dn for dn in delivery_notes}
+
+    for pl in packing_lists:
+        pl_items = [
+            {
+                "one_one_code": it.one_one_code or "",
+                "code": it.supplier_code or it.plan_code or "",
+                "description": it.description or "",
+                "qty_ordered": float(it.qty_ordered or 0),
+                "qty_packed": float(it.qty_packed or 0),
+                "box_number": it.box_number or "Box 1",
+            }
+            for it in (pl.items or [])
+        ]
+        for it in (pl.items or []):
+            if it.order_item_id:
+                packed_qty_by_order_item[it.order_item_id] = packed_qty_by_order_item.get(it.order_item_id, 0.0) + float(it.qty_packed or 0)
+
+        p_obj = projects_by_id.get(pl.project_id) if pl.project_id else projects_by_key.get(pl.project_key)
+        pl_row = {
+            "id": pl.id,
+            "document_number": pl.document_number,
+            "order_po_number": pl.order_po_number or "—",
+            "project_name": p_obj.name if p_obj else (pl.project_key or "—"),
+            "status": pl.status or "Pending Dispatch",
+            "total_boxes": pl.total_boxes or 1,
+            "total_items": pl.total_items or len(pl_items),
+            "delivery_note_number": pl.delivery_note_number or "—",
+            "created_at": pl.created_at.strftime("%Y-%m-%d") if pl.created_at else "—",
+            "items": pl_items,
+        }
+        packed_orders_list.append(pl_row)
+        linked_dn = dn_by_id.get(pl.delivery_note_id) if pl.delivery_note_id else None
+        if (pl.status or "") not in ("Delivered", "Cancelled") and (not linked_dn or linked_dn.status != "Delivered"):
+            packed_awaiting_delivery.append(pl_row)
+
+    ready_to_pack_orders = []
+    prepare_for_packing_orders = []
+    for o in orders:
+        if getattr(o, "is_lead", False) or getattr(o, "is_sub_order", False):
+            continue
+        if (o.status or "").lower() != "ongoing":
+            continue
+        o_items = items_by_order.get(o.po_number or "", [])
+        if not o_items:
+            continue
+
+        packable = []
+        soon_eta = []
+        for i in o_items:
+            avail_to_pack = max(0.0, min(i["qty"], i["received_qty"] + i["stock_available"]) - packed_qty_by_order_item.get(i["id"], 0.0))
+            if avail_to_pack > 0:
+                packable.append({**i, "ready_to_pick": avail_to_pack})
+            elif i["eta_state"] == "EXPECTED":
+                eta_dt = _parse_date(i["eta"])
+                if _in_bounds(eta_dt, p_start, p_end):
+                    soon_eta.append(i)
+
+        if packable:
+            ready_to_pack_orders.append({
+                "po_number": o.po_number or f"ORD-{o.id}",
+                "quote_name": o.quote_name or "General Spec",
+                "project_name": _proj_name(o),
+                "client": o.client_name or o.client or "—",
+                "ready_lines": len(packable),
+                "items": packable,
+            })
+        if soon_eta:
+            prepare_for_packing_orders.append({
+                "po_number": o.po_number or f"ORD-{o.id}",
+                "quote_name": o.quote_name or "General Spec",
+                "project_name": _proj_name(o),
+                "client": o.client_name or o.client or "—",
+                "arriving_lines": len(soon_eta),
+                "next_eta": min((i["eta"] for i in soon_eta if i["eta"]), default="—"),
+                "items": soon_eta,
+            })
+
+    stage7 = {
+        "summary": {
+            "ready_to_pack_count": len(ready_to_pack_orders),
+            "packed_count": len(packed_orders_list),
+            "prepare_eta_count": len(prepare_for_packing_orders),
+        },
+        "ready_to_pack": ready_to_pack_orders,
+        "packed_orders": packed_orders_list,
+        "prepare_for_packing": prepare_for_packing_orders,
+    }
+
+    # ── STAGE 8: DELIVERY (Packed Awaiting Delivery, Delivery Schedule, Delivered in Period, Picked Awaiting DA) ──
+    picked_awaiting_da = [pt for pt in open_pick_tickets if pt["bit_picked"] and not pt["bit_da"]]
+    delivery_schedule = []
+    delivered_in_period = []
+
+    for dn in delivery_notes:
+        p_obj = projects_by_id.get(dn.project_id) if dn.project_id else projects_by_key.get(dn.project_key)
+        dn_row = {
+            "id": dn.id,
+            "document_number": dn.document_number,
+            "order_po_number": dn.order_po_number or "—",
+            "project_name": p_obj.name if p_obj else (dn.project_key or "—"),
+            "status": dn.status or "Dispatched",
+            "dispatch_method": dn.dispatch_method or "Internal Driver",
+            "carrier_driver": dn.carrier_driver or "—",
+            "delivery_address": dn.delivery_address or "—",
+            "dispatched_at": dn.dispatched_at.strftime("%Y-%m-%d") if dn.dispatched_at else "—",
+            "received_at": dn.received_at.strftime("%Y-%m-%d") if dn.received_at else "—",
+            "received_by": dn.received_by or "—",
+            "pod_received": bool(dn.pod_received),
+        }
+        if (dn.status or "").lower() == "delivered":
+            if _in_bounds(dn.received_at or dn.dispatched_at, p_start, p_end):
+                delivered_in_period.append(dn_row)
+        elif (dn.status or "").lower() != "cancelled":
+            delivery_schedule.append(dn_row)
+
+    stage8 = {
+        "summary": {
+            "awaiting_delivery_count": len(packed_awaiting_delivery),
+            "picked_awaiting_da_count": len(picked_awaiting_da),
+            "scheduled_count": len(delivery_schedule),
+            "delivered_count": len(delivered_in_period),
+        },
+        "packed_awaiting_delivery": packed_awaiting_delivery,
+        "picked_awaiting_da": picked_awaiting_da,
+        "delivery_schedule": delivery_schedule,
+        "delivered_in_period": delivered_in_period,
+    }
+
     return {
         "period": period,
         "period_start": p_start.strftime("%Y-%m-%d") if p_start else "All Time",
@@ -700,4 +1000,7 @@ def get_process_hub(
         "stage3_stock_check": stage3,
         "stage4_purchasing": stage4,
         "stage5_picking": stage5,
+        "stage6_invoicing": stage6,
+        "stage7_packing": stage7,
+        "stage8_delivery": stage8,
     }
