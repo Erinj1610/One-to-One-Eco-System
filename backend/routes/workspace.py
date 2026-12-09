@@ -708,7 +708,7 @@ def get_process_hub(
 
     open_pick_tickets_map: Dict[str, Dict[str, Any]] = {}
     for pt in pick_ticket_lines:
-        if pt.bit_cleared:
+        if pt.bit_cleared or pt.bit_da:
             continue
         doc = pt.document_no
         if doc not in open_pick_tickets_map:
@@ -771,9 +771,24 @@ def get_process_hub(
         if overdue_items:
             overdue_to_invoice_orders.append({**row, "items": overdue_items})
 
-    allocated_inv_docs = {a.source_doc_no for a in allocations if (a.allocation_type or "").upper() in ("INVOICE", "CN")}
+    # Match Invoicing module's exact Active INVOICE allocation logic
+    active_inv_allocs = [
+        a for a in allocations
+        if (a.allocation_type or "").upper() == "INVOICE" and (getattr(a, "status", "Active") or "Active") == "Active"
+    ]
+    inv_line_ids = {il.id for il in pal_inv_lines}
+    alloc_by_inv_line: Dict[int, float] = {}
+    alloc_by_inv_doc_sku: Dict[Any, float] = {}
+    for a in active_inv_allocs:
+        if a.source_line_id and a.source_line_id in inv_line_ids:
+            alloc_by_inv_line[a.source_line_id] = alloc_by_inv_line.get(a.source_line_id, 0.0) + float(a.allocated_qty or 0.0)
+        else:
+            k = (a.source_doc_no, a.sku)
+            alloc_by_inv_doc_sku[k] = alloc_by_inv_doc_sku.get(k, 0.0) + float(a.allocated_qty or 0.0)
+    rem_inv_legacy = dict(alloc_by_inv_doc_sku)
+
     invoiced_docs_map: Dict[str, Dict[str, Any]] = {}
-    unallocated_inv_docs_map: Dict[str, Dict[str, Any]] = {}
+    all_inv_docs_alloc_map: Dict[str, Dict[str, Any]] = {}
     actual_invoiced_period = 0.0
     actual_credits_period = 0.0
 
@@ -782,6 +797,33 @@ def get_process_hub(
         is_credit = doc.upper().startswith("CN") or float(il.line_total_excl or 0.0) < 0
         amt = float(il.line_total_excl or 0.0)
         t_dt = il.transaction_date
+
+        line_qty = abs(float(il.qty or 0.0))
+        allocated = min(line_qty, alloc_by_inv_line.get(il.id, 0.0))
+        rem_needed = max(0.0, line_qty - allocated)
+        if rem_needed > 0:
+            k = (doc, il.item_code)
+            avail_legacy = rem_inv_legacy.get(k, 0.0)
+            if avail_legacy > 0:
+                take = min(rem_needed, avail_legacy)
+                allocated += take
+                rem_inv_legacy[k] = avail_legacy - take
+
+        if doc not in all_inv_docs_alloc_map:
+            all_inv_docs_alloc_map[doc] = {
+                "document_no": doc,
+                "type": "Credit Note" if is_credit else "Invoice",
+                "customer_name": il.customer_name or il.customer_code or "—",
+                "reference": il.reference or "—",
+                "date": t_dt.strftime("%Y-%m-%d") if t_dt else "—",
+                "total_excl": 0.0,
+                "total_qty": 0.0,
+                "allocated_qty": 0.0,
+            }
+        all_inv_docs_alloc_map[doc]["total_excl"] = round(all_inv_docs_alloc_map[doc]["total_excl"] + amt, 2)
+        all_inv_docs_alloc_map[doc]["total_qty"] += line_qty
+        all_inv_docs_alloc_map[doc]["allocated_qty"] += allocated
+
         if _in_bounds(t_dt, p_start, p_end):
             if is_credit:
                 actual_credits_period += abs(amt)
@@ -796,21 +838,13 @@ def get_process_hub(
                     "sales_rep": il.sales_rep or "—",
                     "date": t_dt.strftime("%Y-%m-%d") if t_dt else "—",
                     "total_excl": 0.0,
-                    "is_allocated": doc in allocated_inv_docs,
                 }
             invoiced_docs_map[doc]["total_excl"] = round(invoiced_docs_map[doc]["total_excl"] + amt, 2)
 
-        if doc not in allocated_inv_docs:
-            if doc not in unallocated_inv_docs_map:
-                unallocated_inv_docs_map[doc] = {
-                    "document_no": doc,
-                    "type": "Credit Note" if is_credit else "Invoice",
-                    "customer_name": il.customer_name or il.customer_code or "—",
-                    "reference": il.reference or "—",
-                    "date": t_dt.strftime("%Y-%m-%d") if t_dt else "—",
-                    "total_excl": 0.0,
-                }
-            unallocated_inv_docs_map[doc]["total_excl"] = round(unallocated_inv_docs_map[doc]["total_excl"] + amt, 2)
+    unallocated_inv_list = [
+        d for d in all_inv_docs_alloc_map.values()
+        if d["total_qty"] > 0 and d["allocated_qty"] == 0
+    ]
 
     # Team Revenue Target for selected period (from REPORTS_BUDGETS_CONFIG if saved)
     fy_key = f"{fy_start_year}-{fy_start_year + 1}"
@@ -843,18 +877,18 @@ def get_process_hub(
             "still_to_invoice_value": round(sum(x["to_invoice_val"] for x in still_to_invoice_orders), 2),
             "overdue_to_invoice_count": len(overdue_to_invoice_orders),
             "overdue_to_invoice_value": round(sum(x["to_invoice_val"] for x in overdue_to_invoice_orders), 2),
-            "unallocated_invoices_count": len(unallocated_inv_docs_map),
-            "unallocated_invoices_value": round(sum(x["total_excl"] for x in unallocated_inv_docs_map.values()), 2),
+            "unallocated_invoices_count": len(unallocated_inv_list),
+            "unallocated_invoices_value": round(sum(x["total_excl"] for x in unallocated_inv_list), 2),
             "actual_invoiced_period": round(actual_invoiced_period, 2),
             "actual_credits_period": round(actual_credits_period, 2),
             "net_invoiced_period": round(actual_invoiced_period - actual_credits_period, 2),
             "period_target": round(period_target, 2),
         },
-        "open_pick_tickets": open_pick_tickets[:150],
+        "open_pick_tickets": open_pick_tickets,
         "still_to_invoice": still_to_invoice_orders,
         "overdue_to_invoice": overdue_to_invoice_orders,
-        "invoiced_in_period": sorted(invoiced_docs_map.values(), key=lambda x: x["date"], reverse=True)[:150],
-        "unallocated_invoices": sorted(unallocated_inv_docs_map.values(), key=lambda x: x["date"], reverse=True)[:150],
+        "invoiced_in_period": sorted(invoiced_docs_map.values(), key=lambda x: x["date"], reverse=True),
+        "unallocated_invoices": sorted(unallocated_inv_list, key=lambda x: x["date"], reverse=True),
     }
 
     # ── STAGE 7: PACKING (Ready to Pack, Packed Orders, Prepare for Packing by ETA) ──
