@@ -91,6 +91,22 @@ def _insert_activity_items(items: List[dict], db: Session) -> int:
     return added
 
 
+_legacy_activity_backfilled = False
+
+
+def _ensure_legacy_activity_backfilled(db: Session):
+    global _legacy_activity_backfilled
+    if _legacy_activity_backfilled:
+        return
+    try:
+        legacy_setting = db.query(PortalSetting).filter(PortalSetting.key == "activity_logs").first()
+        if legacy_setting and isinstance(legacy_setting.value, list) and len(legacy_setting.value) > 0:
+            _insert_activity_items(legacy_setting.value, db)
+        _legacy_activity_backfilled = True
+    except Exception:
+        pass
+
+
 @router.get("/activity-logs")
 def get_activity_logs(
     limit: int = Query(2000, ge=1, le=10000),
@@ -98,6 +114,7 @@ def get_activity_logs(
     event_type: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
+    _ensure_legacy_activity_backfilled(db)
     q = db.query(UserActivityLog)
     if user_email and user_email != "All":
         q = q.filter(UserActivityLog.user_email == user_email)
