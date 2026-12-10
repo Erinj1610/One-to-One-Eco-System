@@ -3178,7 +3178,10 @@ export default function OrdersPage() {
 
       let newPoId = '';
       try {
-        const resp = await fetch(`${API_BASE}/api/orders/next-quote-number`);
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 12000);
+        const resp = await fetch(`${API_BASE}/api/orders/next-quote-number`, { signal: ctrl.signal });
+        clearTimeout(tid);
         if (resp.ok) {
           const data = await resp.json();
           if (data.next_po_id) {
@@ -3202,6 +3205,7 @@ export default function OrdersPage() {
         project_key: targetKey || 'direct-client',
         quote_name: newPoForm.quote_name || 'General Spec',
         supplier: 'Made by 1-to-1',
+        supplier_name: 'Made by 1-to-1',
         items: 0,
         items_count: 0,
         value: 0,
@@ -3212,6 +3216,7 @@ export default function OrdersPage() {
         costValue: 0,
         discount: 0,
         orderDate: formattedToday,
+        order_date: formattedToday,
         client: proj.client || '',
         client_name: proj.client || '',
         clientCompany: contact.company || proj.client || '',
@@ -3223,28 +3228,43 @@ export default function OrdersPage() {
         clientEmail: contact.email || '',
         client_email: contact.email || '',
         projectFullName: proj.name || '',
+        project_full_name: proj.name || '',
         pmName: proj.pm || '',
+        pm_name: proj.pm || '',
         itemsList: []
       };
 
-      if (targetKey && projects[targetKey]) {
-        const updatedOrders = [...(proj.orders || []), newOrder];
-        await updateProject(targetKey, 'orders', updatedOrders);
-      } else {
-        try {
-          await fetch(`${API_BASE}/api/orders/`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(newOrder)
-          });
-        } catch (err) {
-          console.warn('Direct order creation fallback:', err);
-        }
-        if (refreshProjects) {
-          await refreshProjects();
-        }
+      const postCtrl = new AbortController();
+      const postTid = setTimeout(() => postCtrl.abort(), 20000);
+      const createRes = await fetch(`${API_BASE}/api/orders/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newOrder),
+        signal: postCtrl.signal
+      });
+      clearTimeout(postTid);
+
+      if (!createRes.ok) {
+        const errBody = await createRes.json().catch(() => ({}));
+        throw new Error(errBody.detail || `Failed to create order (${createRes.status})`);
       }
-      
+
+      if (targetKey && projects[targetKey]) {
+        setProjects(prev => {
+          const cur = prev[targetKey];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [targetKey]: {
+              ...cur,
+              orders: [...(cur.orders || []), newOrder]
+            }
+          };
+        });
+      } else if (refreshProjects) {
+        refreshProjects().catch(err => console.warn('Background refreshProjects error:', err));
+      }
+
       setShowCreatePoModal(false);
       handleOpenWorkspace({
         ...newOrder,
@@ -3254,6 +3274,7 @@ export default function OrdersPage() {
       });
     } catch (err) {
       console.error('Error creating order:', err);
+      alert(err?.name === 'AbortError' ? 'Order creation timed out. Please try again.' : (err?.message || 'Failed to create order.'));
     } finally {
       setIsSubmittingPo(false);
     }
