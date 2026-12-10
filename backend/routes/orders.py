@@ -1940,6 +1940,236 @@ def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session 
     }
 
 
+class SplitOrderSchema(BaseModel):
+    quote_name: str
+    items: List[Dict[str, Any]]  # [{"item_id": "...", "qty": 5}, ...]
+    notes: Optional[str] = None
+    created_by: Optional[str] = "User"
+
+
+@router.post("/{po_number}/split")
+def split_order(po_number: str, payload: SplitOrderSchema, db: Session = Depends(get_db)):
+    """
+    Splits selected items/quantities out of a Draft/Pending order into a completely
+    independent, standalone Draft order with the next sequential Q-YYYY-XXXX number.
+    - Ongoing/Complete orders (and items with PO/GRN/Invoice/Delivery activity) are blocked.
+    - Existing payments stay on the original order.
+    - pf_number is left blank on the new order; quote_name must be provided by the user.
+    """
+    source_order = find_order_by_identifier(po_number, db)
+    if not source_order:
+        raise HTTPException(status_code=404, detail=f"Order {po_number} not found")
+
+    src_status = (source_order.status or "Draft").strip().lower()
+    if src_status in ("ongoing", "complete", "completed"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot split an {source_order.status} order. Only Draft or Pending orders can be split."
+        )
+
+    quote_clean = (payload.quote_name or "").strip()
+    if not quote_clean:
+        raise HTTPException(status_code=400, detail="A new Quote Name is required for the split order.")
+
+    requested_map = {}
+    for it_req in (payload.items or []):
+        m_id = str(it_req.get("item_id") or it_req.get("id") or "").strip()
+        qty_val = float(it_req.get("qty") or it_req.get("qty_to_split") or 0)
+        if m_id and qty_val > 0:
+            requested_map[m_id] = qty_val
+
+    if not requested_map:
+        raise HTTPException(status_code=400, detail="Please select at least one item with quantity > 0 to split.")
+
+    # Auto-bundle any un-listed linked child components proportionally
+    for m_id, alloc_qty in list(requested_map.items()):
+        m_obj = db.query(OrderItem).filter(
+            OrderItem.id == m_id,
+            OrderItem.order_id == source_order.po_number
+        ).first()
+        if not m_obj or not m_obj.qty:
+            continue
+        children = db.query(OrderItem).filter(
+            OrderItem.order_id == source_order.po_number,
+            OrderItem.parent_item_id == m_id
+        ).all()
+        ratio = min(1.0, float(alloc_qty) / float(m_obj.qty))
+        for ch in children:
+            if ch.id not in requested_map and (ch.qty or 0) > 0:
+                scaled_qty = round(float(ch.qty) * ratio, 2)
+                if scaled_qty > 0:
+                    requested_map[ch.id] = scaled_qty
+
+    # Validate items exist and have no purchasing/receiving/invoicing/delivery activity
+    target_items = []
+    for item_id, split_qty in requested_map.items():
+        src_item = db.query(OrderItem).filter(
+            OrderItem.id == item_id,
+            OrderItem.order_id == source_order.po_number
+        ).first()
+        if not src_item:
+            continue
+        has_activity = (
+            bool((src_item.po_ref or "").strip())
+            or (src_item.po_qty_ordered or 0) > 0
+            or (src_item.received_qty or 0) > 0
+            or (src_item.invoice_qty or 0) > 0
+            or bool((src_item.invoice_ref or "").strip())
+            or (src_item.delivery_qty or 0) > 0
+        )
+        if has_activity:
+            label = src_item.one_one_code or src_item.code or src_item.description or src_item.id
+            raise HTTPException(
+                status_code=400,
+                detail=f"Item '{label}' already has PO, GRN, Invoice, or Delivery activity and cannot be split."
+            )
+        target_items.append((src_item, min(split_qty, float(src_item.qty or 0))))
+
+    target_items = [(it, q) for it, q in target_items if q > 0]
+    if not target_items:
+        raise HTTPException(status_code=400, detail="No eligible items found to split. Please save your BOQ first.")
+
+    year_now = datetime.now(timezone.utc).year
+    new_po_number = generate_next_quote_id(db, year=year_now)
+
+    new_order = Order(
+        project_id=source_order.project_id,
+        project_key=source_order.project_key,
+        po_number=new_po_number,
+        quote_name=quote_clean,
+        supplier_name=source_order.supplier_name,
+        status="Draft",
+        expected_delivery_date=source_order.expected_delivery_date,
+        is_sub_order=False,
+        parent_order_id=None,
+        parent_po_number=None,
+        is_lead=bool(getattr(source_order, 'is_lead', False)),
+        lead_id=getattr(source_order, 'lead_id', None),
+        client_name=source_order.client_name,
+        client_company=source_order.client_company,
+        client_contact=source_order.client_contact,
+        client_phone=source_order.client_phone,
+        client_email=source_order.client_email,
+        client=source_order.client,
+        project_full_name=source_order.project_full_name,
+        project_tier=source_order.project_tier,
+        project_size=source_order.project_size,
+        electrician=source_order.electrician,
+        electrician_phone=source_order.electrician_phone,
+        contractor=source_order.contractor,
+        contractor_phone=source_order.contractor_phone,
+        interior_designer=source_order.interior_designer,
+        interior_designer_phone=source_order.interior_designer_phone,
+        one_one_rep=source_order.one_one_rep,
+        pm_name=source_order.pm_name,
+        pm_phone=source_order.pm_phone,
+        pm_email=source_order.pm_email,
+        delivery_address=source_order.delivery_address,
+        billing_details=source_order.billing_details,
+        file_source=source_order.file_source,
+        project_class=source_order.project_class,
+        division=source_order.division,
+        pf_number=None,
+        pf_date=None,
+        discount=source_order.discount or 0.0,
+        vat_percentage=source_order.vat_percentage or 15.0,
+        order_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        notes=payload.notes or f"Split from {source_order.po_number}"
+    )
+    db.add(new_order)
+    db.flush()
+
+    id_remap = {}
+    moved_or_created = []
+    for src_item, split_qty in target_items:
+        orig_qty = float(src_item.qty or 0)
+        if split_qty >= orig_qty - 0.0001:
+            # Move full line item to the new order
+            src_item.order_id = new_po_number
+            src_item.sub_order_ref = None
+            db.add(src_item)
+            id_remap[src_item.id] = src_item.id
+            moved_or_created.append(src_item)
+        else:
+            # Partial split: reduce original qty and create new item on new order
+            src_item.qty = round(orig_qty - split_qty, 2)
+            db.add(src_item)
+
+            new_item_id = f"spl_{uuid.uuid4().hex[:10]}"
+            new_item = OrderItem(
+                id=new_item_id,
+                order_id=new_po_number,
+                qty=split_qty,
+                type=src_item.type,
+                one_one_code=src_item.one_one_code,
+                code=src_item.code,
+                description=src_item.description,
+                floor=src_item.floor,
+                area=src_item.area,
+                dimming=src_item.dimming,
+                brand=src_item.brand,
+                supplier=src_item.supplier,
+                unit_cost=src_item.unit_cost,
+                unit_trade=src_item.unit_trade,
+                unit_retail=src_item.unit_retail,
+                selection=src_item.selection,
+                stock_status=src_item.stock_status,
+                eta=src_item.eta,
+                first_fix=src_item.first_fix,
+                notes=src_item.notes,
+                sort_order=src_item.sort_order,
+                sub_order_ref=None,
+                parent_item_id=src_item.parent_item_id,
+                supply_status=getattr(src_item, 'supply_status', '1TO1') or '1TO1',
+                supply_note=getattr(src_item, 'supply_note', None),
+                item_type=getattr(src_item, 'item_type', 'Hardware') or 'Hardware',
+                is_credit=bool(getattr(src_item, 'is_credit', False)),
+                revision_status="Active"
+            )
+            db.add(new_item)
+            id_remap[src_item.id] = new_item_id
+            moved_or_created.append(new_item)
+
+    # Remap parent_item_id on moved/created items so linked drivers stay linked on the new order
+    for it in moved_or_created:
+        if it.parent_item_id and it.parent_item_id in id_remap:
+            it.parent_item_id = id_remap[it.parent_item_id]
+
+    db.flush()
+
+    # Recalculate value, items_count, and outstanding on both orders
+    for ord_obj in (source_order, new_order):
+        ord_items = db.query(OrderItem).filter(OrderItem.order_id == ord_obj.po_number).all()
+        tot_val = sum(
+            float(it.qty or 0) * float(it.unit_retail or 0) * (-1.0 if getattr(it, 'is_credit', False) else 1.0)
+            for it in ord_items
+            if (it.revision_status or 'Active') not in ('Swapped',)
+        )
+        tot_qty = sum(
+            float(it.qty or 0)
+            for it in ord_items
+            if not getattr(it, 'is_credit', False) and (it.revision_status or 'Active') not in ('Swapped',)
+        )
+        ord_obj.value = round(tot_val, 2)
+        ord_obj.items_count = round(tot_qty, 2)
+        paid_val = float(ord_obj.paid or 0.0)
+        ord_obj.outstanding = round(max(0.0, ord_obj.value - paid_val), 2)
+        db.add(ord_obj)
+
+    db.commit()
+
+    return {
+        "status": "ok",
+        "source_po_number": source_order.po_number,
+        "new_po_number": new_po_number,
+        "quote_name": quote_clean,
+        "items_split": len(moved_or_created),
+        "new_order_value": new_order.value,
+        "source_order_value": source_order.value,
+        "new_order_id": new_order.id
+    }
+
+
 class ItemSwapSchema(BaseModel):
     replacement: Dict[str, Any]
     swap_qty: Optional[float] = None

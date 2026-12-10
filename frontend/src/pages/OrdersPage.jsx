@@ -12,14 +12,14 @@ import TakeoffSpecEngine from '../components/TakeoffSpecEngine';
 import MobileOrdersViewer from '../components/mobile/MobileOrdersViewer';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
 import TechnicalPackModal from '../components/orders/TechnicalPackModal';
-import SubOrderModal from '../components/orders/SubOrderModal';
+import SplitOrderModal from '../components/orders/SplitOrderModal';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import TableViewOptions from '../components/common/TableViewOptions';
 import ItemSwapModal from '../components/orders/ItemSwapModal';
-import AuditHistoryTab from '../components/orders/AuditHistoryTab';
 import ClientVariationDocument from '../components/orders/ClientVariationDocument';
 import { API_BASE } from '../api_config';
 import { 
+  Scissors,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -562,6 +562,7 @@ export default function OrdersPage() {
   const [showBoqCreateProductModal, setShowBoqCreateProductModal] = useState(false);
   const [boqTargetItemId, setBoqTargetItemId] = useState(null);
   const [showSubOrderModal, setShowSubOrderModal] = useState(false);
+  const [showSplitOrderModal, setShowSplitOrderModal] = useState(false);
   const [expandedMasterOrders, setExpandedMasterOrders] = useState(new Set());
 
   const toggleExpandMaster = (masterId, e) => {
@@ -5385,6 +5386,31 @@ export default function OrdersPage() {
                               </button>
                             )}
                           </div>
+
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            disabled={['ongoing', 'complete', 'completed'].includes(String(currentOrderObj?.status || '').trim().toLowerCase())}
+                            title={
+                              ['ongoing', 'complete', 'completed'].includes(String(currentOrderObj?.status || '').trim().toLowerCase())
+                                ? 'Cannot split an Ongoing or Complete order'
+                                : 'Split selected items into a new independent Draft order'
+                            }
+                            onClick={async () => {
+                              await handleSaveOrderSpreadsheet(false, true);
+                              setShowSplitOrderModal(true);
+                            }}
+                            style={{
+                              fontSize: '11.5px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              border: '1px solid var(--border)',
+                              fontWeight: 600
+                            }}
+                          >
+                            <Scissors size={13} /> Split Order
+                          </button>
                         </div>
                       </div>
 
@@ -8552,6 +8578,23 @@ export default function OrdersPage() {
           </div>
         </div>
       )}
+
+      {/* SPLIT ORDER MODAL */}
+      <SplitOrderModal
+        isOpen={showSplitOrderModal}
+        onClose={() => setShowSplitOrderModal(false)}
+        sourceOrder={currentOrderObj?.po_number ? currentOrderObj : { po_number: selectedOrderId, quote_name: quoteName, status: orderStatus }}
+        items={activeOrderItems}
+        onOrderSplit={async (res) => {
+          if (refreshProjects) await refreshProjects();
+          if (selectedOrderId) {
+            fetchCurrentOrderItems(selectedOrderId);
+          }
+          if (res?.new_po_number) {
+            alert(`Order split successfully! Created new Draft order ${res.new_po_number} (${res.quote_name}).`);
+          }
+        }}
+      />
 
       {/* ON-SITE ITEM VARIATION & SWAP MODAL */}
       <ItemSwapModal
