@@ -5388,7 +5388,8 @@ export default function OrdersPage() {
                           </div>
 
                           {(() => {
-                            const ordStatus = String(currentOrderObj?.status || orderStatus || 'Draft').trim();
+                            const computedEntry = allOrders.find(o => String(o.id) === String(selectedOrderId) || String(o.po_number || o.poNumber) === String(selectedOrderId));
+                            const ordStatus = String(computedEntry?.status || currentOrderObj?.status || orderStatus || 'Draft').trim();
                             const isSplitBlocked = ['ongoing', 'complete', 'completed'].includes(ordStatus.toLowerCase());
                             return (
                               <button
@@ -8593,7 +8594,11 @@ export default function OrdersPage() {
       <SplitOrderModal
         isOpen={showSplitOrderModal}
         onClose={() => setShowSplitOrderModal(false)}
-        sourceOrder={currentOrderObj?.po_number ? currentOrderObj : { po_number: selectedOrderId, quote_name: quoteName, status: orderStatus }}
+        sourceOrder={(() => {
+          const computedEntry = allOrders.find(o => String(o.id) === String(selectedOrderId) || String(o.po_number || o.poNumber) === String(selectedOrderId));
+          const base = currentOrderObj?.po_number ? currentOrderObj : { po_number: selectedOrderId, quote_name: quoteName, status: orderStatus };
+          return { ...base, status: computedEntry?.status || base.status || 'Draft' };
+        })()}
         items={activeOrderItems}
         onOrderSplit={async (res) => {
           if (refreshProjects) await refreshProjects();

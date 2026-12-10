@@ -1961,11 +1961,27 @@ def split_order(po_number: str, payload: SplitOrderSchema, db: Session = Depends
         raise HTTPException(status_code=404, detail=f"Order {po_number} not found")
 
     src_status = (source_order.status or "Draft").strip().lower()
-    if src_status in ("ongoing", "complete", "completed"):
+    if src_status in ("complete", "completed"):
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot split an {source_order.status} order. Only Draft or Pending orders can be split."
+            detail=f"Cannot split a {source_order.status} order. Only Draft or Pending orders can be split."
         )
+    if src_status == "ongoing":
+        all_src_items = db.query(OrderItem).filter(OrderItem.order_id == source_order.po_number).all()
+        has_any_fulfillment = float(source_order.paid or 0.0) > 0 or any(
+            bool((it.po_ref or "").strip())
+            or (it.po_qty_ordered or 0) > 0
+            or (it.received_qty or 0) > 0
+            or (it.invoice_qty or 0) > 0
+            or bool((it.invoice_ref or "").strip())
+            or (it.delivery_qty or 0) > 0
+            for it in all_src_items
+        )
+        if has_any_fulfillment:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot split an Ongoing order that already has payments, POs, GRNs, Invoices, or Deliveries."
+            )
 
     quote_clean = (payload.quote_name or "").strip()
     if not quote_clean:
