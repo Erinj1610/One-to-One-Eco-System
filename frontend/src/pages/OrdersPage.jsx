@@ -5396,8 +5396,7 @@ export default function OrdersPage() {
                                 ? 'Cannot split an Ongoing or Complete order'
                                 : 'Split selected items into a new independent Draft order'
                             }
-                            onClick={async () => {
-                              await handleSaveOrderSpreadsheet(false, true);
+                            onClick={() => {
                               setShowSplitOrderModal(true);
                             }}
                             style={{
