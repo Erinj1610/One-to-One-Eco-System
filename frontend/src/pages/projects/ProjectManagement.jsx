@@ -536,15 +536,8 @@ export default function ProjectManagement() {
     return sum + (Number(d.outstanding) > 0 ? Number(d.outstanding) : Math.max(0, val - paid));
   }, 0);
 
-  // Determine if order is a Sub-Order
-  const isOrderSub = (ord) => {
-    if (!ord) return false;
-    if (typeof ord.is_sub_order === 'boolean') return ord.is_sub_order;
-    if (typeof ord.isSubOrder === 'boolean') return ord.isSubOrder;
-    if (ord.parent_po_number && String(ord.parent_po_number).trim() !== String(ord.id).trim()) return true;
-    if (ord.parent_order_id) return true;
-    return /-\d{3,}-\d{1,2}$/.test(String(ord.id || ord.po_number || '').trim());
-  };
+  // Sub-order functionality disabled pre-launch (underlying DB schema preserved)
+  const isOrderSub = () => false;
 
   const masterOrders = useMemo(() => {
     const nonSubs = orders.filter(o => !isOrderSub(o));

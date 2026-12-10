@@ -574,14 +574,8 @@ export default function OrdersPage() {
     });
   };
 
-  const checkIsSubOrder = (ord) => {
-    if (!ord) return false;
-    if (typeof ord.is_sub_order === 'boolean') return ord.is_sub_order;
-    if (typeof ord.isSubOrder === 'boolean') return ord.isSubOrder;
-    if (ord.parent_po_number && String(ord.parent_po_number).trim() !== String(ord.id).trim()) return true;
-    if (ord.parent_order_id) return true;
-    return /-\d{3,}-\d{1,2}$/.test(String(ord.id || ord.po_number || '').trim());
-  };
+  // Sub-order functionality disabled pre-launch (underlying DB schema preserved)
+  const checkIsSubOrder = () => false;
   const [swapTargetItem, setSwapTargetItem] = useState(null);
   const [scopeFilter, setScopeFilter] = useState('ALL');
   const [revisionStatusFilter, setRevisionStatusFilter] = useState('ACTIVE');
@@ -609,26 +603,8 @@ export default function OrdersPage() {
     }
   }, [selectedOrderId, currentOrderObj]);
 
-  const isSubOrderWorkspace = useMemo(() => {
-    if (!selectedOrderId) return false;
-    // 1. Explicit database boolean (highest authority)
-    if (currentOrderObj && typeof currentOrderObj.is_sub_order === 'boolean') {
-      if (currentOrderObj.is_sub_order === false) return false;
-      if (currentOrderObj.is_sub_order === true) return true;
-    }
-    if (currentOrderObj && typeof currentOrderObj.isSubOrder === 'boolean') {
-      if (currentOrderObj.isSubOrder === false) return false;
-      if (currentOrderObj.isSubOrder === true) return true;
-    }
-    // 2. Parent PO check
-    const parent = currentOrderObj?.parent_po_number || currentOrderObj?.parentPoNumber;
-    if (parent && String(parent).trim() !== String(selectedOrderId).trim()) {
-      return true;
-    }
-    // 3. Fallback regex: sub-order IDs strictly end with a 1-2 digit phase suffix (-01, -02) following a quote number
-    // Format: e.g. Q-2026-0667-01 (master Q-2026-0667 will NEVER match)
-    return /-\d{3,}-\d{1,2}$/.test(String(selectedOrderId).trim());
-  }, [currentOrderObj, selectedOrderId]);
+  // Sub-order workspace lock disabled pre-launch
+  const isSubOrderWorkspace = false;
 
   const masterPoRef = useMemo(() => {
     if (!selectedOrderId) return null;
@@ -4638,26 +4614,6 @@ export default function OrdersPage() {
               >
                 <Truck size={13} /> 🚀 Operations & Fulfillment Hub
               </button>
-              <button 
-                className="btn btn-sm"
-                style={{ 
-                  borderRadius: '6px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  padding: '6px 12px', 
-                  fontSize: '12px', 
-                  whiteSpace: 'nowrap', 
-                  flexShrink: 0,
-                  border: 'none',
-                  background: workspaceSubTab === 'audits' ? '#0f172a' : 'transparent',
-                  color: workspaceSubTab === 'audits' ? '#ffffff' : '#64748b',
-                  fontWeight: workspaceSubTab === 'audits' ? 600 : 500
-                }}
-                onClick={() => setWorkspaceSubTab('audits')}
-              >
-                <History size={13} /> 📜 Revisions & Audits
-              </button>
             </div>
 
             {/* SUB-TAB: PROJECT REGISTRATION (PR) */}
@@ -5362,7 +5318,7 @@ export default function OrdersPage() {
                         </div>
                       )}
 
-                      {/* SUB-ORDER & REVISION VARIATION WORKFLOW TOOLBAR */}
+                      {/* REVISION VISIBILITY & IN-TABLE SEARCH TOOLBAR */}
                       <div style={{
                         display: 'flex',
                         justifyContent: 'space-between',
@@ -5376,102 +5332,6 @@ export default function OrdersPage() {
                         gap: '10px'
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                            Scope Filter:
-                          </span>
-                          <div style={{ display: 'inline-flex', gap: '4px', background: 'var(--bg-primary)', padding: '2px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                            <button
-                              type="button"
-                              onClick={() => setScopeFilter('ALL')}
-                              className="btn btn-xs"
-                              style={{
-                                padding: '3px 10px',
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                borderRadius: '4px',
-                                border: 'none',
-                                background: scopeFilter === 'ALL' ? 'var(--text-info)' : 'transparent',
-                                color: scopeFilter === 'ALL' ? '#fff' : 'var(--text-secondary)',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              All Scope ({activeOrderItems.filter(it => !it.is_credit && !it.isCredit).length})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setScopeFilter('UNASSIGNED')}
-                              className="btn btn-xs"
-                              style={{
-                                padding: '3px 10px',
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                borderRadius: '4px',
-                                border: 'none',
-                                background: scopeFilter === 'UNASSIGNED' ? 'var(--text-warning)' : 'transparent',
-                                color: scopeFilter === 'UNASSIGNED' ? '#fff' : 'var(--text-secondary)',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              Unassigned Scope ({activeOrderItems.filter(it => !it.is_credit && !it.isCredit && !it.sub_order_ref && !it.subOrderRef).length})
-                            </button>
-                            {Object.values(projects || {}).flatMap(p => Array.isArray(p.orders) ? p.orders : Object.values(p.orders || {})).filter(o => 
-                              (o.parent_order_id && String(o.parent_order_id) === String(selectedOrderId)) ||
-                              (o.parentOrderId && String(o.parentOrderId) === String(selectedOrderId)) ||
-                              (o.parent_po_number && String(o.parent_po_number) === String(selectedOrderId)) ||
-                              (o.parentPoNumber && String(o.parentPoNumber) === String(selectedOrderId)) ||
-                              ((o.is_sub_order || o.isSubOrder) && String(o.po_number || o.id || '').startsWith(String(selectedOrderId) + '-'))
-                            ).map(sub => (
-                              <div
-                                key={sub.id || sub.po_number}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '2px',
-                                  background: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#8b5cf6' : 'rgba(139, 92, 246, 0.08)',
-                                  borderRadius: '4px',
-                                  padding: '1px 3px'
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => setScopeFilter(sub.po_number || sub.poNumber || sub.id)}
-                                  className="btn btn-xs"
-                                  style={{
-                                    padding: '2px 7px',
-                                    fontSize: '11px',
-                                    fontWeight: 600,
-                                    borderRadius: '3px',
-                                    border: 'none',
-                                    background: 'transparent',
-                                    color: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#fff' : 'var(--text-primary)',
-                                    cursor: 'pointer'
-                                  }}
-                                  title="Filter Master BOQ to this phase"
-                                >
-                                  {sub.po_number || sub.id} ({sub.phase_name || sub.phaseName || 'Sub'})
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenWorkspace(sub)}
-                                  className="btn btn-xs"
-                                  style={{
-                                    padding: '2px 5px',
-                                    fontSize: '10px',
-                                    fontWeight: 700,
-                                    borderRadius: '3px',
-                                    border: 'none',
-                                    background: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? 'rgba(255,255,255,0.22)' : 'rgba(139, 92, 246, 0.16)',
-                                    color: scopeFilter === (sub.po_number || sub.poNumber || sub.id) ? '#fff' : '#7c3aed',
-                                    cursor: 'pointer'
-                                  }}
-                                  title={`Open Sub-Order ${sub.po_number || sub.id}`}
-                                >
-                                  Open ↗
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-
                           {/* REVISION VISIBILITY TOGGLE */}
                           <button
                             type="button"
@@ -5525,28 +5385,6 @@ export default function OrdersPage() {
                               </button>
                             )}
                           </div>
-
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-ghost"
-                            onClick={() => setWorkspaceSubTab('audits')}
-                            style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px', border: '1px solid var(--border)' }}
-                          >
-                            <History size={13} color="var(--text-info)" /> Audit History
-                          </button>
-                          {!isSubOrderWorkspace && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-primary"
-                              onClick={async () => {
-                                await handleSaveOrderSpreadsheet(false, true);
-                                setShowSubOrderModal(true);
-                              }}
-                              style={{ fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)', border: 'none', color: '#fff' }}
-                            >
-                              <GitBranch size={13} /> ⚡ Create Sub-Order / Phase (-01)
-                            </button>
-                          )}
                         </div>
                       </div>
 
@@ -5603,10 +5441,6 @@ export default function OrdersPage() {
                                 <th style={{ width: widths.oneOneCode, position: 'relative' }}>
                                   1:1 Code
                                   <div className="resize-handle" onMouseDown={e => onResizeStart('oneOneCode', e)} />
-                                </th>
-                                <th style={{ width: widths.subOrder, position: 'relative', textAlign: 'center' }}>
-                                  Sub-Order / Phase
-                                  <div className="resize-handle" onMouseDown={e => onResizeStart('subOrder', e)} />
                                 </th>
                                 <th style={{ width: widths.type, position: 'relative' }}>
                                   Type
@@ -5864,11 +5698,6 @@ export default function OrdersPage() {
                                           data-col={1}
                                           data-field="oneOneCode"
                                         />
-                                        {(item.sub_order_ref || item.subOrderRef) && (
-                                          <span className="badge" title={`Assigned to ${item.sub_order_ref || item.subOrderRef}`} style={{ fontSize: '9px', padding: '1px 4px', background: 'rgba(139, 92, 246, 0.15)', color: '#8b5cf6', fontWeight: 700, flexShrink: 0, textDecoration: 'none' }}>
-                                            {(item.sub_order_ref || item.subOrderRef).slice(-3)}
-                                          </span>
-                                        )}
                                         {item.revision_status === 'SwappedCredit' && (
                                           <span className="badge b-danger" title={`${item.stock_status || item.stockStatus || 'Variation Credit'}: ${item.swap_reason || ''}`} style={{ fontSize: '8.5px', padding: '1px 4px', flexShrink: 0, textDecoration: 'none' }}>
                                             Minus
@@ -5885,48 +5714,6 @@ export default function OrdersPage() {
                                           </span>
                                         )}
                                       </div>
-                                    </td>
-
-                                    {/* SUB-ORDER / PHASE ALLOCATION */}
-                                    <td style={{ textAlign: 'center', verticalAlign: 'middle', padding: '2px 4px' }}>
-                                      {(item.sub_order_ref || item.subOrderRef) ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => setScopeFilter(item.sub_order_ref || item.subOrderRef)}
-                                          className="btn btn-ghost"
-                                          title={`Filter BOQ to ${item.sub_order_ref || item.subOrderRef}`}
-                                          style={{
-                                            padding: '2px 6px',
-                                            height: 'auto',
-                                            borderRadius: '4px',
-                                            background: 'rgba(139, 92, 246, 0.12)',
-                                            border: '1px solid rgba(139, 92, 246, 0.3)',
-                                            color: '#8b5cf6',
-                                            fontSize: '10px',
-                                            fontWeight: 700,
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: '3px',
-                                            cursor: 'pointer'
-                                          }}
-                                        >
-                                          <span>{(item.sub_order_ref || item.subOrderRef).replace(/^Q-\d{4}-\d+-?/, 'Phase ')}</span>
-                                        </button>
-                                      ) : (
-                                        <span 
-                                          style={{ 
-                                            fontSize: '10px', 
-                                            color: 'var(--text-tertiary)', 
-                                            background: 'var(--bg-secondary)', 
-                                            padding: '2px 6px', 
-                                            borderRadius: '4px',
-                                            border: '1px dashed var(--border)' 
-                                          }}
-                                          title="Unallocated to any phase"
-                                        >
-                                          Unallocated
-                                        </span>
-                                      )}
                                     </td>
 
                                     {/* TYPE CODE */}
@@ -6733,17 +6520,10 @@ export default function OrdersPage() {
                     { id: 'boq_doc', name: 'Detailed BOQ Breakdown', icon: <Layers size={14} /> },
                     { id: 'technical_pack', name: 'Technical Pack Studio', icon: <BookOpen size={14} /> }
                   ]
-                },
-                {
-                  category: 'Revisions & Variations',
-                  badge: 'Audit Trail',
-                  docs: [
-                    { id: 'revision_audit', name: 'Revision & Variation Audit', icon: <History size={14} /> }
-                  ]
                 }
               ];
 
-              const allDocIds = ['quote', 'deposit_invoice', 'balance_invoice', 'tax_invoice', 'statement', 'schedule', 'boq_doc', 'technical_pack', 'revision_audit'];
+              const allDocIds = ['quote', 'deposit_invoice', 'balance_invoice', 'tax_invoice', 'statement', 'schedule', 'boq_doc', 'technical_pack'];
 
               const getDocTitle = (id) => {
                 for (const cat of docCategories) {
@@ -8769,37 +8549,9 @@ export default function OrdersPage() {
                 </div>
               );
             })()}
-
-            {workspaceSubTab === 'audits' && (
-              <AuditHistoryTab
-                poNumber={selectedOrderId}
-                order={currentOrderObj}
-                onOpenVariationDocument={() => {
-                  setSelectedDocType('revision_audit');
-                  setWorkspaceSubTab('doc_gen');
-                }}
-              />
-            )}
-
-            
-
           </div>
         </div>
       )}
-
-      {/* SUB-ORDER / PHASE CREATION MODAL */}
-      <SubOrderModal
-        isOpen={showSubOrderModal}
-        onClose={() => setShowSubOrderModal(false)}
-        masterOrder={currentOrderObj?.po_number ? currentOrderObj : { po_number: selectedOrderId, quote_name: quoteName }}
-        items={activeOrderItems}
-        onSubOrderCreated={async (res) => {
-          if (refreshProjects) await refreshProjects();
-          if (selectedOrderId) {
-            fetchCurrentOrderItems(selectedOrderId);
-          }
-        }}
-      />
 
       {/* ON-SITE ITEM VARIATION & SWAP MODAL */}
       <ItemSwapModal

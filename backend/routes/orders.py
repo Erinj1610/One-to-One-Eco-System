@@ -1655,10 +1655,9 @@ class CreateSubOrderSchema(BaseModel):
 @router.post("/{po_number}/sub-orders")
 def create_sub_order(po_number: str, payload: CreateSubOrderSchema, db: Session = Depends(get_db)):
     """
-    Creates a formal Sub-Order / Phase (e.g. Q-2026-0667-01) from the master workspace.
-    Allocates selected items or whole rooms, tags master order items with sub_order_ref,
-    and logs an authentic audit trail event.
+    Disabled pre-launch: Sub-order creation is blocked while keeping DB schema intact.
     """
+    raise HTTPException(status_code=403, detail="Sub-order creation is currently disabled.")
     master_order = find_order_by_identifier(po_number, db)
     if not master_order:
         raise HTTPException(status_code=404, detail=f"Master order {po_number} not found")

@@ -1134,25 +1134,8 @@ export default function SalesTracker() {
     });
   };
 
-  const checkIsSubOrder = React.useCallback((ord) => {
-    if (!ord) return false;
-    // 1. Explicit database boolean (highest authority)
-    if (typeof ord.is_sub_order === 'boolean') {
-      if (ord.is_sub_order === false) return false;
-      if (ord.is_sub_order === true) return true;
-    }
-    if (typeof ord.isSubOrder === 'boolean') {
-      if (ord.isSubOrder === false) return false;
-      if (ord.isSubOrder === true) return true;
-    }
-    // 2. Parent PO check
-    const parent = ord.parent_po_number || ord.parentPoNumber;
-    const id = String(ord.id || ord.po_number || ord.poNumber || '').trim();
-    if (parent && String(parent).trim() !== id) return true;
-    // 3. Fallback regex: sub-order IDs strictly end with a 1-2 digit phase suffix (-01, -02) following a quote number
-    // Format: e.g. Q-2026-0667-01 (master Q-2026-0667 will NEVER match)
-    return /-\d{3,}-\d{1,2}$/.test(id);
-  }, []);
+  // Sub-order functionality disabled pre-launch (underlying DB schema preserved)
+  const checkIsSubOrder = React.useCallback(() => false, []);
   const [projectFilterKey, setProjectFilterKey] = useState('All');
   const [clientFilter, setClientFilter] = useState('All');
   const [pmFilter, setPmFilter] = useState('All');
@@ -5117,15 +5100,6 @@ export default function SalesTracker() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => setShowAuditModal(true)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', height: '30px', margin: 0, fontSize: '12px', background: '#7c3aed', color: '#ffffff', border: 'none', borderRadius: '4px', fontWeight: 700 }}
-                  >
-                    🔍 3. Live Read-Only Audit Heatmap
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn btn-sm"
                     onClick={() => setShowSheetComparisonModal(true)}
                     style={{ 
                       display: 'inline-flex', 
@@ -8571,8 +8545,8 @@ export default function SalesTracker() {
         </div>
       )}
 
-      {/* READ-ONLY AUDIT COMPARISON HEATMAP MODAL (INSTANT EXCEL UPLOAD) */}
-      {showAuditModal && (
+      {/* READ-ONLY AUDIT COMPARISON HEATMAP MODAL (DISABLED PRE-LAUNCH) */}
+      {false && showAuditModal && (
         <div style={{
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)',
