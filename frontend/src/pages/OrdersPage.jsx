@@ -628,7 +628,18 @@ export default function OrdersPage() {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          setActiveOrderItems(data);
+          const normalized = data.map(it => ({
+            ...it,
+            unitCost: it.unitCost ?? it.unit_cost ?? 0,
+            unitTrade: it.unitTrade ?? it.unit_trade ?? 0,
+            unitRetail: it.unitRetail ?? it.unit_retail ?? 0,
+            oneOneCode: it.oneOneCode ?? it.one_one_code ?? '',
+            firstFix: it.firstFix ?? it.first_fix ?? 'No',
+            itemType: it.itemType ?? it.item_type ?? 'Hardware',
+            supplyStatus: it.supplyStatus ?? it.supply_status ?? '1TO1',
+            supplyNote: it.supplyNote ?? it.supply_note ?? ''
+          }));
+          setActiveOrderItems(normalized);
         }
       }
     } catch (e) {
@@ -5579,8 +5590,8 @@ export default function OrdersPage() {
                                 }
                                 return true;
                               }).map((item, index) => {
-                                const cost = Number(item.unitCost) || 0;
-                                const retail = Number(item.unitRetail) || 0;
+                                const cost = Number(item.unitCost ?? item.unit_cost) || 0;
+                                const retail = Number(item.unitRetail ?? item.unit_retail) || 0;
                                 const qty = Number(item.qty) || 0;
                                 const totalRetailLine = qty * retail;
                                 const lineMargin = retail > 0 ? ((retail - cost) / retail) * 100 : 0;
@@ -6022,7 +6033,7 @@ export default function OrdersPage() {
                                         type="number"
                                         className="boq-cell-input"
                                         style={{ textAlign: 'right' }}
-                                        value={item.unitCost}
+                                        value={item.unitCost ?? item.unit_cost ?? ''}
                                         onChange={e => handlePriceEdit(item.id, 'unitCost', e.target.value, item.code)}
                                         data-row={index}
                                         data-col={10}
@@ -6036,7 +6047,7 @@ export default function OrdersPage() {
                                         type="number"
                                         className="boq-cell-input"
                                         style={{ textAlign: 'right' }}
-                                        value={item.unitRetail}
+                                        value={item.unitRetail ?? item.unit_retail ?? ''}
                                         onChange={e => handlePriceEdit(item.id, 'unitRetail', e.target.value, item.code)}
                                         data-row={index}
                                         data-col={11}
