@@ -5387,29 +5387,40 @@ export default function OrdersPage() {
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-ghost"
-                            disabled={['ongoing', 'complete', 'completed'].includes(String(currentOrderObj?.status || '').trim().toLowerCase())}
-                            title={
-                              ['ongoing', 'complete', 'completed'].includes(String(currentOrderObj?.status || '').trim().toLowerCase())
-                                ? 'Cannot split an Ongoing or Complete order'
-                                : 'Split selected items into a new independent Draft order'
-                            }
-                            onClick={() => {
-                              setShowSplitOrderModal(true);
-                            }}
-                            style={{
-                              fontSize: '11.5px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              border: '1px solid var(--border)',
-                              fontWeight: 600
-                            }}
-                          >
-                            <Scissors size={13} /> Split Order
-                          </button>
+                          {(() => {
+                            const ordStatus = String(currentOrderObj?.status || orderStatus || 'Draft').trim();
+                            const isSplitBlocked = ['ongoing', 'complete', 'completed'].includes(ordStatus.toLowerCase());
+                            return (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost"
+                                title={
+                                  isSplitBlocked
+                                    ? `Cannot split an ${ordStatus} order`
+                                    : 'Split selected items into a new independent Draft order'
+                                }
+                                onClick={() => {
+                                  if (isSplitBlocked) {
+                                    alert(`Cannot split an ${ordStatus} order. Only Draft or Pending orders can be split.`);
+                                    return;
+                                  }
+                                  setShowSplitOrderModal(true);
+                                }}
+                                style={{
+                                  fontSize: '11.5px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  border: '1px solid var(--border)',
+                                  fontWeight: 600,
+                                  opacity: isSplitBlocked ? 0.55 : 1,
+                                  cursor: isSplitBlocked ? 'not-allowed' : 'pointer'
+                                }}
+                              >
+                                <Scissors size={13} /> Split Order
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
 
