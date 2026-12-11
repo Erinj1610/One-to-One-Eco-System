@@ -12,8 +12,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-# Use isolated temp SQLite DB before importing main/database
-os.environ.setdefault("DATABASE_URL", "sqlite:///./test_isolated_ci.db")
+# Force isolated temp SQLite DB before importing main/database (never touch Staging/Prod DB)
+os.environ["DATABASE_URL"] = "sqlite:///./test_isolated_ci.db"
 
 from database.cloud_sql import Base, get_db  # noqa: E402
 from main import app  # noqa: E402

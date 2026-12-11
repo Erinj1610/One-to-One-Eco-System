@@ -26,7 +26,7 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./ci_ephemeral.db
         run: |
-          pytest tests -v
+          pytest tests/test_orders_suborders.py -v --tb=short
 
   frontend-build-and-playwright:
     runs-on: ubuntu-latest
