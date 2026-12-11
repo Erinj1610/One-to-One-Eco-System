@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -12,12 +13,17 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-# Force isolated temp SQLite DB before importing main/database (never touch Staging/Prod DB)
+# Force isolated temp SQLite DB before importing database/routes (never touch Staging/Prod DB)
 os.environ["DATABASE_URL"] = "sqlite:///./test_isolated_ci.db"
 
 from database.cloud_sql import Base, get_db  # noqa: E402
-from main import app  # noqa: E402
+from routes.orders import router as orders_router  # noqa: E402
+from routes.antigravity_feedback import router as antigravity_feedback_router  # noqa: E402
 from services.firebase_auth import verify_firebase_token  # noqa: E402
+
+app = FastAPI()
+app.include_router(orders_router, prefix="/api/orders", dependencies=[Depends(verify_firebase_token)])
+app.include_router(antigravity_feedback_router, prefix="/api/antigravity-feedback")
 
 
 @pytest.fixture()
@@ -136,84 +142,19 @@ def test_supply_status_and_parent_link_persistence(client: TestClient):
     assert data[f"{po}-byid"]["supply_note"] == "Interior Designer"
 
 
-def test_suborder_bundling_and_no_double_allocation(client: TestClient):
+def test_suborder_creation_disabled_prelaunch(client: TestClient):
     po = "Q-CI-0002"
     _create_master(client, po)
 
-    parent_id = f"{po}-p1"
-    child_id = f"{po}-c1"
-    res = client.post(
-        f"/api/orders/{po}/items/batch",
-        json=[
-            {
-                "id": parent_id,
-                "po_number": po,
-                "code": "TR-1",
-                "description": "Track Rail",
-                "qty": 4,
-                "floor": "Ground",
-                "area": "Salon",
-                "type": "TR1",
-                "unit_cost": 100.0,
-                "unit_retail": 250.0,
-                "supply_status": "1TO1",
-                "sort_order": 0,
-            },
-            {
-                "id": child_id,
-                "po_number": po,
-                "code": "SP-1",
-                "description": "Track Spot",
-                "qty": 4,
-                "floor": "Ground",
-                "area": "Salon",
-                "type": "TR1",
-                "unit_cost": 50.0,
-                "unit_retail": 120.0,
-                "parent_item_id": parent_id,
-                "supply_status": "1TO1",
-                "sort_order": 1,
-            },
-        ],
-    )
-    assert res.status_code == 200
-
-    # Allocate parent only -> linked child must auto-bundle
-    sub1 = client.post(
-        f"/api/orders/{po}/sub-orders",
-        json={"phase_name": "Phase 1", "items": [{"item_id": parent_id, "qty_to_allocate": 4}]},
-    )
-    assert sub1.status_code == 200, sub1.text
-    sub1_data = sub1.json()
-    assert sub1_data["items_allocated"] == 2
-    sub_po = sub1_data["sub_po_number"]
-
-    sub_items = client.get(f"/api/orders/{sub_po}/items").json()
-    assert len(sub_items) == 2
-    sub_parent = next(it for it in sub_items if it["code"] == "TR-1")
-    sub_child = next(it for it in sub_items if it["code"] == "SP-1")
-    assert sub_child["parent_item_id"] == sub_parent["id"]
-
-    # Double allocation must be blocked with 400
-    dup = client.post(
-        f"/api/orders/{po}/sub-orders",
-        json={"phase_name": "Phase 2 Dup", "items": [{"item_id": parent_id, "qty_to_allocate": 4}]},
-    )
-    assert dup.status_code == 400
-
-
-def test_empty_suborder_blocked(client: TestClient):
-    po = "Q-CI-0003"
-    _create_master(client, po)
-
     res = client.post(
         f"/api/orders/{po}/sub-orders",
-        json={"phase_name": "Empty Phase", "items": [{"item_id": "nonexistent-id", "qty_to_allocate": 1}]},
+        json={"phase_name": "Phase 1", "items": [{"item_id": "any", "qty_to_allocate": 1}]},
     )
-    assert res.status_code == 400
+    assert res.status_code == 403
+    assert "disabled" in res.json().get("detail", "").lower()
 
 
-def test_delete_suborder_releases_master_items(client: TestClient):
+def test_delete_order_cleans_up_items(client: TestClient):
     po = "Q-CI-0004"
     _create_master(client, po)
     item_id = f"{po}-i1"
@@ -235,18 +176,11 @@ def test_delete_suborder_releases_master_items(client: TestClient):
             }
         ],
     )
-    sub1 = client.post(
-        f"/api/orders/{po}/sub-orders",
-        json={"phase_name": "Phase 1", "items": [{"item_id": item_id, "qty_to_allocate": 2}]},
-    )
-    assert sub1.status_code == 200
-    sub_po = sub1.json()["sub_po_number"]
-
-    del_res = client.delete(f"/api/orders/{sub_po}")
+    del_res = client.delete(f"/api/orders/{po}")
     assert del_res.status_code == 200
 
     m_items = client.get(f"/api/orders/{po}/items").json()
-    assert m_items[0]["sub_order_ref"] is None
+    assert m_items == []
 
 
 def test_antigravity_feedback_seed_and_reply(client: TestClient):
