@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from database import get_db
+from database.cloud_sql import get_db
 from models.orm_models import AntigravityFeedbackEntry
 
 router = APIRouter()

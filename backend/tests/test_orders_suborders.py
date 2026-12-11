@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
 # Use isolated temp SQLite DB before importing main/database
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_isolated_ci.db")
 
-from database import Base, get_db  # noqa: E402
+from database.cloud_sql import Base, get_db  # noqa: E402
 from main import app  # noqa: E402
 from services.firebase_auth import verify_firebase_token  # noqa: E402
 
