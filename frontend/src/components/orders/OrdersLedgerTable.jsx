@@ -329,7 +329,7 @@ export default function OrdersLedgerTable({
                       colSpan={12}
                       title="No orders or quotations found"
                       subtitle="No records matched your search terms or active status filters."
-                      onClear={() => { setSearchQuery(''); setFilterStatus('All'); setSubOrderFilter('All'); }}
+                      onClear={() => { setSearchQuery(''); setFilterStatus('All'); setSubOrderFilter?.('All'); }}
                       clearLabel="Reset search & filters"
                     />
                   )}

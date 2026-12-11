@@ -3758,7 +3758,6 @@ export default function OrdersPage() {
               filteredOrders={filteredOrders}
               setSearchQuery={setSearchQuery}
               setFilterStatus={setFilterStatus}
-              setSubOrderFilter={setSubOrderFilter}
               blendedMarginCompany={blendedMarginCompany}
             />
 
