@@ -2261,7 +2261,7 @@ export default function TakeoffSpecEngine({
   // -------------------------------------------------------------
   // BOQ Generation Logic
   // -------------------------------------------------------------
-  const handleConfirmGenerateBOQ = () => {
+  const handleConfirmGenerateBOQ = async () => {
     if (countUpRows.length === 0) {
       alert("No count-up rows to generate. Please add fixture counts first.");
       return;
@@ -3022,6 +3022,19 @@ export default function TakeoffSpecEngine({
     }
 
     setShowGenerateModal(false);
+
+    if (onSaveTakeoffData) {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch (e) {}
+      try {
+        await onSaveTakeoffData({ countUpRows, specifications });
+        setLastSavedTime(new Date().toLocaleTimeString());
+        setHasUnsavedChanges(false);
+      } catch (err) {
+        console.error("Failed to auto-save takeoff data on BOQ generation:", err);
+      }
+    }
 
     if (onGenerateBOQ) {
       onGenerateBOQ(generatedItems, generateMode);
