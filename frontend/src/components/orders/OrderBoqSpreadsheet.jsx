@@ -1,5 +1,5 @@
 import React from 'react';
-import { BadgeAlert, Copy, Filter, GripVertical, Layers, Plus, RotateCcw, Save, Scissors, Search, Trash2 } from 'lucide-react';
+import { BadgeAlert, Copy, Filter, GripVertical, Layers, Plus, RotateCcw, Save, Scissors, Search, Trash2, X } from 'lucide-react';
 import { roundCents, formatNum2 } from '../../utils/currency';
 
 export default function OrderBoqSpreadsheet({

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckSquare, ClipboardList, DollarSign, Download, FileSpreadsheet, FileText, Layers, Printer, Square, TrendingUp } from 'lucide-react';
+import { BookOpen, CheckSquare, ClipboardList, DollarSign, Download, FileSpreadsheet, FileText, Layers, Printer, RefreshCw, Square, TrendingUp } from 'lucide-react';
 import ClientVariationDocument from './ClientVariationDocument';
 import { formatNum2 } from '../../utils/currency';
 

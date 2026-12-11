@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, FileText } from 'lucide-react';
+import { Copy, FileText, X } from 'lucide-react';
 
 export default function TakeoffPasteModal({
   Area, First, Floor, Ground, Room, a, bg, handleProcessPaste, info, itemType, margin, parsePasteRows, pasteColumnOrder, pasteRawText, setPasteColumnOrder, setPasteRawText, setShowPasteModal, text, value,
