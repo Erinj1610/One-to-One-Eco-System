@@ -22,10 +22,11 @@ jobs:
           pip install -r backend/requirements.txt pytest httpx
 
       - name: Run isolated backend pytest suite
+        working-directory: backend
         env:
           DATABASE_URL: sqlite:///./ci_ephemeral.db
         run: |
-          pytest backend/tests -v
+          pytest tests -v
 
   frontend-build-and-playwright:
     runs-on: ubuntu-latest
