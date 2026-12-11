@@ -57,7 +57,12 @@ def _get_codebase_health():
         {"name": "OrdersLedgerTable.jsx", "path": "frontend/src/components/orders/OrdersLedgerTable.jsx", "target": 400},
         {"name": "OrderDocsTab.jsx", "path": "frontend/src/components/orders/OrderDocsTab.jsx", "target": 500},
         {"name": "OrderOperationsTab.jsx", "path": "frontend/src/components/orders/OrderOperationsTab.jsx", "target": 500},
+        {"name": "OrderBoqSpreadsheet.jsx", "path": "frontend/src/components/orders/OrderBoqSpreadsheet.jsx", "target": 600},
         {"name": "SubOrderModal.jsx", "path": "frontend/src/components/orders/SubOrderModal.jsx", "target": 400},
+        {"name": "LinearLedBuilder.jsx", "path": "frontend/src/components/takeoff/LinearLedBuilder.jsx", "target": 600},
+        {"name": "TrackSystemBuilder.jsx", "path": "frontend/src/components/takeoff/TrackSystemBuilder.jsx", "target": 600},
+        {"name": "TakeoffPasteModal.jsx", "path": "frontend/src/components/takeoff/TakeoffPasteModal.jsx", "target": 400},
+        {"name": "orders_workflows.py", "path": "backend/routes/orders_workflows.py", "target": 600},
     ]
     results = []
     for f in files:
@@ -201,6 +206,42 @@ def _seed_initial_entries(db: Session):
                 author_name="Antigravity AI",
             )
             db.add(p2b)
+            db.commit()
+        existing_p2c = db.query(AntigravityFeedbackEntry).filter(
+            AntigravityFeedbackEntry.commit_sha == "phase-2-boq-takeoff-orders-split"
+        ).first()
+        if not existing_p2c:
+            p2c = AntigravityFeedbackEntry(
+                session_date="2026-12-11",
+                title="Modularization Sprint: BOQ Spreadsheet, Takeoff Builders & Orders Workflows Split",
+                commit_sha="phase-2-boq-takeoff-orders-split",
+                overall_score=52,
+                wasted_pct=48,
+                prompt_clarity_score=58,
+                architecture_score=48,
+                verification_score=38,
+                design_first_score=72,
+                what_worked=(
+                    "• Extracted OrderBoqSpreadsheet.jsx — OrdersPage.jsx is now ~5,927 lines (down ~4,019 lines from 9,946).\n"
+                    "• Split LinearLedBuilder.jsx, TrackSystemBuilder.jsx & TakeoffPasteModal.jsx out of TakeoffSpecEngine.jsx (9,662 -> ~7,729 lines).\n"
+                    "• Split sub-orders, split orders, swaps, audit logs & variation docs into backend/routes/orders_workflows.py (orders.py 2,963 -> ~1,648 lines)."
+                ),
+                where_user_limited_ai=(
+                    "• OrdersPage.jsx (~5,927 lines) and TakeoffSpecEngine.jsx (~7,729 lines, Count-Up & Point Fixtures) still hold large state/handler blocks.\n"
+                    "• Automated verification covers pytest API tests + unauthenticated Playwright boot checks — authenticated E2E click-through flows are still manual."
+                ),
+                where_ai_failed=(
+                    "• Extracted Takeoff builders still pass 19–45 props instead of a shared context/hook; next pass should consolidate workspace state cleanly."
+                ),
+                next_recommendation=(
+                    "Next: test the BOQ Spreadsheet, Linear LED Builder, Track System Builder, CSV Paste, and Sub-Order/Swap flows on Live Staging, and consider authenticated Playwright E2E coverage."
+                ),
+                user_reply="",
+                user_rating=None,
+                standing_rules="",
+                author_name="Antigravity AI",
+            )
+            db.add(p2c)
             db.commit()
         return
     baseline = AntigravityFeedbackEntry(
