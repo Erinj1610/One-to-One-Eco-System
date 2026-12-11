@@ -38,10 +38,11 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install frontend dependencies & build
+      - name: Install frontend dependencies, AST undef check & build
         working-directory: frontend
         run: |
           npm ci
+          node scripts/check_undef_ast.cjs
           npm run build
 
       - name: Install Playwright Chromium & run E2E smoke test
