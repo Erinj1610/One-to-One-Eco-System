@@ -558,6 +558,7 @@ export default function OrdersPage() {
   const [orderPaidAmount, setOrderPaidAmount] = useState(0);
   const [orderPayments, setOrderPayments] = useState([]);
   const [takeoffData, setTakeoffData] = useState({ countUpRows: [], specifications: {} });
+  const takeoffDataRef = useRef({ countUpRows: [], specifications: {} });
   const [showAreaBreakdown, setShowAreaBreakdown] = useState(true);
   
   // In-Order Ad-Hoc Product Creation Modal State (for BOQ Spreadsheet)
@@ -2037,6 +2038,7 @@ export default function OrdersPage() {
         parsedTakeoff = rawTakeoff;
       }
     }
+    takeoffDataRef.current = parsedTakeoff;
     setTakeoffData(parsedTakeoff);
 
     const orderIdToFetch = order.id || order.poNumber || order.po_number;
@@ -2855,8 +2857,9 @@ export default function OrdersPage() {
       projectClass,
       quotationSentDate,
       division,
-      takeoffData: takeoffData,
-      takeoff_data: takeoffData,
+      ...(takeoffDataRef.current && ((takeoffDataRef.current.countUpRows || []).length > 0 || Object.keys(takeoffDataRef.current.specifications || {}).length > 0)
+        ? { takeoffData: takeoffDataRef.current, takeoff_data: takeoffDataRef.current }
+        : {}),
       notes: orderNotes || null
     };
 
@@ -2967,6 +2970,7 @@ export default function OrdersPage() {
 
   // Dedicated saver for Takeoff & Specification data
   const handleSaveTakeoffData = async (newTakeoffData) => {
+    takeoffDataRef.current = newTakeoffData;
     setTakeoffData(newTakeoffData);
     if (!selectedOrderId) return;
     try {
@@ -7909,6 +7913,7 @@ export default function OrdersPage() {
         items={activeOrderItems}
         onOrderSplit={async (res) => {
           if (res?.source_takeoff_data) {
+            takeoffDataRef.current = res.source_takeoff_data;
             setTakeoffData(res.source_takeoff_data);
           }
           if (refreshProjects) await refreshProjects();
