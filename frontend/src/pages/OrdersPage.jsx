@@ -21,6 +21,14 @@ import OrdersLedgerTable from '../components/orders/OrdersLedgerTable';
 import OrderDocsTab from '../components/orders/OrderDocsTab';
 import OrderOperationsTab from '../components/orders/OrderOperationsTab';
 import OrderBoqSpreadsheet from '../components/orders/OrderBoqSpreadsheet';
+import OrderCreatePoModal from '../components/orders/OrderCreatePoModal';
+import OrderRelinkModal from '../components/orders/OrderRelinkModal';
+import OrderPricingAssistantModal from '../components/orders/OrderPricingAssistantModal';
+import OrderCancelModal from '../components/orders/OrderCancelModal';
+import OrderCatalogPreviewModal from '../components/orders/OrderCatalogPreviewModal';
+import OrderDocVaultModal from '../components/orders/OrderDocVaultModal';
+import OrderItemNoteModal from '../components/orders/OrderItemNoteModal';
+import OrderBoqCreateProductModal from '../components/orders/OrderBoqCreateProductModal';
 import ClientVariationDocument from '../components/orders/ClientVariationDocument';
 import { API_BASE } from '../api_config';
 import { 
@@ -4648,102 +4656,16 @@ export default function OrdersPage() {
 
       {/* CREATE PURCHASE ORDER MODAL */}
       {showCreatePoModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1000, animation: 'fadeIn 0.2s ease'
-        }}>
-          <div className="card" style={{ width: '100%', maxWidth: '400px', overflow: 'hidden' }}>
-            <div className="card-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div className="card-title">Setup Spec Quotation BOQ</div>
-              <button className="btn btn-ghost" style={{ padding: '4px' }} onClick={() => setShowCreatePoModal(false)}>✕</button>
-            </div>
-            
-            <form onSubmit={handleCreatePo}>
-              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Quote / Order Name</label>
-                  <input 
-                    type="text" 
-                    placeholder="e.g. General Lighting, Extras 2"
-                    value={newPoForm.quote_name || ''} 
-                    onChange={e => setNewPoForm({...newPoForm, quote_name: e.target.value})}
-                    className="form-control"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Linked Project</label>
-                  <input
-                    type="text"
-                    placeholder="🔍 Filter project name..."
-                    className="form-control"
-                    style={{ marginBottom: '6px', fontSize: '12px', padding: '6px 10px', height: '30px' }}
-                    value={poProjectSearch}
-                    onChange={e => {
-                      const search = e.target.value;
-                      setPoProjectSearch(search);
-                      const filtered = Object.values(projects).filter(p => p.name.toLowerCase().includes(search.toLowerCase()));
-                      if (filtered.length > 0) {
-                        setNewPoForm(prev => ({ ...prev, projectKey: filtered[0].key }));
-                      }
-                    }}
-                  />
-                  <select 
-                    className="form-control" 
-                    value={projects[newPoForm.projectKey] ? newPoForm.projectKey : (newPoForm.projectKey === 'direct-client' ? 'direct-client' : (Object.keys(projects)[0] || 'direct-client'))} 
-                    onChange={e => setNewPoForm({...newPoForm, projectKey: e.target.value})}
-                  >
-                    <option value="direct-client">-- Client Direct / No Project --</option>
-                    {Object.values(projects)
-                      .filter(p => (p.name || '').toLowerCase().includes(poProjectSearch.toLowerCase()))
-                      .map(p => (
-                        <option key={p.key} value={p.key}>{p.name}</option>
-                      ))}
-                  </select>
-                </div>
-
-
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Initial Status</label>
-                    <select 
-                      className="form-control" 
-                      value={newPoForm.status} 
-                      onChange={e => setNewPoForm({...newPoForm, status: e.target.value})}
-                    >
-                      <option>Draft</option>
-                      <option>Pending</option>
-                      <option>Ongoing</option>
-                      <option>Complete</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Delivery ETA</label>
-                    <input 
-                      type="text" 
-                      placeholder="e.g. 28 May"
-                      value={newPoForm.eta} 
-                      onChange={e => setNewPoForm({...newPoForm, eta: e.target.value})}
-                      className="form-control"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="modal-footer" style={{ borderTop: '1px solid var(--border)', padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                <button type="button" className="btn" disabled={isSubmittingPo} onClick={() => setShowCreatePoModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={isSubmittingPo}>
-                  {isSubmittingPo ? 'Initializing...' : 'Initialize BOQ & Open Spec 🧠'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <OrderCreatePoModal
+          handleCreatePo={handleCreatePo}
+          isSubmittingPo={isSubmittingPo}
+          newPoForm={newPoForm}
+          poProjectSearch={poProjectSearch}
+          projects={projects}
+          setNewPoForm={setNewPoForm}
+          setPoProjectSearch={setPoProjectSearch}
+          setShowCreatePoModal={setShowCreatePoModal}
+        />
       )}
 
 
@@ -4752,1149 +4674,107 @@ export default function OrdersPage() {
 
       {/* LINK/UNLINK SHIFT PROJECT OR CLIENT MODAL */}
       {linkModalItem && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1000, animation: 'fadeIn 0.2s ease'
-        }}>
-          <div className="card" style={{ width: '100%', maxWidth: '440px', overflow: 'hidden' }}>
-            <div className="card-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div className="card-title">Link / Shift: {linkModalItem.id}</div>
-              <button className="btn btn-ghost" style={{ padding: '4px' }} onClick={() => setLinkModalItem(null)}>✕</button>
-            </div>
-            
-            <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '20px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Linked Project</label>
-                <input
-                  type="text"
-                  placeholder="🔍 Filter project name..."
-                  className="form-control"
-                  style={{ marginBottom: '6px', fontSize: '12px', padding: '6px 10px', height: '30px' }}
-                  value={linkProjectSearch}
-                  onChange={e => {
-                    const search = e.target.value;
-                    setLinkProjectSearch(search);
-                    const filtered = Object.values(projects).filter(p => p.projectType !== 'Client-Direct' && p.name.toLowerCase().includes(search.toLowerCase()));
-                    if (filtered.length > 0) {
-                      const nextKey = filtered[0].key;
-                      setLinkProjectKey(nextKey);
-                      if (!linkClient && filtered[0].client) {
-                        setLinkClient(filtered[0].client);
-                      }
-                    }
-                  }}
-                />
-                <select 
-                  className="form-control" 
-                  value={linkProjectKey} 
-                  onChange={e => {
-                    const nextKey = e.target.value;
-                    setLinkProjectKey(nextKey);
-                    if (nextKey && !linkClient) {
-                      const proj = projects[nextKey];
-                      if (proj && proj.client) {
-                        setLinkClient(proj.client);
-                      }
-                    }
-                  }}
-                >
-                  <option value="">-- Client Direct / No Project --</option>
-                  {Object.values(projects)
-                    .filter(p => p.projectType !== 'Client-Direct' && p.name.toLowerCase().includes(linkProjectSearch.toLowerCase()))
-                    .map(p => (
-                      <option key={p.key} value={p.key}>{p.name}</option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Linked Client (Contact)</label>
-                <select 
-                  className="form-control" 
-                  value={linkClient} 
-                  onChange={e => setLinkClient(e.target.value)}
-                >
-                  <option value="">-- Select Client --</option>
-                  {combinedContacts.map(c => (
-                    <option key={c.id} value={c.name}>{c.name} ({c.company || 'Private'})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', background: 'var(--bg-secondary)', padding: '10px', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                <strong>Linking Note:</strong> Orders can be assigned any custom client while remaining linked to their project.
-              </div>
-            </div>
-
-            <div className="modal-footer" style={{ borderTop: '1px solid var(--border)', padding: '12px 20px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" className="btn" onClick={() => setLinkModalItem(null)}>Cancel</button>
-              <button 
-                type="button" 
-                className="btn btn-primary"
-                onClick={() => {
-                  const targetClient = combinedContacts.find(c => c.name === linkClient) || {};
-                  const oldProjectKey = linkModalItem.projectKey;
-                  
-                  // Compute target project key
-                  let newProjectKey = linkProjectKey;
-                  if (!newProjectKey) {
-                    // Client direct - No Project
-                    if (!linkClient) {
-                      alert('Please select a client to link to if unlinking from a project.');
-                      return;
-                    }
-                    newProjectKey = `client-${linkClient.toLowerCase().trim().replace(/\s+/g, '-')}`;
-                  }
-                  
-                  moveOrder(
-                    linkModalItem.id,
-                    oldProjectKey,
-                    newProjectKey,
-                    linkClient,
-                    targetClient.company || '',
-                    targetClient.phone || '',
-                    targetClient.email || ''
-                  );
-                  
-                  setLinkModalItem(null);
-                  alert(`Successfully shifted order ${linkModalItem.id}!`);
-                }}
-              >
-                Save & Link Document
-              </button>
-            </div>
-          </div>
-        </div>
+        <OrderRelinkModal
+          combinedContacts={combinedContacts}
+          linkClient={linkClient}
+          linkModalItem={linkModalItem}
+          linkProjectKey={linkProjectKey}
+          linkProjectSearch={linkProjectSearch}
+          moveOrder={moveOrder}
+          projects={projects}
+          setLinkClient={setLinkClient}
+          setLinkModalItem={setLinkModalItem}
+          setLinkProjectKey={setLinkProjectKey}
+          setLinkProjectSearch={setLinkProjectSearch}
+        />
       )}
 
       {/* PRICING CONSISTENCY ASSISTANT MODAL */}
       {pendingPriceEdit && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1100, animation: 'fadeIn 0.2s ease'
-        }}>
-          <div className="card" style={{ width: '100%', maxWidth: '440px', overflow: 'hidden', border: '1px solid var(--border-info)', background: 'var(--bg-secondary)' }}>
-            <div className="card-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-info)', padding: '12px 16px' }}>
-              <div className="card-title" style={{ color: 'white', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13.5px', fontWeight: 600 }}>
-                <AlertCircle size={16} color="var(--text-info)" /> Pricing Consistency Assistant
-              </div>
-              <button type="button" className="btn btn-ghost" style={{ padding: '4px', color: 'white' }} onClick={() => setPendingPriceEdit(null)}>✕</button>
-            </div>
-            
-            <div className="card-body" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-                The product code <strong style={{ color: 'var(--text-info)', fontFamily: 'monospace' }}>{pendingPriceEdit.code}</strong> is used in multiple areas across this BOQ specification.
-              </p>
-              <p style={{ margin: 0, fontSize: '13px', color: 'white', fontWeight: 500, lineHeight: '1.5' }}>
-                Would you like to update the {pendingPriceEdit.field === 'unitCost' ? 'cost price' : 'retail price'} to <strong style={{ color: 'var(--text-success)' }}>R {pendingPriceEdit.value}</strong> for all rows matching this item code, or apply it to this specific row only?
-              </p>
-            </div>
-
-            <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(0,0,0,0.1)' }}>
-              <button 
-                type="button"
-                className="btn btn-primary" 
-                style={{ width: '100%', justifyContent: 'center', display: 'flex', fontSize: '12.5px', padding: '8px' }}
-                onClick={() => {
-                  // Apply to all
-                  const { field, value, code } = pendingPriceEdit;
-                  setActiveOrderItems(prev => prev.map(item => {
-                    if (item.code === code) {
-                      return { ...item, [field]: value };
-                    }
-                    return item;
-                  }));
-                  setPendingPriceEdit(null);
-                }}
-              >
-                Update All Matching Rows ({activeOrderItems.filter(item => item.code === pendingPriceEdit.code).length} items)
-              </button>
-              <button 
-                type="button"
-                className="btn btn-ghost" 
-                style={{ width: '100%', justifyContent: 'center', display: 'flex', border: '1px solid var(--border)', fontSize: '12.5px', padding: '8px' }}
-                onClick={() => {
-                  // Apply to this line only
-                  const { itemId, field, value } = pendingPriceEdit;
-                  handleUpdateSpreadsheetCell(itemId, field, value);
-                  setPendingPriceEdit(null);
-                }}
-              >
-                Update This Single Row Only
-              </button>
-              <button 
-                type="button"
-                className="btn btn-ghost" 
-                style={{ width: '100%', justifyContent: 'center', display: 'flex', color: 'var(--text-danger)', fontSize: '12.5px', padding: '6px' }}
-                onClick={() => setPendingPriceEdit(null)}
-              >
-                Cancel Change
-              </button>
-            </div>
-          </div>
-        </div>
+        <OrderPricingAssistantModal
+          activeOrderItems={activeOrderItems}
+          handleUpdateSpreadsheetCell={handleUpdateSpreadsheetCell}
+          pendingPriceEdit={pendingPriceEdit}
+          setActiveOrderItems={setActiveOrderItems}
+          setPendingPriceEdit={setPendingPriceEdit}
+        />
       )}
 
       {cancelModalItem && (
-        <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="modal" style={{ background: 'var(--bg-primary)', borderRadius: '12px', width: '450px', border: '1px solid var(--border)', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', overflow: 'hidden' }}>
-            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', borderBottom: '1px solid var(--border)' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>Confirm Order Attrition</h3>
-              <button className="modal-close" style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: '16px' }} onClick={() => setCancelModalItem(null)}>✕</button>
-            </div>
-            <div className="modal-body" style={{ padding: '16px' }}>
-              <div style={{ background: 'rgba(239,68,68,0.03)', border: '1px solid rgba(239,68,68,0.1)', padding: '12px', borderRadius: '6px', fontSize: '12px', marginBottom: '16px', lineHeight: 1.4, color: 'var(--text-secondary)' }}>
-                <strong>Post-Mortem Policy:</strong> Before marking this order as Cancelled, you must log the exact friction reason. This data feeds directly into our Attrition Analytics to help leadership retain key partnerships.
-              </div>
-              
-              <div className="form-row" style={{ marginBottom: '12px' }}>
-                <label className="form-label" style={{ fontWeight: 600, display: 'block', marginBottom: '4px', fontSize: '12px', color: 'var(--text-secondary)' }}>Client Name</label>
-                <input className="form-control" readOnly style={{ width: '100%', background: 'var(--bg-secondary)', color: 'var(--text-secondary)' }} value={cancelModalItem.clientName || '—'} />
-              </div>
-
-              <div className="form-row" style={{ marginBottom: '12px' }}>
-                <label className="form-label" style={{ fontWeight: 600, display: 'block', marginBottom: '4px', fontSize: '12px', color: 'var(--text-secondary)' }}>Attrition Primary Reason</label>
-                <select className="form-control" style={{ width: '100%' }} value={lossReason} onChange={e => setLossReason(e.target.value)}>
-                  <option value="Price">Price Resistance / Budget caps</option>
-                  <option value="PM friction">Project Manager friction / Handoff delays</option>
-                  <option value="Competitor">Competitor (cheaper/local packaging)</option>
-                  <option value="Other">Other Reason</option>
-                </select>
-              </div>
-
-              <div className="form-row" style={{ marginBottom: '12px' }}>
-                <label className="form-label" style={{ fontWeight: 600, display: 'block', marginBottom: '4px', fontSize: '12px', color: 'var(--text-secondary)' }}>Detailed Post-Mortem Notes</label>
-                <textarea 
-                  className="form-control" 
-                  rows={4} 
-                  required
-                  style={{ width: '100%', resize: 'none' }}
-                  placeholder="Log detail: Why are we losing them? What could we have done differently?"
-                  value={lossNotes}
-                  onChange={e => setLossNotes(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="modal-footer" style={{ padding: '12px 16px', background: 'var(--bg-secondary)', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--border)' }}>
-              <button className="btn" style={{ padding: '6px 12px', fontSize: '12px', cursor: 'pointer' }} onClick={() => setCancelModalItem(null)}>Cancel</button>
-              <button 
-                className="btn btn-primary" 
-                disabled={!lossNotes.trim()}
-                style={{ padding: '6px 12px', fontSize: '12px', background: '#ef4444', borderColor: '#ef4444', color: 'white', cursor: 'pointer' }}
-                onClick={() => {
-                  const { orderId, projectKey, clientName } = cancelModalItem;
-                  
-                  // 1. Update the order status to Cancelled in the specific project
-                  const project = projects[projectKey];
-                  if (project) {
-                    const updatedOrders = (project.orders || []).map(o => {
-                      if (o.id === orderId) {
-                        return { ...o, status: 'Cancelled' };
-                      }
-                      return o;
-                    });
-                    updateProject(projectKey, 'orders', updatedOrders);
-                  }
-
-                  // 2. Resolve or log attrition
-                  const contact = (contacts || []).find(c => c.name === clientName);
-                  const clientId = contact ? contact.id : Date.now();
-                  logAttrition(clientId, clientName, lossReason, lossNotes);
-
-                  // 3. Mark client contact as Inactive (Lost)
-                  setContacts(prev => prev.map(c => {
-                    if (c.name === clientName) {
-                      return { 
-                        ...c, 
-                        status: 'Inactive', 
-                        lastContactDate: '2026-05-19', 
-                        lastContactSummary: `Post-Mortem: Order ${orderId} cancelled due to ${lossReason}` 
-                      };
-                    }
-                    return c;
-                  }));
-                  
-                  // 4. Update the orderStatus state if workspace is currently open for it
-                  if (selectedOrderId === orderId) {
-                    setOrderStatus('Cancelled');
-                  }
-                  
-                  setCancelModalItem(null);
-                  setLossNotes('');
-                }}
-              >
-                Log Post-Mortem & Cancel Order
-              </button>
-            </div>
-          </div>
-        </div>
+        <OrderCancelModal
+          cancelModalItem={cancelModalItem}
+          contacts={contacts}
+          logAttrition={logAttrition}
+          lossNotes={lossNotes}
+          lossReason={lossReason}
+          projects={projects}
+          selectedOrderId={selectedOrderId}
+          setCancelModalItem={setCancelModalItem}
+          setContacts={setContacts}
+          setLossNotes={setLossNotes}
+          setLossReason={setLossReason}
+          setOrderStatus={setOrderStatus}
+          updateProject={updateProject}
+        />
       )}
 
       {selectedCatalogProduct && (
-        <div className="modal-backdrop" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1200 }}>
-          <div className="modal-container" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '14px', width: '920px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 12px 35px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
-            <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-primary)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  📖 Fitting Specifications: {selectedCatalogProduct.name || selectedCatalogProduct.sku}
-                </span>
-                {selectedCatalogProduct.one_to_one_code && (
-                  <span className="badge b-info" style={{ fontSize: '11px', padding: '2px 8px', fontFamily: 'monospace', fontWeight: 700 }}>
-                    {selectedCatalogProduct.one_to_one_code}
-                  </span>
-                )}
-                <span className="badge b-ghost" style={{ fontSize: '11px', padding: '2px 6px', fontFamily: 'monospace' }}>
-                  SKU: {selectedCatalogProduct.sku}
-                </span>
-                <span className={`badge ${selectedCatalogProduct.selection?.toLowerCase().includes('non') ? 'b-ghost' : 'b-success'}`} style={{ fontSize: '11px', padding: '2px 8px', fontWeight: 700 }}>
-                  {selectedCatalogProduct.selection || 'Selection'}
-                </span>
-              </div>
-              <button style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: 'var(--text-secondary)' }} onClick={() => setSelectedCatalogProduct(null)}>✕</button>
-            </div>
-            
-            <div className="modal-body" style={{ padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              
-              {/* Client Description Heading */}
-              {selectedCatalogProduct.client_description && (
-                <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px 14px' }}>
-                  <span style={{ fontSize: '10px', textTransform: 'uppercase', color: 'var(--text-secondary)', fontWeight: 700 }}>Client Specification Description</span>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
-                    {selectedCatalogProduct.client_description}
-                  </div>
-                </div>
-              )}
-
-              {/* DUAL COLUMN: Visuals on Left, Specs on Right */}
-              <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '18px' }}>
-                
-                {/* LEFT: Visual Photo & CAD Drawing */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {/* Photo Card */}
-                  <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, display: 'block', marginBottom: '8px', textAlign: 'left' }}>
-                      📷 Product Visual Asset
-                    </span>
-                    <div style={{ width: '100%', aspectRatio: '4/3', background: 'var(--bg-secondary)', borderRadius: '6px', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border)' }}>
-                      {selectedCatalogProduct.image_url ? (
-                        <img
-                          src={selectedCatalogProduct.image_url.startsWith('http') ? selectedCatalogProduct.image_url : `${API_BASE}${selectedCatalogProduct.image_url}`}
-                          alt={selectedCatalogProduct.name}
-                          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                        />
-                      ) : (
-                        <div style={{ textAlign: 'center', padding: '16px', color: 'var(--text-tertiary)' }}>
-                          <span style={{ fontSize: '24px', display: 'block', marginBottom: '4px', opacity: 0.6 }}>📷</span>
-                          <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>No Visual Photo</div>
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ marginTop: '8px', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {selectedCatalogProduct.family || selectedCatalogProduct.category || 'Catalog Spec'}
-                    </div>
-                  </div>
-
-                  {/* CAD Drawing Card */}
-                  <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, display: 'block', marginBottom: '8px' }}>
-                      📐 Technical / CAD Drawing
-                    </span>
-                    <div style={{ width: '100%', aspectRatio: '4/3', background: 'var(--bg-secondary)', borderRadius: '6px', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border)' }}>
-                      {selectedCatalogProduct.technical_image_url ? (
-                        <img
-                          src={selectedCatalogProduct.technical_image_url.startsWith('http') ? selectedCatalogProduct.technical_image_url : `${API_BASE}${selectedCatalogProduct.technical_image_url}`}
-                          alt={`${selectedCatalogProduct.name} CAD`}
-                          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                        />
-                      ) : (
-                        <div style={{ textAlign: 'center', padding: '16px', color: 'var(--text-tertiary)' }}>
-                          <span style={{ fontSize: '24px', display: 'block', marginBottom: '4px', opacity: 0.6 }}>📐</span>
-                          <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>No CAD Drawing</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* PDF Spec Sheet Link */}
-                  {(selectedCatalogProduct.qr_link || selectedCatalogProduct.spec_sheet_url) && (
-                    <a 
-                      href={selectedCatalogProduct.qr_link || selectedCatalogProduct.spec_sheet_url} 
-                      target="_blank" 
-                      rel="noopener noreferrer" 
-                      className="btn btn-outline" 
-                      style={{ width: '100%', justifyContent: 'center', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', padding: '8px' }}
-                    >
-                      <FileText size={14} color="var(--text-info)" /> Open Official Spec Sheet (PDF) ↗
-                    </a>
-                  )}
-                </div>
-
-                {/* RIGHT: Technical Specifications & Details */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  
-                  {/* Optical Performance Metrics KPI */}
-                  <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px' }}>
-                    <h4 style={{ margin: '0 0 10px 0', fontSize: '12px', fontWeight: 700, color: 'var(--text-info)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      💡 Optical & Fitting Performance
-                    </h4>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Power</span>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
-                          {selectedCatalogProduct.system_power ? `${selectedCatalogProduct.system_power} W` : '—'}
-                        </div>
-                      </div>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Kelvin (CCT)</span>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
-                          {selectedCatalogProduct.kelvin || '—'}
-                        </div>
-                      </div>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Color Rendering</span>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
-                          {selectedCatalogProduct.cri ? (String(selectedCatalogProduct.cri).toUpperCase().startsWith('CRI') ? selectedCatalogProduct.cri : `CRI ${selectedCatalogProduct.cri}`) : '—'}
-                        </div>
-                      </div>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Beam Angle</span>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
-                          {selectedCatalogProduct.beam_angle || '—'}
-                        </div>
-                      </div>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>IP Rating</span>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
-                          {selectedCatalogProduct.ip_rating ? (String(selectedCatalogProduct.ip_rating).toUpperCase().startsWith('IP') || String(selectedCatalogProduct.ip_rating).toLowerCase().includes('non') ? selectedCatalogProduct.ip_rating : `IP${selectedCatalogProduct.ip_rating}`) : '—'}
-                        </div>
-                      </div>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '9.5px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Cutout</span>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px', fontFamily: 'monospace' }}>
-                          {selectedCatalogProduct.cutout || '—'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Dimming & Light Source Specifications */}
-                  <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px' }}>
-                    <h4 style={{ margin: '0 0 10px 0', fontSize: '12px', fontWeight: 700, color: 'var(--text-warning)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      ⚡ Control, Dimming & Light Source
-                    </h4>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', fontSize: '11.5px' }}>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Brand:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.brand || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Dimmable:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.dimmable || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Dimming Protocol:</span>
-                        <div style={{ fontWeight: 700, color: 'var(--text-info)' }}>{selectedCatalogProduct.dimming_protocol || 'On-Off'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Driver Included:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.driver_incl || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Light Source Included:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.light_source_incl || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Light Source Type:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.light_source_type || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Finish / Color:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.color || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>FOH Code:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.foh_code_description || '—'}</div>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Origin:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedCatalogProduct.local_or_import || '—'}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Wetworks & Installation Specifications Card */}
-                  <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px' }}>
-                    <h4 style={{ margin: '0 0 8px 0', fontSize: '12px', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      🌊 Wetworks & Installation Constraints
-                    </h4>
-                    <div style={{ 
-                      background: 'rgba(245, 158, 11, 0.06)', 
-                      border: '1px solid rgba(245, 158, 11, 0.25)', 
-                      borderRadius: '6px', 
-                      padding: '10px 12px', 
-                      fontSize: '11.5px', 
-                      lineHeight: '1.5', 
-                      color: 'var(--text-primary)',
-                      whiteSpace: 'pre-line'
-                    }}>
-                      {selectedCatalogProduct.wetworks ? selectedCatalogProduct.wetworks : 'No special wetworks or installation constraints recorded.'}
-                    </div>
-                  </div>
-
-                </div>
-
-              </div>
-
-              {/* FINANCIAL & INVENTORY COORDINATES */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '16px', background: 'rgba(24, 95, 165, 0.03)', padding: '14px 18px', borderRadius: '10px', border: '1px solid rgba(24, 95, 165, 0.12)' }}>
-                <div>
-                  <h4 style={{ fontSize: '10.5px', textTransform: 'uppercase', color: 'var(--text-info)', fontWeight: 700, borderBottom: '1.5px solid rgba(24, 95, 165, 0.2)', paddingBottom: '4px', marginBottom: '8px' }}>Pricing Details</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', fontSize: '11.5px' }}>
-                    <div>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Cost Price:</span>
-                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>R {formatNum2(selectedCatalogProduct.cost_price || 0)}</div>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Trade Price:</span>
-                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>R {formatNum2(selectedCatalogProduct.trade_price || 0)}</div>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Retail Price:</span>
-                      <div style={{ fontWeight: 700, color: 'var(--text-info)' }}>R {formatNum2(selectedCatalogProduct.retail_price || 0)}</div>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <h4 style={{ fontSize: '10.5px', textTransform: 'uppercase', color: 'var(--text-info)', fontWeight: 700, borderBottom: '1.5px solid rgba(24, 95, 165, 0.2)', paddingBottom: '4px', marginBottom: '8px' }}>Inventory Summary</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '11.5px' }}>
-                    <div>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Stock Level:</span>
-                      <div style={{ fontWeight: 700, color: selectedCatalogProduct.stock_level > 0 ? 'var(--text-success)' : 'var(--text-warning)' }}>
-                        {selectedCatalogProduct.stock_level > 0 ? `${selectedCatalogProduct.stock_level} In Stock` : 'Out of Stock'}
-                      </div>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Lead Time:</span>
-                      <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{selectedCatalogProduct.lead_time || '4 weeks'}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
-            <div className="modal-footer" style={{ padding: '12px 20px', background: 'var(--bg-secondary)', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--border)' }}>
-              <button className="btn" style={{ padding: '6px 14px', fontSize: '12px', cursor: 'pointer' }} onClick={() => setSelectedCatalogProduct(null)}>Close</button>
-              <button 
-                className="btn btn-primary" 
-                style={{ padding: '6px 16px', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }} 
-                onClick={() => {
-                  handleAddProductToOrder(selectedCatalogProduct);
-                  setSelectedCatalogProduct(null);
-                }}
-              >
-                + Add to Order
-              </button>
-            </div>
-          </div>
-        </div>
+        <OrderCatalogPreviewModal
+          handleAddProductToOrder={handleAddProductToOrder}
+          selectedCatalogProduct={selectedCatalogProduct}
+          setSelectedCatalogProduct={setSelectedCatalogProduct}
+        />
       )}
 
       {/* DOCUMENT SELECTION & GOOGLE DRIVE VAULT MODAL */}
       {showDocVaultModal && (
-        <div 
-          className="modal-backdrop" 
-          style={{ 
-            position: 'fixed', 
-            top: 0, 
-            left: 0, 
-            right: 0, 
-            bottom: 0, 
-            background: 'rgba(0, 0, 0, 0.65)', 
-            backdropFilter: 'blur(5px)', 
-            display: 'flex', 
-            justifyContent: 'center', 
-            alignItems: 'center', 
-            zIndex: 1300 
-          }}
-          onClick={() => { if (!isVaultGenerating) setShowDocVaultModal(false); }}
-        >
-          <div 
-            className="modal-container" 
-            style={{ 
-              background: 'var(--bg-primary)', 
-              border: '1px solid var(--border)', 
-              borderRadius: '14px', 
-              width: '580px', 
-              maxWidth: '92vw', 
-              maxHeight: '90vh', 
-              display: 'flex', 
-              flexDirection: 'column', 
-              boxShadow: '0 16px 40px rgba(0,0,0,0.35)', 
-              overflow: 'hidden' 
-            }}
-            onClick={e => e.stopPropagation()}
-          >
-            {/* MODAL HEADER */}
-            <div 
-              className="modal-header" 
-              style={{ 
-                padding: '16px 20px', 
-                borderBottom: '1px solid var(--border)', 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                alignItems: 'center', 
-                background: 'var(--bg-secondary)' 
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <FileText size={18} color="var(--color-primary)" />
-                  <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    {isVaultComplete 
-                      ? '✓ Documents Vaulted Successfully' 
-                      : isVaultGenerating 
-                        ? '⏳ Compiling & Saving Documents to Drive...' 
-                        : 'Select Documents to Save to Google Drive'}
-                  </span>
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                  {isVaultComplete
-                    ? 'All generated PDFs are ready in Google Drive: Documents / Latest'
-                    : isVaultGenerating
-                      ? 'Generating high-res PDFs in parallel and uploading to Documents / Latest...'
-                      : `Target Folder: Orders / ${selectedOrderId || 'Order'} / Documents / Latest`}
-                </div>
-              </div>
-              {!isVaultGenerating && (
-                <button 
-                  type="button" 
-                  className="btn btn-ghost btn-sm" 
-                  style={{ padding: '4px 8px', fontSize: '16px', lineHeight: 1 }} 
-                  onClick={() => setShowDocVaultModal(false)}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-
-            {/* MODAL BODY */}
-            <div className="modal-body" style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* SELECT ALL TOOLBAR (Shown before generation) */}
-              {!isVaultGenerating && !isVaultComplete && (
-                <div style={{ 
-                  display: 'flex', 
-                  justifyContent: 'space-between', 
-                  alignItems: 'center', 
-                  padding: '8px 12px', 
-                  background: 'var(--bg-secondary)', 
-                  border: '1px solid var(--border)', 
-                  borderRadius: '8px' 
-                }}>
-                  <button 
-                    type="button" 
-                    className="btn btn-sm btn-ghost" 
-                    onClick={handleToggleSelectAllVaultDocs}
-                    style={{ 
-                      display: 'flex', 
-                      alignItems: 'center', 
-                      gap: '8px', 
-                      fontWeight: 600, 
-                      fontSize: '12px', 
-                      cursor: 'pointer',
-                      padding: '4px 8px'
-                    }}
-                  >
-                    {selectedVaultDocs.length === getAllAvailableOrderDocs().length ? (
-                      <>
-                        <CheckSquare size={16} color="var(--color-primary)" />
-                        <span>Deselect All</span>
-                      </>
-                    ) : (
-                      <>
-                        <Square size={16} color="var(--text-tertiary)" />
-                        <span>Select All Documents</span>
-                      </>
-                    )}
-                  </button>
-                  <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-info)' }}>
-                    {selectedVaultDocs.length} of {getAllAvailableOrderDocs().length} Selected
-                  </span>
-                </div>
-              )}
-
-              {/* DOCUMENT CHECKLIST OR PROGRESS LIST */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {getAllAvailableOrderDocs().map(doc => {
-                  const isChecked = selectedVaultDocs.includes(doc.id);
-                  const prog = vaultProgress[doc.id];
-                  
-                  // If generating or complete, only display the documents that were selected
-                  if ((isVaultGenerating || isVaultComplete) && !isChecked) return null;
-
-                  return (
-                    <div 
-                      key={doc.id}
-                      onClick={() => {
-                        if (!isVaultGenerating && !isVaultComplete) {
-                          handleToggleVaultDoc(doc.id);
-                        }
-                      }}
-                      style={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'space-between', 
-                        padding: '10px 14px', 
-                        borderRadius: '8px', 
-                        border: '1px solid', 
-                        borderColor: isChecked ? 'var(--border-info)' : 'var(--border)', 
-                        background: isChecked ? 'rgba(59, 130, 246, 0.04)' : 'var(--bg-secondary)', 
-                        cursor: (isVaultGenerating || isVaultComplete) ? 'default' : 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
-                        {!isVaultGenerating && !isVaultComplete && (
-                          <input 
-                            type="checkbox" 
-                            checked={isChecked} 
-                            onChange={() => handleToggleVaultDoc(doc.id)}
-                            onClick={e => e.stopPropagation()}
-                            style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--color-primary)' }}
-                          />
-                        )}
-                        <div>
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            {doc.name}
-                          </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                            {doc.subtitle}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* STATUS BADGE WHEN GENERATING / COMPLETED */}
-                      {(isVaultGenerating || isVaultComplete) && (
-                        <div>
-                          {prog?.status === 'done' && (
-                            <span style={{ 
-                              display: 'inline-flex', 
-                              alignItems: 'center', 
-                              gap: '5px', 
-                              padding: '3px 10px', 
-                              borderRadius: '20px', 
-                              fontSize: '11px', 
-                              fontWeight: 600, 
-                              background: 'rgba(16, 185, 129, 0.12)', 
-                              color: 'var(--text-success)' 
-                            }}>
-                              <Check size={13} /> Saved to Drive
-                            </span>
-                          )}
-                          {prog?.status === 'generating' && (
-                            <span style={{ 
-                              display: 'inline-flex', 
-                              alignItems: 'center', 
-                              gap: '6px', 
-                              padding: '3px 10px', 
-                              borderRadius: '20px', 
-                              fontSize: '11px', 
-                              fontWeight: 600, 
-                              background: 'rgba(59, 130, 246, 0.12)', 
-                              color: 'var(--color-primary)' 
-                            }}>
-                              <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> Generating...
-                            </span>
-                          )}
-                          {prog?.status === 'error' && (
-                            <span style={{ 
-                              display: 'inline-flex', 
-                              alignItems: 'center', 
-                              gap: '5px', 
-                              padding: '3px 10px', 
-                              borderRadius: '20px', 
-                              fontSize: '11px', 
-                              fontWeight: 600, 
-                              background: 'rgba(239, 68, 68, 0.12)', 
-                              color: 'var(--text-danger)' 
-                            }} title={prog.errorMsg}>
-                              <AlertCircle size={13} /> {prog.errorMsg || 'Failed'}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* PROGRESS BAR WHEN GENERATING */}
-              {isVaultGenerating && (() => {
-                const total = selectedVaultDocs.length;
-                const completed = Object.values(vaultProgress).filter(p => p.status === 'done' || p.status === 'error').length;
-                const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-                return (
-                  <div style={{ marginTop: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                      <span>Parallel Progress</span>
-                      <span>{completed} of {total} completed ({pct}%)</span>
-                    </div>
-                    <div style={{ width: '100%', height: '6px', background: 'var(--bg-secondary)', borderRadius: '3px', overflow: 'hidden' }}>
-                      <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-primary)', transition: 'width 0.3s ease' }} />
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* COMPLETION BANNER */}
-              {isVaultComplete && (
-                <div style={{ 
-                  background: 'rgba(16, 185, 129, 0.08)', 
-                  border: '1px solid rgba(16, 185, 129, 0.3)', 
-                  borderRadius: '8px', 
-                  padding: '12px 16px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '12px', 
-                  marginTop: '8px' 
-                }}>
-                  <CheckCircle size={22} color="var(--text-success)" style={{ flexShrink: 0 }} />
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-success)' }}>
-                      All {selectedVaultDocs.length} Documents Saved to Google Drive!
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                      Stored under: <code>Orders / {selectedOrderId} / Documents / Latest /</code>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* MODAL FOOTER */}
-            <div 
-              className="modal-footer" 
-              style={{ 
-                padding: '12px 20px', 
-                background: 'var(--bg-secondary)', 
-                display: 'flex', 
-                justifyContent: 'flex-end', 
-                gap: '10px', 
-                borderTop: '1px solid var(--border)' 
-              }}
-            >
-              {!isVaultGenerating && !isVaultComplete && (
-                <>
-                  <button 
-                    type="button" 
-                    className="btn btn-secondary btn-sm" 
-                    onClick={() => setShowDocVaultModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    type="button" 
-                    className="btn btn-primary btn-sm" 
-                    onClick={handleExecuteVaultGeneration}
-                    disabled={selectedVaultDocs.length === 0}
-                    style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: selectedVaultDocs.length === 0 ? 'not-allowed' : 'pointer' }}
-                  >
-                    <FileText size={14} /> Generate & Save to Drive ({selectedVaultDocs.length})
-                  </button>
-                </>
-              )}
-
-              {isVaultGenerating && (
-                <button 
-                  type="button" 
-                  className="btn btn-primary btn-sm" 
-                  disabled 
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'not-allowed' }}
-                >
-                  <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> Generating in Parallel... Please wait
-                </button>
-              )}
-
-              {isVaultComplete && (
-                <button 
-                  type="button" 
-                  className="btn btn-primary btn-sm" 
-                  onClick={() => setShowDocVaultModal(false)}
-                  style={{ minWidth: '90px' }}
-                >
-                  ✓ Done
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <OrderDocVaultModal
+          getAllAvailableOrderDocs={getAllAvailableOrderDocs}
+          handleExecuteVaultGeneration={handleExecuteVaultGeneration}
+          handleToggleSelectAllVaultDocs={handleToggleSelectAllVaultDocs}
+          handleToggleVaultDoc={handleToggleVaultDoc}
+          isVaultComplete={isVaultComplete}
+          isVaultGenerating={isVaultGenerating}
+          selectedOrderId={selectedOrderId}
+          selectedVaultDocs={selectedVaultDocs}
+          setShowDocVaultModal={setShowDocVaultModal}
+          vaultProgress={vaultProgress}
+        />
       )}
 
       {/* ========================================================= */}
       {/* MODAL: ITEM NOTES VIEWER & EDITOR */}
       {activeItemNoteModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1300
-        }}>
-          <div className="card" style={{ width: '100%', maxWidth: '520px', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '10px', overflow: 'hidden', boxShadow: '0 8px 30px rgba(0,0,0,0.25)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid var(--border)', background: 'var(--bg-secondary)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13.5px', fontWeight: 700 }}>
-                <span>📝 Item Notes</span>
-                <span style={{ fontFamily: 'monospace', color: 'var(--text-info)', fontSize: '12px' }}>[{activeItemNoteModal.code}]</span>
-              </div>
-              <button 
-                type="button" 
-                className="btn btn-ghost" 
-                style={{ padding: '4px' }} 
-                onClick={() => setActiveItemNoteModal(null)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '8px 12px', borderRadius: '6px' }}>
-                <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Description: </span>
-                {activeItemNoteModal.description || 'No description'}
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  Specific Item Instructions & Notes
-                </label>
-                <textarea
-                  className="form-control"
-                  rows={4}
-                  autoFocus
-                  placeholder="Leave specific instructions for this fixture (e.g. cut length, custom driver specs, special mounting, client requirements)..."
-                  value={activeItemNoteModal.notes}
-                  onChange={e => setActiveItemNoteModal(prev => ({ ...prev, notes: e.target.value }))}
-                  style={{
-                    width: '100%',
-                    fontSize: '12.5px',
-                    lineHeight: '1.5',
-                    padding: '8px 10px',
-                    background: 'var(--bg-primary)',
-                    border: '1px solid var(--border)',
-                    borderRadius: '6px',
-                    color: 'var(--text-primary)'
-                  }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', borderTop: '1px solid var(--border)', background: 'var(--bg-secondary)' }}>
-              {activeItemNoteModal.notes ? (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ color: 'var(--text-danger)', fontSize: '11.5px' }}
-                  onClick={() => {
-                    handleUpdateSpreadsheetCell(activeItemNoteModal.itemId, 'notes', '');
-                    setActiveItemNoteModal(null);
-                  }}
-                >
-                  Clear Note
-                </button>
-              ) : <div />}
-              
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setActiveItemNoteModal(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    handleUpdateSpreadsheetCell(activeItemNoteModal.itemId, 'notes', activeItemNoteModal.notes);
-                    setActiveItemNoteModal(null);
-                  }}
-                >
-                  Save Note
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <OrderItemNoteModal
+          activeItemNoteModal={activeItemNoteModal}
+          handleUpdateSpreadsheetCell={handleUpdateSpreadsheetCell}
+          setActiveItemNoteModal={setActiveItemNoteModal}
+        />
       )}
 
       {/* MODAL: IN-ORDER AD-HOC PRODUCT CREATION (BOQ SPREADSHEET) */}
       {/* ========================================================= */}
       {showBoqCreateProductModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(6px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1300, padding: '20px'
-        }}>
-          <div className="card" style={{ width: '100%', maxWidth: '520px', borderRadius: '16px', background: 'var(--bg-primary)', border: '1px solid var(--border)', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', background: 'var(--bg-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span>✨</span> Add New Product to Quote / Order
-                </h3>
-                <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                  Will be inserted into BOQ for <strong style={{ color: 'var(--text-info)' }}>{selectedOrderId ? `Order #${selectedOrderId}` : 'Current Quote'}</strong>
-                </span>
-              </div>
-              <button 
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '4px' }}
-                onClick={() => setShowBoqCreateProductModal(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateCustomProductInBOQ} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              
-              <div style={{ background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '8px', padding: '10px 14px', fontSize: '11.5px', color: 'var(--text-primary)' }}>
-                <strong>🔴 Pending Palladium Queue:</strong> Item will be active in your BOQ and client quotes immediately. Accounting will receive an alert to set it up in Palladium ERP.
-              </div>
-
-              {/* SKU & NAME */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr', gap: '10px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    Proposed SKU *
-                  </label>
-                  <input 
-                    type="text"
-                    required
-                    placeholder="e.g. DL-TEMP-01"
-                    className="form-control"
-                    style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: '12px' }}
-                    value={boqCustomSku}
-                    onChange={e => setBoqCustomSku(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    Description / Product Name *
-                  </label>
-                  <input 
-                    type="text"
-                    required
-                    placeholder="e.g. Custom Trimless Downlight 3000K"
-                    className="form-control"
-                    style={{ fontSize: '12px' }}
-                    value={boqCustomName}
-                    onChange={e => setBoqCustomName(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* CATEGORY, SUPPLIER & BRAND */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    Category
-                  </label>
-                  <input 
-                    type="text"
-                    placeholder="Downlight"
-                    className="form-control"
-                    style={{ fontSize: '12px' }}
-                    value={boqCustomCategory}
-                    onChange={e => setBoqCustomCategory(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    Supplier
-                  </label>
-                  <input 
-                    type="text"
-                    placeholder="ELDC"
-                    className="form-control"
-                    style={{ fontSize: '12px' }}
-                    value={boqCustomSupplier}
-                    onChange={e => setBoqCustomSupplier(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    Brand
-                  </label>
-                  <input 
-                    type="text"
-                    placeholder="Delta Light"
-                    className="form-control"
-                    style={{ fontSize: '12px' }}
-                    value={boqCustomBrand}
-                    onChange={e => setBoqCustomBrand(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* PRICING */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    Unit Cost Price (R)
-                  </label>
-                  <input 
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
-                    className="form-control"
-                    style={{ fontSize: '12.5px', fontWeight: 600 }}
-                    value={boqCustomCost}
-                    onChange={e => setBoqCustomCost(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-                    RRP Retail Price (R)
-                  </label>
-                  <input 
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
-                    className="form-control"
-                    style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-success)' }}
-                    value={boqCustomRetail}
-                    onChange={e => setBoqCustomRetail(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* ACTIONS */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--border)', paddingTop: '14px', marginTop: '4px' }}>
-                <button 
-                  type="button" 
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setShowBoqCreateProductModal(false)}
-                  disabled={isCreatingBoqProduct}
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="submit" 
-                  className="btn btn-primary btn-sm"
-                  disabled={isCreatingBoqProduct || !boqCustomSku.trim() || !boqCustomName.trim()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-                >
-                  {isCreatingBoqProduct ? <RefreshCw size={13} className="spin" /> : <Check size={13} />}
-                  {isCreatingBoqProduct ? 'Creating...' : 'Create & Add to BOQ'}
-                </button>
-              </div>
-
-            </form>
-          </div>
-        </div>
+        <OrderBoqCreateProductModal
+          boqCustomBrand={boqCustomBrand}
+          boqCustomCategory={boqCustomCategory}
+          boqCustomCost={boqCustomCost}
+          boqCustomName={boqCustomName}
+          boqCustomRetail={boqCustomRetail}
+          boqCustomSku={boqCustomSku}
+          boqCustomSupplier={boqCustomSupplier}
+          handleCreateCustomProductInBOQ={handleCreateCustomProductInBOQ}
+          isCreatingBoqProduct={isCreatingBoqProduct}
+          selectedOrderId={selectedOrderId}
+          setBoqCustomBrand={setBoqCustomBrand}
+          setBoqCustomCategory={setBoqCustomCategory}
+          setBoqCustomCost={setBoqCustomCost}
+          setBoqCustomName={setBoqCustomName}
+          setBoqCustomRetail={setBoqCustomRetail}
+          setBoqCustomSku={setBoqCustomSku}
+          setBoqCustomSupplier={setBoqCustomSupplier}
+          setShowBoqCreateProductModal={setShowBoqCreateProductModal}
+        />
       )}
 
       {/* ONE TO ONE TECHNICAL PACK MODAL */}
