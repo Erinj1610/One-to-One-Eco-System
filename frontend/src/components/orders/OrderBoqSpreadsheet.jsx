@@ -3,7 +3,7 @@ import { BadgeAlert, Copy, Filter, GripVertical, Layers, Plus, RotateCcw, Save, 
 import { roundCents, formatNum2 } from '../../utils/currency';
 
 export default function OrderBoqSpreadsheet({
-  PRODUCT_CATALOG, PRODUCT_CATALOG_MAP, SearchableCodeSelect, activeOrderItems, allOrders, boqSearchQuery, catalogCategory, catalogLoading, catalogProducts, catalogSearch, col, creditsSectionOpen, currentOrderObj, erpCreditedItems, field, handleAddBlankSpacerRow, handleAddProductToOrder, handleAddSpreadsheetRow, handleDeleteSpreadsheetRow, handleDuplicateSpreadsheetRow, handleGridKeyDown, handleGridPaste, handleOpenBoqCreateProduct, handleOpenWorkspace, handlePriceEdit, handleSelectProductFromCatalog, handleUpdateSpreadsheetCell, isSpacer, isSubOrderWorkspace, itemId, masterPoRef, navigate, onResizeStart, widths, orderDepositPercent, orderDiscount, orderNotes, orderPaidAmount, orderStatus, orderVatPercent, revisionStatusFilter, row, scopeFilter, selected, selectedOrderId, setActiveItemNoteModal, setActiveOrderItems, setBoqSearchQuery, setCatalogCategory, setCatalogSearch, setCreditsSectionOpen, setOrderDepositPercent, setOrderDiscount, setOrderNotes, setOrderVatPercent, setRevisionStatusFilter, setSelectedCatalogProduct, setShowAreaBreakdown, setShowSplitOrderModal, setSidePanelTab, setSwapTargetItem, showAreaBreakdown, sidePanelTab, size, stockOnHand, supplyNote, supplyStatus, target, value,
+  PRODUCT_CATALOG, PRODUCT_CATALOG_MAP, SearchableCodeSelect, activeOrderItems, allOrders, boqSearchQuery, catalogCategory, catalogLoading, catalogProducts, catalogSearch, creditsSectionOpen, currentOrderObj, erpCreditedItems, handleAddBlankSpacerRow, handleAddProductToOrder, handleAddSpreadsheetRow, handleDeleteSpreadsheetRow, handleDuplicateSpreadsheetRow, handleGridKeyDown, handleGridPaste, handleOpenBoqCreateProduct, handleOpenWorkspace, handlePriceEdit, handleSelectProductFromCatalog, handleUpdateSpreadsheetCell, isSubOrderWorkspace, masterPoRef, navigate, onResizeStart, widths, orderDepositPercent, orderDiscount, orderNotes, orderPaidAmount, orderStatus, orderVatPercent, revisionStatusFilter, scopeFilter, selectedOrderId, setActiveItemNoteModal, setActiveOrderItems, setBoqSearchQuery, setCatalogCategory, setCatalogSearch, setCreditsSectionOpen, setHasUnsavedChanges, setOrderDepositPercent, setOrderDiscount, setOrderNotes, setOrderVatPercent, setRevisionStatusFilter, setSelectedCatalogProduct, setShowAreaBreakdown, setShowSplitOrderModal, setSidePanelTab, setSwapTargetItem, showAreaBreakdown, sidePanelTab,
 }) {
   return (
               /* SUB-TAB 1: BOQ SPREADSHEET ENGINE */
@@ -1367,7 +1367,7 @@ export default function OrderBoqSpreadsheet({
                             value={orderNotes}
                             onChange={e => {
                               setOrderNotes(e.target.value);
-                              setHasUnsavedChanges(true);
+                              setHasUnsavedChanges?.(true);
                             }}
                             style={{
                               width: '100%',

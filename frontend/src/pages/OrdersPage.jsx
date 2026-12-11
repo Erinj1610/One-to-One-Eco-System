@@ -4453,11 +4453,9 @@ export default function OrdersPage() {
                 catalogLoading={catalogLoading}
                 catalogProducts={catalogProducts}
                 catalogSearch={catalogSearch}
-                col={col}
                 creditsSectionOpen={creditsSectionOpen}
                 currentOrderObj={currentOrderObj}
                 erpCreditedItems={erpCreditedItems}
-                field={field}
                 handleAddBlankSpacerRow={handleAddBlankSpacerRow}
                 handleAddProductToOrder={handleAddProductToOrder}
                 handleAddSpreadsheetRow={handleAddSpreadsheetRow}
@@ -4470,9 +4468,7 @@ export default function OrdersPage() {
                 handlePriceEdit={handlePriceEdit}
                 handleSelectProductFromCatalog={handleSelectProductFromCatalog}
                 handleUpdateSpreadsheetCell={handleUpdateSpreadsheetCell}
-                isSpacer={isSpacer}
                 isSubOrderWorkspace={isSubOrderWorkspace}
-                itemId={itemId}
                 masterPoRef={masterPoRef}
                 navigate={navigate}
                 onResizeStart={onResizeStart}
@@ -4484,9 +4480,7 @@ export default function OrdersPage() {
                 orderStatus={orderStatus}
                 orderVatPercent={orderVatPercent}
                 revisionStatusFilter={revisionStatusFilter}
-                row={row}
                 scopeFilter={scopeFilter}
-                selected={selected}
                 selectedOrderId={selectedOrderId}
                 setActiveItemNoteModal={setActiveItemNoteModal}
                 setActiveOrderItems={setActiveOrderItems}
@@ -4506,12 +4500,6 @@ export default function OrdersPage() {
                 setSwapTargetItem={setSwapTargetItem}
                 showAreaBreakdown={showAreaBreakdown}
                 sidePanelTab={sidePanelTab}
-                size={size}
-                stockOnHand={stockOnHand}
-                supplyNote={supplyNote}
-                supplyStatus={supplyStatus}
-                target={target}
-                value={value}
               />
             )}
 
@@ -4561,7 +4549,6 @@ export default function OrdersPage() {
                 setPreviewPage={setPreviewPage}
                 setSelectedDocType={setSelectedDocType}
                 setWorkspaceSubTab={setWorkspaceSubTab}
-                size={size}
                 triggerLivePreviewCompile={triggerLivePreviewCompile}
               />
             )}
@@ -4595,9 +4582,6 @@ export default function OrdersPage() {
                 setOperationsSubSection={setOperationsSubSection}
                 setShowVoidedLogisticsDocs={setShowVoidedLogisticsDocs}
                 showVoidedLogisticsDocs={showVoidedLogisticsDocs}
-                size={size}
-                target={target}
-                value={value}
               />
             )}
           </div>

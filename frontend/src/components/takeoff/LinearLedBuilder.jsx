@@ -1,10 +1,10 @@
 import React from 'react';
 import { Eye, Plus, Trash2, Zap } from 'lucide-react';
-import { formatNum2 } from '../../utils/currency';
+import { roundCents, formatNum2 } from '../../utils/currency';
 import { API_BASE } from '../../api_config';
 
 export default function LinearLedBuilder({
-  All, Linear, Master, bg, cost, driverCost, driverName, driverPricing, driverRetail, driverSku, drivers, handleClearLedComponent, handleInspectItem, handleRemoveAccessory, handleRemoveProductFromSpec, handleUpdateAccessoryPrice, handleUpdateAccessoryQtyPerFitting, handleUpdateLedConfig, handleUpdateLedDriverPrice, handleUpdateTagType, info, ledConfig, linearLedTags, margin, openCatalogPicker, product, profileName, profileSku, retail, room, setActiveLedRunConfigTag, specifications, stripName, stripSku, text, total, totalQty, units, value,
+  handleClearLedComponent, handleInspectItem, handleRemoveAccessory, handleRemoveProductFromSpec, handleUpdateAccessoryPrice, handleUpdateAccessoryQtyPerFitting, handleUpdateLedConfig, handleUpdateLedDriverPrice, handleUpdateTagType, ledConfig, linearLedTags, openCatalogPicker, setActiveLedRunConfigTag, specifications,
 }) {
   return (
                 linearLedTags.length === 0 ? (

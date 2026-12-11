@@ -5827,17 +5827,6 @@ export default function TakeoffSpecEngine({
               {/* -------------------------------------------------------- */}
               {specSubTab === 'leds' && (
                 <LinearLedBuilder
-                  All={All}
-                  Linear={Linear}
-                  Master={Master}
-                  bg={bg}
-                  cost={cost}
-                  driverCost={driverCost}
-                  driverName={driverName}
-                  driverPricing={driverPricing}
-                  driverRetail={driverRetail}
-                  driverSku={driverSku}
-                  drivers={drivers}
                   handleClearLedComponent={handleClearLedComponent}
                   handleInspectItem={handleInspectItem}
                   handleRemoveAccessory={handleRemoveAccessory}
@@ -5847,25 +5836,10 @@ export default function TakeoffSpecEngine({
                   handleUpdateLedConfig={handleUpdateLedConfig}
                   handleUpdateLedDriverPrice={handleUpdateLedDriverPrice}
                   handleUpdateTagType={handleUpdateTagType}
-                  info={info}
-                  ledConfig={ledConfig}
                   linearLedTags={linearLedTags}
-                  margin={margin}
                   openCatalogPicker={openCatalogPicker}
-                  product={product}
-                  profileName={profileName}
-                  profileSku={profileSku}
-                  retail={retail}
-                  room={room}
                   setActiveLedRunConfigTag={setActiveLedRunConfigTag}
                   specifications={specifications}
-                  stripName={stripName}
-                  stripSku={stripSku}
-                  text={text}
-                  total={total}
-                  totalQty={totalQty}
-                  units={units}
-                  value={value}
                 />
               )}
 
@@ -5874,19 +5848,7 @@ export default function TakeoffSpecEngine({
               {/* -------------------------------------------------------- */}
               {specSubTab === 'tracks' && (
                 <TrackSystemBuilder
-                  All={All}
-                  Linear={Linear}
-                  Profiles={Profiles}
-                  bg={bg}
                   countUpRows={countUpRows}
-                  custom={custom}
-                  driverCost={driverCost}
-                  driverName={driverName}
-                  driverRetail={driverRetail}
-                  driverSku={driverSku}
-                  drivers={drivers}
-                  existing={existing}
-                  g={g}
                   handleInspectItem={handleInspectItem}
                   handleLinkCountUpRowToTrack={handleLinkCountUpRowToTrack}
                   handleRemoveAccessory={handleRemoveAccessory}
@@ -5900,25 +5862,11 @@ export default function TakeoffSpecEngine({
                   handleUpdateTrackDriver={handleUpdateTrackDriver}
                   handleUpdateTrackRail={handleUpdateTrackRail}
                   handleUpdateTrackSpot={handleUpdateTrackSpot}
-                  info={info}
-                  link={link}
                   linkPickerTrackTag={linkPickerTrackTag}
-                  margin={margin}
                   openCatalogPicker={openCatalogPicker}
-                  product={product}
-                  railCost={railCost}
-                  railMeters={railMeters}
-                  railRetail={railRetail}
-                  rails={rails}
-                  room={room}
                   setLinkPickerTrackTag={setLinkPickerTrackTag}
                   specifications={specifications}
-                  text={text}
-                  total={total}
-                  totalQty={totalQty}
-                  trackConfig={trackConfig}
                   trackSystemTags={trackSystemTags}
-                  value={value}
                 />
               )}
 
@@ -6956,25 +6904,13 @@ export default function TakeoffSpecEngine({
       {/* ------------------------------------------------------------- */}
       {showPasteModal && (
         <TakeoffPasteModal
-          Area={Area}
-          First={First}
-          Floor={Floor}
-          Ground={Ground}
-          Room={Room}
-          a={a}
-          bg={bg}
           handleProcessPaste={handleProcessPaste}
-          info={info}
-          itemType={itemType}
-          margin={margin}
           parsePasteRows={parsePasteRows}
           pasteColumnOrder={pasteColumnOrder}
           pasteRawText={pasteRawText}
           setPasteColumnOrder={setPasteColumnOrder}
           setPasteRawText={setPasteRawText}
           setShowPasteModal={setShowPasteModal}
-          text={text}
-          value={value}
         />
       )}
 
