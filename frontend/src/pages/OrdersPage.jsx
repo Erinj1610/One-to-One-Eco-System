@@ -8633,12 +8633,33 @@ export default function OrdersPage() {
         })()}
         items={activeOrderItems}
         onOrderSplit={async (res) => {
+          if (res?.source_takeoff_data) {
+            setTakeoffData(res.source_takeoff_data);
+          }
           if (refreshProjects) await refreshProjects();
           if (selectedOrderId) {
-            fetchCurrentOrderItems(selectedOrderId);
+            await fetchCurrentOrderItems(selectedOrderId);
           }
           if (res?.new_po_number) {
-            alert(`Order split successfully! Created new Draft order ${res.new_po_number} (${res.quote_name}).`);
+            const openNew = window.confirm(
+              `Order split successfully!\n\nCreated new Draft order ${res.new_po_number} (${res.quote_name}).\n\nClick OK to open ${res.new_po_number} now, or Cancel to stay on ${selectedOrderId}.`
+            );
+            if (openNew) {
+              handleOpenWorkspace({
+                ...(currentOrderObj || {}),
+                id: res.new_po_number,
+                po_number: res.new_po_number,
+                poNumber: res.new_po_number,
+                quote_name: res.quote_name,
+                status: 'Draft',
+                pf_number: null,
+                pfNumber: null,
+                paid: 0,
+                value: res.new_order_value || 0,
+                takeoff_data: res.new_takeoff_data || null,
+                takeoffData: res.new_takeoff_data || null
+              });
+            }
           }
         }}
       />

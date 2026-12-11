@@ -69,19 +69,30 @@ export default function SplitOrderModal({
     return eligibleItems.filter(it => (it.parent_item_id || it.parentItemId) === parentItem.id);
   };
 
-  const { totalQty, totalRetail, selectedLineCount } = useMemo(() => {
+  const { totalQty, totalRetail, selectedLineCount, stayQty, stayRetail, stayLineCount } = useMemo(() => {
     let q = 0;
     let r = 0;
     let lines = 0;
+    let sq = 0;
+    let sr = 0;
+    let slines = 0;
     eligibleItems.forEach(it => {
-      const splitQty = selectedSplits[it.id];
-      if (splitQty && splitQty > 0) {
-        q += Number(splitQty) || 0;
-        r += (Number(splitQty) || 0) * (Number(it.unitRetail || it.unit_retail) || 0);
+      const origQ = Number(it.qty) || 0;
+      const unitR = Number(it.unitRetail || it.unit_retail) || 0;
+      const splitQty = Math.min(origQ, Number(selectedSplits[it.id]) || 0);
+      if (splitQty > 0) {
+        q += splitQty;
+        r += splitQty * unitR;
         lines += 1;
       }
+      const remQ = Math.max(0, origQ - splitQty);
+      if (remQ > 0.0001) {
+        sq += remQ;
+        sr += remQ * unitR;
+        slines += 1;
+      }
     });
-    return { totalQty: q, totalRetail: r, selectedLineCount: lines };
+    return { totalQty: q, totalRetail: r, selectedLineCount: lines, stayQty: sq, stayRetail: sr, stayLineCount: slines };
   }, [eligibleItems, selectedSplits]);
 
   if (!isOpen || !sourceOrder) return null;
@@ -459,13 +470,28 @@ export default function SplitOrderModal({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '12px'
           }}>
-            <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-              Moving <strong>{selectedLineCount}</strong> lines ({formatNum2(totalQty)} units) · Value:{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>{formatZAR(totalRetail)}</strong>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{
+                padding: '6px 10px', borderRadius: '6px', fontSize: '11.5px',
+                background: 'var(--bg-primary, #fff)', border: '1px solid var(--border, #e2e8f0)',
+                color: 'var(--text-secondary)'
+              }}>
+                Staying on <strong>{sourcePo}</strong>: <strong>{stayLineCount}</strong> lines ({formatNum2(stayQty)} units) ·{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{formatZAR(stayRetail)}</strong>
+              </div>
+              <div style={{
+                padding: '6px 10px', borderRadius: '6px', fontSize: '11.5px',
+                background: 'rgba(15, 23, 42, 0.06)', border: '1px solid rgba(15, 23, 42, 0.2)',
+                color: 'var(--text-secondary)'
+              }}>
+                Moving to <strong>{quoteName.trim() || 'New Order'}</strong>: <strong>{selectedLineCount}</strong> lines ({formatNum2(totalQty)} units) ·{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{formatZAR(totalRetail)}</strong>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={loading}>
                 Cancel
               </button>

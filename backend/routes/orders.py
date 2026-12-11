@@ -2151,6 +2151,89 @@ def split_order(po_number: str, payload: SplitOrderSchema, db: Session = Depends
         if it.parent_item_id and it.parent_item_id in id_remap:
             it.parent_item_id = id_remap[it.parent_item_id]
 
+    # Split takeoff_data (countUpRows & specifications) to match moved BOQ items
+    if isinstance(source_order.takeoff_data, dict):
+        import copy
+        from sqlalchemy.orm.attributes import flag_modified
+
+        src_td = copy.deepcopy(source_order.takeoff_data)
+        src_rows = src_td.get("countUpRows") or []
+        src_specs = src_td.get("specifications") or {}
+
+        # Track moved qty per (tag, area, floor) and (tag, area) without double-counting child accessories
+        moved_by_taf = {}
+        moved_by_ta = {}
+        moved_tags = set()
+        for src_it, s_qty in target_items:
+            tag_u = (src_it.type or "").strip().upper()
+            area_l = (src_it.area or "").strip().lower()
+            floor_l = (src_it.floor or "").strip().lower()
+            if tag_u:
+                moved_tags.add(tag_u)
+            if not tag_u or src_it.parent_item_id:
+                continue
+            k_taf = (tag_u, area_l, floor_l)
+            k_ta = (tag_u, area_l)
+            # Use max if multiple lines share the exact tag+area (e.g. fitting + unlinked lamp)
+            moved_by_taf[k_taf] = max(moved_by_taf.get(k_taf, 0.0), float(s_qty))
+            moved_by_ta[k_ta] = max(moved_by_ta.get(k_ta, 0.0), float(s_qty))
+
+        rem_rows = []
+        new_rows = []
+        for row in src_rows:
+            if not isinstance(row, dict):
+                continue
+            r_tag = str(row.get("tag") or "").strip().upper()
+            r_area = str(row.get("area") or "").strip().lower()
+            r_floor = str(row.get("floor") or "").strip().lower()
+            r_qty = float(row.get("qty") or 0)
+
+            move_q = 0.0
+            if (r_tag, r_area, r_floor) in moved_by_taf and moved_by_taf[(r_tag, r_area, r_floor)] > 0:
+                move_q = min(r_qty, moved_by_taf[(r_tag, r_area, r_floor)])
+                moved_by_taf[(r_tag, r_area, r_floor)] -= move_q
+            elif (r_tag, r_area) in moved_by_ta and moved_by_ta[(r_tag, r_area)] > 0:
+                move_q = min(r_qty, moved_by_ta[(r_tag, r_area)])
+                moved_by_ta[(r_tag, r_area)] -= move_q
+
+            if move_q > 0:
+                new_r = copy.deepcopy(row)
+                new_r["id"] = f"tu-{uuid.uuid4().hex[:8]}"
+                new_r["qty"] = round(move_q, 2)
+                new_rows.append(new_r)
+                left_q = round(r_qty - move_q, 2)
+                if left_q > 0:
+                    rem_r = copy.deepcopy(row)
+                    rem_r["qty"] = left_q
+                    rem_rows.append(rem_r)
+            else:
+                rem_rows.append(row)
+
+        # Copy matching specifications for moved tags; keep specs for remaining tags on source
+        new_specs = {}
+        rem_tags = {str(r.get("tag") or "").strip().upper() for r in rem_rows if isinstance(r, dict)}
+        rem_specs = {}
+        if isinstance(src_specs, dict):
+            for spec_tag, spec_val in src_specs.items():
+                st_u = str(spec_tag).strip().upper()
+                if st_u in moved_tags or any(str(r.get("tag") or "").strip().upper() == st_u for r in new_rows):
+                    new_specs[spec_tag] = copy.deepcopy(spec_val)
+                if not rem_rows or st_u in rem_tags:
+                    rem_specs[spec_tag] = copy.deepcopy(spec_val)
+
+        if new_rows or new_specs:
+            new_td = copy.deepcopy(src_td)
+            new_td["countUpRows"] = new_rows
+            new_td["specifications"] = new_specs
+            new_order.takeoff_data = new_td
+            flag_modified(new_order, "takeoff_data")
+
+        src_td["countUpRows"] = rem_rows
+        if rem_specs:
+            src_td["specifications"] = rem_specs
+        source_order.takeoff_data = src_td
+        flag_modified(source_order, "takeoff_data")
+
     db.flush()
 
     # Recalculate value, items_count, and outstanding on both orders
@@ -2168,8 +2251,11 @@ def split_order(po_number: str, payload: SplitOrderSchema, db: Session = Depends
         )
         ord_obj.value = round(tot_val, 2)
         ord_obj.items_count = round(tot_qty, 2)
+        disc_mult = max(0.0, 1.0 - (float(ord_obj.discount or 0.0) / 100.0))
+        vat_mult = 1.0 + (float(ord_obj.vat_percentage if ord_obj.vat_percentage is not None else 15.0) / 100.0)
+        gross_incl_vat = round(ord_obj.value * disc_mult * vat_mult, 2)
         paid_val = float(ord_obj.paid or 0.0)
-        ord_obj.outstanding = round(max(0.0, ord_obj.value - paid_val), 2)
+        ord_obj.outstanding = round(max(0.0, gross_incl_vat - paid_val), 2)
         db.add(ord_obj)
 
     db.commit()
@@ -2182,7 +2268,9 @@ def split_order(po_number: str, payload: SplitOrderSchema, db: Session = Depends
         "items_split": len(moved_or_created),
         "new_order_value": new_order.value,
         "source_order_value": source_order.value,
-        "new_order_id": new_order.id
+        "new_order_id": new_order.id,
+        "source_takeoff_data": source_order.takeoff_data,
+        "new_takeoff_data": new_order.takeoff_data
     }
 
 
