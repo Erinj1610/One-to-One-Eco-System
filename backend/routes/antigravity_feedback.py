@@ -55,6 +55,8 @@ def _get_codebase_health():
         {"name": "projects.py", "path": "backend/routes/projects.py", "target": 500},
         {"name": "OrderPrTab.jsx", "path": "frontend/src/components/orders/OrderPrTab.jsx", "target": 400},
         {"name": "OrdersLedgerTable.jsx", "path": "frontend/src/components/orders/OrdersLedgerTable.jsx", "target": 400},
+        {"name": "OrderDocsTab.jsx", "path": "frontend/src/components/orders/OrderDocsTab.jsx", "target": 500},
+        {"name": "OrderOperationsTab.jsx", "path": "frontend/src/components/orders/OrderOperationsTab.jsx", "target": 500},
         {"name": "SubOrderModal.jsx", "path": "frontend/src/components/orders/SubOrderModal.jsx", "target": 400},
     ]
     results = []
@@ -164,6 +166,41 @@ def _seed_initial_entries(db: Session):
                 author_name="Antigravity AI",
             )
             db.add(p2)
+            db.commit()
+        existing_p2b = db.query(AntigravityFeedbackEntry).filter(
+            AntigravityFeedbackEntry.commit_sha == "phase-2-slice-3-4"
+        ).first()
+        if not existing_p2b:
+            p2b = AntigravityFeedbackEntry(
+                session_date="2026-12-11",
+                title="Phase 2 (Slices 3–4): Extracted OrderDocsTab & OrderOperationsTab + Multi-Route Playwright",
+                commit_sha="phase-2-slice-3-4",
+                overall_score=46,
+                wasted_pct=54,
+                prompt_clarity_score=55,
+                architecture_score=38,
+                verification_score=35,
+                design_first_score=70,
+                what_worked=(
+                    "• Cut OrdersPage.jsx down from 9,946 lines to ~7,245 lines (-2,700 lines) across 4 clean modules.\n"
+                    "• Expanded Playwright smoke checks across /, /orders, and /antigravity-feedback."
+                ),
+                where_user_limited_ai=(
+                    "• OrderBoqSpreadsheet (~1,350 lines) and TakeoffSpecEngine.jsx (~9,650 lines) still remain monolithic.\n"
+                    "• Playwright still checks unauthenticated route boots — authenticated E2E flow tests are still needed."
+                ),
+                where_ai_failed=(
+                    "• Keep watching prop counts on extracted tabs (OrderDocsTab takes 40+ props; a shared OrderWorkspaceContext would be cleaner next)."
+                ),
+                next_recommendation=(
+                    "Next Phase 2 step: extract OrderBoqSpreadsheet from OrdersPage.jsx and introduce an OrderWorkspaceContext so tabs don't need 40+ props."
+                ),
+                user_reply="",
+                user_rating=None,
+                standing_rules="",
+                author_name="Antigravity AI",
+            )
+            db.add(p2b)
             db.commit()
         return
     baseline = AntigravityFeedbackEntry(

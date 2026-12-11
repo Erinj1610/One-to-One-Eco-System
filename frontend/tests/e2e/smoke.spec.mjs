@@ -11,17 +11,20 @@ async function run() {
     pageErrors.push(err.message || String(err));
   });
 
-  await page.goto(TARGET_URL, { waitUntil: 'networkidle', timeout: 30000 });
-  const bodyText = await page.locator('body').innerText();
-  if (!bodyText || bodyText.trim().length === 0) {
-    throw new Error('Rendered page body is empty!');
+  // Check core routes for runtime JS errors (ReferenceError, chunk errors, etc.)
+  for (const route of ['/', '/orders', '/antigravity-feedback']) {
+    await page.goto(`${TARGET_URL}${route}`, { waitUntil: 'networkidle', timeout: 30000 });
+    const bodyText = await page.locator('body').innerText();
+    if (!bodyText || bodyText.trim().length === 0) {
+      throw new Error(`Rendered page body is empty on route ${route}!`);
+    }
   }
 
   if (pageErrors.length > 0) {
     throw new Error(`Uncaught runtime page errors detected: ${pageErrors.join(' | ')}`);
   }
 
-  console.log('Playwright smoke check PASSED with 0 uncaught runtime errors.');
+  console.log('Playwright E2E route checks PASSED with 0 uncaught runtime errors.');
   await browser.close();
 }
 
