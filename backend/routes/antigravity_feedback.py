@@ -53,6 +53,8 @@ def _get_codebase_health():
         {"name": "TakeoffSpecEngine.jsx", "path": "frontend/src/components/TakeoffSpecEngine.jsx", "target": 600},
         {"name": "orders.py", "path": "backend/routes/orders.py", "target": 500},
         {"name": "projects.py", "path": "backend/routes/projects.py", "target": 500},
+        {"name": "OrderPrTab.jsx", "path": "frontend/src/components/orders/OrderPrTab.jsx", "target": 400},
+        {"name": "OrdersLedgerTable.jsx", "path": "frontend/src/components/orders/OrdersLedgerTable.jsx", "target": 400},
         {"name": "SubOrderModal.jsx", "path": "frontend/src/components/orders/SubOrderModal.jsx", "target": 400},
     ]
     results = []
@@ -111,7 +113,58 @@ REGRESSION_REGISTRY = [
 
 
 def _seed_initial_entries(db: Session):
+    # Ensure Phase 1 entry reflects honest recalibrated score (36%, not 62%)
+    existing_p1 = db.query(AntigravityFeedbackEntry).filter(
+        AntigravityFeedbackEntry.commit_sha == "phase-1-hub"
+    ).first()
+    if existing_p1 and existing_p1.overall_score == 62:
+        existing_p1.overall_score = 36
+        existing_p1.wasted_pct = 64
+        existing_p1.prompt_clarity_score = 45
+        existing_p1.architecture_score = 20
+        existing_p1.verification_score = 28
+        existing_p1.design_first_score = 65
+        existing_p1.where_ai_failed = (
+            "• Initially inflated this score to 62% just for building a dashboard, instead of scoring actual engineering & test coverage honestly.\n"
+            "• Should have proposed an isolated ephemeral CI test DB upfront instead of mentioning live Staging cleanup."
+        )
+        db.commit()
     if db.query(AntigravityFeedbackEntry).count() > 0:
+        existing_p2 = db.query(AntigravityFeedbackEntry).filter(
+            AntigravityFeedbackEntry.commit_sha == "phase-2-slice-1"
+        ).first()
+        if not existing_p2:
+            p2 = AntigravityFeedbackEntry(
+                session_date="2026-12-11",
+                title="Phase 2 (Slices 1–2): Honest Recalibration + Extracted OrderPrTab & OrdersLedgerTable",
+                commit_sha="phase-2-slice-1",
+                overall_score=41,
+                wasted_pct=59,
+                prompt_clarity_score=50,
+                architecture_score=30,
+                verification_score=30,
+                design_first_score=68,
+                what_worked=(
+                    "• You called out my inflated 62% score immediately — forcing honest engineering telemetry.\n"
+                    "• Cleanly extracted OrderPrTab.jsx & OrdersLedgerTable.jsx out of OrdersPage.jsx (~725 lines removed) with zero build errors."
+                ),
+                where_user_limited_ai=(
+                    "• OrdersPage.jsx is still ~9,221 lines (BOQ Spreadsheet, Docs, and Operations tabs still embedded).\n"
+                    "• TakeoffSpecEngine.jsx (~9,652 lines) and orders.py (~2,963 lines) still need modular extraction."
+                ),
+                where_ai_failed=(
+                    "• Earlier inflated Phase 1 score to 62%; recalibrated down to an honest 36% -> 41%."
+                ),
+                next_recommendation=(
+                    "Next Phase 2 slices: extract OrderDocsTab & OrderOperationsTab from OrdersPage.jsx, and add Playwright E2E coverage for the Orders workspace."
+                ),
+                user_reply="",
+                user_rating=None,
+                standing_rules="",
+                author_name="Antigravity AI",
+            )
+            db.add(p2)
+            db.commit()
         return
     baseline = AntigravityFeedbackEntry(
         session_date="2026-12-11",
@@ -152,25 +205,27 @@ def _seed_initial_entries(db: Session):
         session_date="2026-12-11",
         title="Phase 1 Upgrade: ANTIGRAVITY FEEDBACK Hub + Isolated pytest & Playwright CI",
         commit_sha="phase-1-hub",
-        overall_score=62,
-        wasted_pct=38,
-        prompt_clarity_score=70,
-        architecture_score=35,
-        verification_score=70,
-        design_first_score=80,
+        overall_score=36,
+        wasted_pct=64,
+        prompt_clarity_score=45,
+        architecture_score=20,
+        verification_score=28,
+        design_first_score=65,
         what_worked=(
             "• You asked for complete honesty instead of sugarcoating — unlocked real structural improvements.\n"
             "• You caught the CI database isolation risk ('be careful with auto-cleanup') before implementation — leading to a 100% isolated ephemeral CI DB."
         ),
         where_user_limited_ai=(
             "• Monolith refactoring (OrdersPage.jsx 10k lines, TakeoffSpecEngine.jsx 9.6k lines) is still pending Phase 2.\n"
-            "• Portal intelligence (AI PDF/schedule parsing, automated BOM sizing) is queued for a dedicated deep-dive."
+            "• Only 4 pytest tests and 1 Playwright smoke check exist so far — core Takeoff/BOQ/Invoice flows still need full E2E coverage.\n"
+            "• 10X Prompt Builder hasn't been used on real feature cycles yet."
         ),
         where_ai_failed=(
+            "• Initially inflated this score to 62% just for building a dashboard, instead of scoring actual engineering & test coverage honestly.\n"
             "• Should have proposed an isolated ephemeral CI test DB upfront instead of mentioning live Staging cleanup."
         ),
         next_recommendation=(
-            "Start Phase 2: split OrdersPage.jsx into OrderPrTab, OrderBoqSpreadsheet, OrderDocsTab, OrderOperationsTab, and OrdersLedgerTable."
+            "Start Phase 2: incrementally extract OrdersPage.jsx into OrderPrTab, OrdersLedgerTable, OrderBoqSpreadsheet, OrderDocsTab, and OrderOperationsTab."
         ),
         user_reply="",
         user_rating=None,
