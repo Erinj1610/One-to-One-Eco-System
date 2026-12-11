@@ -39,8 +39,6 @@ const builtins = new Set([
 // Pre-existing legacy undefs outside Orders/Takeoff (tracked to fix in Modules 2, 7, 8)
 const KNOWN_BASELINE = new Set([
   'frontend/src/pages/ProductsPage.jsx:currentUser',
-  'frontend/src/pages/SalesTracker.jsx:setDivision',
-  'frontend/src/pages/SalesTracker.jsx:refreshData',
   'frontend/src/pages/TicketLoggerPage.jsx:MapPin',
   'frontend/src/pages/TicketLoggerPage.jsx:Tag',
   'frontend/src/pages/projects/ProjectList.jsx:setSearchQuery',
