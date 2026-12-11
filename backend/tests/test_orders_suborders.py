@@ -40,8 +40,7 @@ def client(tmp_path):
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[verify_firebase_token] = override_auth
 
-    with TestClient(app) as tc:
-        yield tc
+    yield TestClient(app)
 
     app.dependency_overrides.clear()
     engine.dispose()
