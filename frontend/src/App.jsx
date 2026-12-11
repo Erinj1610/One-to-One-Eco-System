@@ -5,6 +5,7 @@ import { StoreProvider } from './context/StoreContext';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import AccessDenied from './components/common/AccessDenied';
 
+import { IS_STAGING } from './api_config';
 import Login from './Login';
 import AppLayout from './components/layout/AppLayout';
 
@@ -61,6 +62,7 @@ const SupportPage = lazyWithRetry(() => import('./pages/SupportPage'));
 const TicketLoggerPage = lazyWithRetry(() => import('./pages/TicketLoggerPage'));
 const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
 const ManagementAiPage = lazyWithRetry(() => import('./pages/ManagementAiPage'));
+const AntigravityFeedbackPage = lazyWithRetry(() => import('./pages/AntigravityFeedbackPage'));
 const ResetPassword = lazyWithRetry(() => import('./pages/ResetPassword'));
 
 import './index.css';
@@ -153,6 +155,9 @@ function AppInner({ devBypass, setDevBypass }) {
             <Route path="ticket-logger" element={<PermissionRoute module="Support"><TicketLoggerPage /></PermissionRoute>} />
             <Route path="support" element={<PermissionRoute module="Support"><TicketLoggerPage /></PermissionRoute>} />
             <Route path="settings" element={<AdminRoute><SettingsPage /></AdminRoute>} />
+            {IS_STAGING && (
+              <Route path="antigravity-feedback" element={<AntigravityFeedbackPage />} />
+            )}
             <Route path="admin/template-editor" element={
               <AdminRoute><TemplateEditor /></AdminRoute>
             } />

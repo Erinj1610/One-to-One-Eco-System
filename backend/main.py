@@ -35,6 +35,7 @@ from routes.logistics import router as logistics_router, public_router as logist
 from routes.reports import router as reports_router, public_router as reports_public_router
 from routes.leads import router as leads_router
 from routes.workspace import router as workspace_router
+from routes.antigravity_feedback import router as antigravity_feedback_router
 import services.firebase_auth
 
 app = FastAPI(title="One to One Eco System API")
@@ -122,6 +123,7 @@ app.include_router(reports_public_router, prefix="/api/reports", tags=["reports"
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"], dependencies=[Depends(verify_firebase_token)])
 app.include_router(leads_router, prefix="/api/leads", tags=["leads"])
 app.include_router(workspace_router, prefix="/api/workspace", tags=["workspace"])
+app.include_router(antigravity_feedback_router, prefix="/api/antigravity-feedback", tags=["antigravity-feedback"])
 
 # Mount uploads static directory
 from fastapi.staticfiles import StaticFiles

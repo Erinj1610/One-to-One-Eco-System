@@ -1167,6 +1167,32 @@ class UserActivityLog(Base):
     details = Column(Text, nullable=True)
 
 
+class AntigravityFeedbackEntry(Base):
+    __tablename__ = "antigravity_feedback_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_date = Column(String, index=True, nullable=False)
+    title = Column(String, nullable=False)
+    commit_sha = Column(String, nullable=True)
+    overall_score = Column(Integer, default=30)
+    wasted_pct = Column(Integer, default=70)
+    prompt_clarity_score = Column(Integer, default=35)
+    architecture_score = Column(Integer, default=20)
+    verification_score = Column(Integer, default=15)
+    design_first_score = Column(Integer, default=50)
+    what_worked = Column(Text, nullable=True)
+    where_user_limited_ai = Column(Text, nullable=True)
+    where_ai_failed = Column(Text, nullable=True)
+    next_recommendation = Column(Text, nullable=True)
+    user_reply = Column(Text, nullable=True)
+    user_rating = Column(Integer, nullable=True)
+    standing_rules = Column(Text, nullable=True)
+    author_name = Column(String, default="Antigravity AI")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+
 
 
 

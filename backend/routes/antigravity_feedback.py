@@ -1,0 +1,263 @@
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models.orm_models import AntigravityFeedbackEntry
+
+router = APIRouter()
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class FeedbackCreateSchema(BaseModel):
+    session_date: str
+    title: str
+    commit_sha: Optional[str] = None
+    overall_score: int = 50
+    wasted_pct: int = 50
+    prompt_clarity_score: int = 50
+    architecture_score: int = 50
+    verification_score: int = 50
+    design_first_score: int = 50
+    what_worked: Optional[str] = ""
+    where_user_limited_ai: Optional[str] = ""
+    where_ai_failed: Optional[str] = ""
+    next_recommendation: Optional[str] = ""
+    author_name: Optional[str] = "Antigravity AI"
+
+
+class FeedbackReplySchema(BaseModel):
+    user_reply: Optional[str] = ""
+    user_rating: Optional[int] = None
+    standing_rules: Optional[str] = ""
+
+
+def _count_lines(rel_path: str) -> Optional[int]:
+    try:
+        p = REPO_ROOT / rel_path
+        if p.exists():
+            with p.open("r", encoding="utf-8", errors="ignore") as f:
+                return sum(1 for _ in f)
+    except Exception:
+        pass
+    return None
+
+
+def _get_codebase_health():
+    files = [
+        {"name": "OrdersPage.jsx", "path": "frontend/src/pages/OrdersPage.jsx", "target": 600},
+        {"name": "TakeoffSpecEngine.jsx", "path": "frontend/src/components/TakeoffSpecEngine.jsx", "target": 600},
+        {"name": "orders.py", "path": "backend/routes/orders.py", "target": 500},
+        {"name": "projects.py", "path": "backend/routes/projects.py", "target": 500},
+        {"name": "SubOrderModal.jsx", "path": "frontend/src/components/orders/SubOrderModal.jsx", "target": 400},
+    ]
+    results = []
+    for f in files:
+        lines = _count_lines(f["path"])
+        if lines is not None:
+            status = "healthy" if lines <= f["target"] else ("warning" if lines <= f["target"] * 3 else "critical")
+            results.append({**f, "lines": lines, "status": status})
+    return results
+
+
+REGRESSION_REGISTRY = [
+    {
+        "id": "REG-001",
+        "bug": "Sub-Orders appearing blank when opened after filtering Master BOQ",
+        "test": "OrdersPage resets scopeFilter='ALL' + fetches live items; pytest verifies sub-order items",
+        "guard": "backend/tests/test_orders_suborders.py::test_suborder_bundling_and_no_double_allocation",
+        "status": "Guarded",
+    },
+    {
+        "id": "REG-002",
+        "bug": "Double-allocating Master items across multiple sub-orders",
+        "test": "Duplicate sub-order allocation returns 0 / 400 and never overwrites existing sub_order_ref",
+        "guard": "backend/tests/test_orders_suborders.py::test_suborder_bundling_and_no_double_allocation",
+        "status": "Guarded",
+    },
+    {
+        "id": "REG-003",
+        "bug": "Empty 0-item sub-orders created when Master items weren't saved yet",
+        "test": "create_sub_order rejects 0-item allocation with 400 Bad Request",
+        "guard": "backend/tests/test_orders_suborders.py::test_empty_suborder_blocked",
+        "status": "Guarded",
+    },
+    {
+        "id": "REG-004",
+        "bug": "Deleting a sub-order left ghost sub_order_ref on Master items",
+        "test": "DELETE /api/orders/{sub_po} clears sub_order_ref back to None on Master items",
+        "guard": "backend/tests/test_orders_suborders.py::test_delete_suborder_releases_master_items",
+        "status": "Guarded",
+    },
+    {
+        "id": "REG-005",
+        "bug": "TBC & By Others items retaining prices or missing supply_status persistence",
+        "test": "Batch save & fetch preserve supply_status, supply_note, and parent_item_id",
+        "guard": "backend/tests/test_orders_suborders.py::test_supply_status_and_parent_link_persistence",
+        "status": "Guarded",
+    },
+    {
+        "id": "REG-006",
+        "bug": "Frontend runtime ReferenceError crashes (e.g. activeOrder is not defined)",
+        "test": "Playwright headless browser smoke check asserts zero uncaught pageerror exceptions",
+        "guard": "frontend/tests/e2e/smoke.spec.mjs",
+        "status": "Guarded",
+    },
+]
+
+
+def _seed_initial_entries(db: Session):
+    if db.query(AntigravityFeedbackEntry).count() > 0:
+        return
+    baseline = AntigravityFeedbackEntry(
+        session_date="2026-12-11",
+        title="Baseline Audit: Where We Stand & Launching the 10X System",
+        commit_sha="staging-baseline",
+        overall_score=30,
+        wasted_pct=70,
+        prompt_clarity_score=40,
+        architecture_score=20,
+        verification_score=15,
+        design_first_score=55,
+        what_worked=(
+            "• You treat me as a full-stack engineer (DB + FastAPI + React + Cloud Run), not a snippet toy.\n"
+            "• You started enforcing 'analyze and discuss before implementing' on Sub-Orders & Undo Phases.\n"
+            "• Strong Staging-only discipline keeps Production safe."
+        ),
+        where_user_limited_ai=(
+            "• Bundling 5–6 complex issues into one unformatted paragraph forces me to guess edge cases.\n"
+            "• Pushing for quick symptom patches on 10,000-line monoliths (OrdersPage.jsx, TakeoffSpecEngine.jsx) without refactoring.\n"
+            "• Zero automated tests until today — using your team as manual QA for bugs CI can catch in 10 seconds."
+        ),
+        where_ai_failed=(
+            "• Missed projects.py missing fields (sub_order_ref, parent_item_id, supply_status) during the first Sub-Order pass.\n"
+            "• Initially put Supply Status inside the Description cell instead of its own dedicated column.\n"
+            "• Didn't reset scopeFilter on handleOpenWorkspace until you hit blank Sub-Orders."
+        ),
+        next_recommendation=(
+            "1. Use the 10X Prompt Builder tab here for every non-trivial request.\n"
+            "2. Keep 'Never Break Twice': every team bug gets an automated pytest/Playwright guard.\n"
+            "3. Next big leverage milestone: incrementally split OrdersPage.jsx & TakeoffSpecEngine.jsx into clean modules."
+        ),
+        user_reply="",
+        user_rating=None,
+        standing_rules="1. Staging-only always (never touch main).\n2. Discuss & align before coding complex workflows.\n3. Never break twice: add automated test for every real bug.",
+        author_name="Antigravity AI",
+    )
+    phase1 = AntigravityFeedbackEntry(
+        session_date="2026-12-11",
+        title="Phase 1 Upgrade: ANTIGRAVITY FEEDBACK Hub + Isolated pytest & Playwright CI",
+        commit_sha="phase-1-hub",
+        overall_score=62,
+        wasted_pct=38,
+        prompt_clarity_score=70,
+        architecture_score=35,
+        verification_score=70,
+        design_first_score=80,
+        what_worked=(
+            "• You asked for complete honesty instead of sugarcoating — unlocked real structural improvements.\n"
+            "• You caught the CI database isolation risk ('be careful with auto-cleanup') before implementation — leading to a 100% isolated ephemeral CI DB."
+        ),
+        where_user_limited_ai=(
+            "• Monolith refactoring (OrdersPage.jsx 10k lines, TakeoffSpecEngine.jsx 9.6k lines) is still pending Phase 2.\n"
+            "• Portal intelligence (AI PDF/schedule parsing, automated BOM sizing) is queued for a dedicated deep-dive."
+        ),
+        where_ai_failed=(
+            "• Should have proposed an isolated ephemeral CI test DB upfront instead of mentioning live Staging cleanup."
+        ),
+        next_recommendation=(
+            "Start Phase 2: split OrdersPage.jsx into OrderPrTab, OrderBoqSpreadsheet, OrderDocsTab, OrderOperationsTab, and OrdersLedgerTable."
+        ),
+        user_reply="",
+        user_rating=None,
+        standing_rules="",
+        author_name="Antigravity AI",
+    )
+    db.add(baseline)
+    db.add(phase1)
+    db.commit()
+
+
+def _serialize(e: AntigravityFeedbackEntry):
+    return {
+        "id": e.id,
+        "session_date": e.session_date,
+        "title": e.title,
+        "commit_sha": e.commit_sha,
+        "overall_score": e.overall_score,
+        "wasted_pct": e.wasted_pct,
+        "prompt_clarity_score": e.prompt_clarity_score,
+        "architecture_score": e.architecture_score,
+        "verification_score": e.verification_score,
+        "design_first_score": e.design_first_score,
+        "what_worked": e.what_worked or "",
+        "where_user_limited_ai": e.where_user_limited_ai or "",
+        "where_ai_failed": e.where_ai_failed or "",
+        "next_recommendation": e.next_recommendation or "",
+        "user_reply": e.user_reply or "",
+        "user_rating": e.user_rating,
+        "standing_rules": e.standing_rules or "",
+        "author_name": e.author_name or "Antigravity AI",
+        "created_at": e.created_at.isoformat() if e.created_at else None,
+        "updated_at": e.updated_at.isoformat() if e.updated_at else None,
+    }
+
+
+@router.get("/")
+@router.get("")
+def get_antigravity_feedback(db: Session = Depends(get_db)):
+    _seed_initial_entries(db)
+    entries = db.query(AntigravityFeedbackEntry).order_by(AntigravityFeedbackEntry.id.desc()).all()
+    latest = entries[0] if entries else None
+    return {
+        "entries": [_serialize(e) for e in entries],
+        "latest_score": latest.overall_score if latest else 0,
+        "latest_wasted": latest.wasted_pct if latest else 100,
+        "codebase_health": _get_codebase_health(),
+        "regression_registry": REGRESSION_REGISTRY,
+    }
+
+
+@router.post("/")
+@router.post("")
+def create_antigravity_feedback(payload: FeedbackCreateSchema, db: Session = Depends(get_db)):
+    entry = AntigravityFeedbackEntry(
+        session_date=payload.session_date,
+        title=payload.title,
+        commit_sha=payload.commit_sha,
+        overall_score=max(0, min(100, payload.overall_score)),
+        wasted_pct=max(0, min(100, payload.wasted_pct)),
+        prompt_clarity_score=max(0, min(100, payload.prompt_clarity_score)),
+        architecture_score=max(0, min(100, payload.architecture_score)),
+        verification_score=max(0, min(100, payload.verification_score)),
+        design_first_score=max(0, min(100, payload.design_first_score)),
+        what_worked=payload.what_worked,
+        where_user_limited_ai=payload.where_user_limited_ai,
+        where_ai_failed=payload.where_ai_failed,
+        next_recommendation=payload.next_recommendation,
+        author_name=payload.author_name or "Antigravity AI",
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return _serialize(entry)
+
+
+@router.put("/{entry_id}/reply")
+def reply_antigravity_feedback(entry_id: int, payload: FeedbackReplySchema, db: Session = Depends(get_db)):
+    entry = db.query(AntigravityFeedbackEntry).filter(AntigravityFeedbackEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Feedback entry not found")
+    entry.user_reply = payload.user_reply
+    if payload.user_rating is not None:
+        entry.user_rating = max(1, min(5, payload.user_rating))
+    if payload.standing_rules is not None:
+        entry.standing_rules = payload.standing_rules
+    entry.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(entry)
+    return _serialize(entry)

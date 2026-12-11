@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE } from '../../api_config';
+import { API_BASE, IS_STAGING } from '../../api_config';
 import { MODULE_ID_TO_SYSTEM_MODULE, getSystemModuleForPath } from '../../utils/modulePermissions';
 import * as Icons from 'lucide-react';
 
@@ -126,6 +126,27 @@ export default function Sidebar({ isCollapsed, toggleCollapse }) {
       </div>
 
       <div className="sb-bottom">
+        {IS_STAGING && (
+          <NavLink 
+            to="/antigravity-feedback" 
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            title={isCollapsed ? 'ANTIGRAVITY FEEDBACK (Staging Only)' : undefined}
+            style={{
+              background: 'rgba(139, 92, 246, 0.12)',
+              border: '1px solid rgba(139, 92, 246, 0.3)',
+              color: '#c4b5fd',
+              marginBottom: '4px'
+            }}
+          >
+            <Icons.Sparkles size={16} style={{ flexShrink: 0, color: '#a78bfa' }} /> 
+            {!isCollapsed && (
+              <span style={{ flex: 1, fontWeight: 700, fontSize: '11.5px', letterSpacing: '0.02em' }}>
+                ANTIGRAVITY FEEDBACK
+              </span>
+            )}
+          </NavLink>
+        )}
+
         {hasAccess('Settings') && (
           <NavLink 
             to="/settings" 

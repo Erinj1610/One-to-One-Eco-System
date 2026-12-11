@@ -8,6 +8,8 @@ const isStagingHost =
   hostname.includes('-git-') ||
   (hostname.includes('vercel.app') && !hostname.startsWith('ejportal.'));
 
+export const IS_STAGING = isStagingHost;
+
 export const API_BASE = isStagingHost 
   ? 'https://one-to-one-backend-staging-858977785048.us-central1.run.app'
   : 'https://one-to-one-backend-858977785048.us-central1.run.app';
