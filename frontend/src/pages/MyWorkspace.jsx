@@ -160,7 +160,7 @@ export default function MyWorkspace() {
     setModalRow({ ...row, stageLabel });
   };
 
-  const s1 = data?.stage1_pipeline || { summary: {}, leads: [], design_fees: [], pending_orders: [], pf_sent: [], fy_months: [], fy_weeks: [] };
+  const s1 = data?.stage1_pipeline || { summary: {}, leads: [], design_fees: [], pending_orders: [], pf_sent: [], forecast_monthly: [], forecast_weekly: [] };
   const s2 = data?.stage2_payments || { summary: {}, expected_deposits: [], unallocated_payments: [], balance_due_orders: [] };
   const s3 = data?.stage3_stock_check || { summary: {}, orders: [] };
   const s4 = data?.stage4_purchasing || { summary: {}, ongoing_without_po: [], unallocated_pos: [], overdue_pos: [], upcoming_etas: [], grn_received: [], project_progress: [] };
@@ -459,7 +459,7 @@ export default function MyWorkspace() {
                         </tr>
                       </thead>
                       <tbody>
-                        {(forecastGranularity === 'monthly' ? s1.fy_months : s1.fy_weeks).map((row) => (
+                        {(forecastGranularity === 'monthly' ? (s1.forecast_monthly || []) : (s1.forecast_weekly || [])).map((row) => (
                           <tr key={row.key} style={{ background: row.is_current ? '#eff6ff' : undefined }}>
                             <td style={{ fontWeight: row.is_current ? 700 : 500 }}>{row.label}</td>
                             <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>R {formatNum2(row.leads_expected)}</td>
