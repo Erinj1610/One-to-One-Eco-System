@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Sparkles, Eye, Code2, Sliders, History, RefreshCw, Save, CheckCircle2,
+  Sparkles, Eye, Code2, History, RefreshCw, Save, CheckCircle2,
   RotateCcw, Columns2, FileText, AlertTriangle, Copy, LayoutGrid, Wand2, Image as ImageIcon
 } from 'lucide-react';
 import { API_BASE } from '../../api_config';
@@ -553,8 +553,7 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
 
           <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', padding: '0 8px', overflowX: 'auto' }}>
             {[
-              { id: 'layout', label: 'Layout Grid', icon: LayoutGrid },
-              { id: 'visual', label: 'Style & Text', icon: Sliders },
+              { id: 'layout', label: 'Builder', icon: LayoutGrid },
               { id: 'code', label: 'HTML / CSS', icon: Code2 },
               { id: 'history', label: `History (${versions.length})`, icon: History },
             ].map((t) => {
@@ -597,7 +596,9 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
             ) : editorTab === 'layout' ? (
               <LayoutBuilderPane
                 layoutSpec={layoutSpec}
+                studioSettings={settings}
                 onChange={handleLayoutChange}
+                onSettingsChange={setSettings}
                 onResetLayout={() => {
                   if (defaultLayoutSpec) {
                     setLayoutSpec(defaultLayoutSpec);
@@ -605,141 +606,6 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
                   }
                 }}
               />
-            ) : editorTab === 'visual' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '12.5px' }}>
-                {/* Brand & Typography */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                  <div>
-                    <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>Accent Color</label>
-                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                      <input
-                        type="color"
-                        value={settings.accent_color || '#0f172a'}
-                        onChange={(e) => updateSetting('accent_color', e.target.value)}
-                        style={{ width: '36px', height: '30px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
-                      />
-                      <input
-                        className="input"
-                        value={settings.accent_color || '#0f172a'}
-                        onChange={(e) => updateSetting('accent_color', e.target.value)}
-                        style={{ height: '30px', fontSize: '12px', fontFamily: 'monospace' }}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>Highlight / Alert Color</label>
-                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                      <input
-                        type="color"
-                        value={settings.highlight_color || '#dc2626'}
-                        onChange={(e) => updateSetting('highlight_color', e.target.value)}
-                        style={{ width: '36px', height: '30px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
-                      />
-                      <input
-                        className="input"
-                        value={settings.highlight_color || '#dc2626'}
-                        onChange={(e) => updateSetting('highlight_color', e.target.value)}
-                        style={{ height: '30px', fontSize: '12px', fontFamily: 'monospace' }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                  <div>
-                    <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>Font Size (pt)</label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="7"
-                      max="13"
-                      className="input"
-                      value={settings.font_size_pt ?? 9.5}
-                      onChange={(e) => updateSetting('font_size_pt', Number(e.target.value))}
-                      style={{ height: '32px', fontSize: '12px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>Margin (mm)</label>
-                    <input
-                      type="number"
-                      min="6"
-                      max="25"
-                      className="input"
-                      value={settings.page_margin_mm ?? 12}
-                      onChange={(e) => updateSetting('page_margin_mm', Number(e.target.value))}
-                      style={{ height: '32px', fontSize: '12px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>Footer Prefix</label>
-                    <input
-                      className="input"
-                      value={settings.footer_prefix ?? 'ONE:ONE'}
-                      onChange={(e) => updateSetting('footer_prefix', e.target.value)}
-                      style={{ height: '32px', fontSize: '12px' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Section Visibility Toggles */}
-                <div style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '8px', fontSize: '12px' }}>Visible Sections</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                    {[
-                      ['show_logo', 'Company Logo'],
-                      ['show_rep_bar', 'Rep / Mobile / Email Bar'],
-                      ['show_client_block', 'Client Info Strip'],
-                      ['show_discount_row', 'Discount Row'],
-                      ['show_vat_breakdown', 'VAT Breakdown'],
-                      ['show_deposit_row', 'Deposit Row'],
-                      ['show_banking_details', 'Banking & Address Footer'],
-                      ['show_tbc_badges', 'TBC / By-Others Badges'],
-                    ].map(([key, label]) => (
-                      <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#334155' }}>
-                        <input
-                          type="checkbox"
-                          checked={settings[key] !== false}
-                          onChange={(e) => updateSetting(key, e.target.checked)}
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Editable Standard Clauses */}
-                {[
-                  ['terms_notice', 'Terms Box Text'],
-                  ['delivery_note_red', 'Delivery Note (Red)'],
-                  ['led_note_red', 'LED Assembly Note (Red)'],
-                  ['banking_line', 'Banking Details Line'],
-                  ['eta_note', 'Stock & ETA Note'],
-                  ['address_line', 'Showroom Address Line'],
-                  ['vat_reg_line', 'VAT / Reg / Tel Line'],
-                ].map(([key, label]) => (
-                  <div key={key}>
-                    <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>{label}</label>
-                    <input
-                      className="input"
-                      value={settings[key] ?? ''}
-                      onChange={(e) => updateSetting(key, e.target.value)}
-                      style={{ height: '32px', fontSize: '12px' }}
-                    />
-                  </div>
-                ))}
-
-                <div>
-                  <label style={{ fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>Publish Note (optional)</label>
-                  <input
-                    className="input"
-                    placeholder="e.g. Updated banking details and margin spacing"
-                    value={publishNote}
-                    onChange={(e) => setPublishNote(e.target.value)}
-                    style={{ height: '32px', fontSize: '12px' }}
-                  />
-                </div>
-              </div>
             ) : editorTab === 'code' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', height: '100%' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>

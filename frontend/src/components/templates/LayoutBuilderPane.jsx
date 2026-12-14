@@ -31,35 +31,133 @@ const TEMPLATE_VARS = [
 ];
 
 const BLOCK_LABELS = {
+  text_block: 'Text Block',
+  custom_text: 'Text Block',
   header_title: 'Document Title & Date',
-  logo: 'Company Logo',
-  rep_bar: 'Rep / Mobile / Email Bar',
-  client_box: 'Client & Delivery Box',
-  items_table: 'Line Items / Areas Table',
-  totals_box: 'Summary & Totals Box',
-  terms_box: 'Terms & Conditions Box',
-  notes_block: 'Delivery & LED Notes',
-  banking_footer: 'Banking & Address Footer',
-  custom_text: 'Custom Text / Signature',
+  logo: 'Logo / Image',
+  items_table: 'Data Table',
+  totals_box: 'Totals Table',
+  divider: 'Divider Line',
+  spacer: 'Spacer',
   page_break: 'Page Break',
+  rep_bar: 'Rep Bar',
+  client_box: 'Client Info',
+  terms_box: 'Terms Box',
+  notes_block: 'Notes Block',
+  banking_footer: 'Banking Footer',
 };
 
+// Focused 7-item Add menu (no rigid/locked types)
+const ADD_BLOCK_OPTIONS = [
+  { key: 'text_block', label: 'Text Block' },
+  { key: 'logo', label: 'Logo / Image' },
+  { key: 'items_table', label: 'Data Table' },
+  { key: 'totals_box', label: 'Totals Table' },
+  { key: 'divider', label: 'Divider Line' },
+  { key: 'spacer', label: 'Spacer' },
+  { key: 'page_break', label: 'Page Break' },
+];
+
+const PRESET_BLOCKS = [
+  {
+    key: 'client_preset',
+    label: 'Client Info',
+    make: (col) => ({
+      id: makeId('blk'),
+      col,
+      type: 'text_block',
+      title: '',
+      body: '<strong>Client:</strong> {{ ClientCompany or ClientContact }}\n<strong>Email:</strong> {{ ClientEmail }} | <strong>Tel:</strong> {{ ClientPhone }}\n<strong>Delivery:</strong> {{ DeliveryAddress }}',
+      align: 'left',
+      fontSizePt: 8.5,
+      textColor: '#0f172a',
+      bgColor: '#ffffff',
+      bordered: true,
+    }),
+  },
+  {
+    key: 'rep_preset',
+    label: 'Rep Bar',
+    make: (col) => ({
+      id: makeId('blk'),
+      col,
+      type: 'rep_bar',
+      layout: 'horizontal',
+      borderStyle: 'top-bottom',
+      bgColor: '#f8fafc',
+      fontSizePt: 8.5,
+      leftTemplate: '<strong>One to One Rep:</strong> {{ OneOneRep }}',
+      centerTemplate: '<strong>Mobile:</strong> {{ PmPhone }}',
+      rightTemplate: '<strong>Email:</strong> {{ PmEmail }}',
+    }),
+  },
+  {
+    key: 'terms_preset',
+    label: 'Terms Box',
+    make: (col) => ({
+      id: makeId('blk'),
+      col,
+      type: 'text_block',
+      title: '',
+      body: '<strong>Please see Terms and Conditions which are applicable to all purchases. (Attached)</strong>',
+      align: 'center',
+      fontSizePt: 8.5,
+      textColor: '#0f172a',
+      bgColor: '#ffffff',
+      bordered: true,
+    }),
+  },
+  {
+    key: 'banking_preset',
+    label: 'Banking & Address',
+    make: (col) => ({
+      id: makeId('blk'),
+      col,
+      type: 'text_block',
+      title: '',
+      body: '<strong>BANKING DETAILS: 1TO1 Design Studio - FNB Cape Town City - BC 201409 - Acc 630 430 807 36 - Swift Code - FIRNZAJJ</strong>\n1TO1 Design Studio - 7 Ravenscraig Road, Woodstock, Unit 116 Masons Press Building\nVAT No: 4590312965 - Reg No: 2022/863083/07 - Tel No: 087 711 0660',
+      align: 'left',
+      fontSizePt: 7.8,
+      textColor: '#334155',
+      bgColor: '#ffffff',
+      bordered: false,
+    }),
+  },
+  {
+    key: 'sig_preset',
+    label: 'Signature Block',
+    make: (col) => ({
+      id: makeId('blk'),
+      col,
+      type: 'text_block',
+      title: 'Client Acceptance & Signature',
+      body: 'Accepted by: ___________________________    Date: _______________\nProject: {{ OrderName }}',
+      align: 'left',
+      fontSizePt: 8.5,
+      textColor: '#0f172a',
+      bgColor: '#f8fafc',
+      bordered: true,
+    }),
+  },
+];
+
 const AVAILABLE_COLUMNS = [
-  { key: 'planCode', label: 'Type' },
-  { key: 'oneOneCode', label: '1:1 Code' },
-  { key: 'code', label: 'Supplier Code' },
-  { key: 'area', label: 'Area' },
-  { key: 'description', label: 'Description' },
-  { key: 'qty', label: 'Qty' },
-  { key: 'retail', label: 'Unit' },
-  { key: 'totalRetail', label: 'Total' },
-  { key: 'total', label: 'Area Total' },
-  { key: 'dimming', label: 'Dimming' },
-  { key: 'material', label: 'Finish / Material' },
-  { key: 'eta', label: 'ETA' },
-  { key: 'cutOut', label: 'Cut-Out' },
-  { key: 'wattage', label: 'Wattage' },
-  { key: 'brand', label: 'Brand' },
+  { key: 'custom', label: 'Blank / Custom', cellTemplate: '' },
+  { key: 'area', label: 'Area (Grouped)', cellTemplate: '{{ area.name }}' },
+  { key: 'total', label: 'Area Total', cellTemplate: '{{ area.total }}' },
+  { key: 'planCode', label: 'Type', cellTemplate: '<strong>{{ it.planCode or "-" }}</strong>' },
+  { key: 'oneOneCode', label: '1:1 Code', cellTemplate: '{{ it.oneOneCode or "-" }}' },
+  { key: 'code', label: 'Supplier Code', cellTemplate: '{{ it.code or "-" }}' },
+  { key: 'description', label: 'Description', cellTemplate: '[{{ it.area }}] {{ it.description }}' },
+  { key: 'qty', label: 'Qty', cellTemplate: '{{ it.qty }}' },
+  { key: 'retail', label: 'Unit', cellTemplate: '{{ it.retail }}' },
+  { key: 'totalRetail', label: 'Total', cellTemplate: '{{ it.totalRetail }}' },
+  { key: 'dimming', label: 'Dimming', cellTemplate: '{{ it.dimming }}' },
+  { key: 'material', label: 'Finish / Material', cellTemplate: '{{ it.material or "-" }}' },
+  { key: 'eta', label: 'ETA', cellTemplate: '{{ it.eta or "-" }}' },
+  { key: 'cutOut', label: 'Cut-Out', cellTemplate: '{{ it.cutOut }}' },
+  { key: 'wattage', label: 'Wattage', cellTemplate: '{{ it.wattage }}' },
+  { key: 'brand', label: 'Brand', cellTemplate: '{{ it.brand or "-" }}' },
 ];
 
 function makeId(prefix) {
@@ -68,50 +166,88 @@ function makeId(prefix) {
 
 function createDefaultBlock(type, col = 0) {
   const base = { id: makeId('blk'), col, type };
-  if (type === 'header_title') return { ...base, align: 'left', titleSizePt: 20, showDocRef: true };
+  if (type === 'header_title') {
+    return {
+      ...base,
+      align: 'left',
+      titleSizePt: 20,
+      titleTemplate: '{{ InvoiceTitle }}',
+      subtitleTemplate: 'Project - {{ OrderName }}',
+      metaTemplate: 'Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}',
+    };
+  }
   if (type === 'logo') return { ...base, align: 'right', maxHeightPt: 54 };
-  if (type === 'rep_bar') return { ...base, layout: 'horizontal', borderStyle: 'top-bottom', bgColor: '#f8fafc' };
-  if (type === 'client_box') return { ...base, align: 'left', bordered: true };
   if (type === 'items_table') {
     return {
       ...base,
       grouping: 'floor_area',
+      floorHeadingTemplate: '{{ floor.name }}',
+      showSubtotalRow: true,
+      subtotalLabelTemplate: '{{ floor.name }} Subtotal:',
+      subtotalValueTemplate: '{{ floor.subtotal }}',
       headerBg: '#0f172a',
       headerText: '#ffffff',
       borderStyle: 'grid',
       zebra: false,
       cellPaddingPt: 5,
       columns: [
-        { key: 'area', label: 'Area', widthPct: 76, align: 'left' },
-        { key: 'total', label: 'Total', widthPct: 24, align: 'right' },
+        { key: 'area', label: 'Area', cellTemplate: '{{ area.name }}', widthPct: 76, align: 'left' },
+        { key: 'total', label: 'Total', cellTemplate: '{{ area.total }}', widthPct: 24, align: 'right' },
       ],
     };
   }
-  if (type === 'totals_box') return { ...base, widthPct: 100, align: 'right' };
-  if (type === 'custom_text') {
+  if (type === 'totals_box') {
     return {
       ...base,
-      title: 'Client Acceptance & Signature',
-      body: 'Accepted by: ___________________________    Date: _______________\nProject: {{ OrderName }}',
-      align: 'left',
-      bordered: true,
+      widthPct: 100,
+      align: 'right',
+      fontSizePt: 9,
+      rows: [
+        { label: 'ORDER VALUE (Excl. VAT) :', value: '{{ Subtotal }}', style: 'normal' },
+        { label: 'DISCOUNT ({{ DiscountPercent }}) :', value: '{{ DiscountAmount }}', style: 'highlight' },
+        { label: 'VAT ({{ VatPercent }}) :', value: '{{ VatAmount }}', style: 'normal' },
+        { label: 'TOTAL VALUE (Incl. VAT) :', value: '{{ TotalRetail }}', style: 'grand' },
+        { label: 'DEPOSIT INCL VAT ({{ DepositPercent }}) :', value: '{{ DepositAmount }}', style: 'highlight' },
+      ],
     };
   }
+  if (type === 'text_block' || type === 'custom_text') {
+    return {
+      ...base,
+      type: 'text_block',
+      title: '',
+      body: '',
+      align: 'left',
+      fontSizePt: 8.5,
+      textColor: '#0f172a',
+      bgColor: '#ffffff',
+      bordered: false,
+    };
+  }
+  if (type === 'divider') return { ...base, thicknessPt: 1, color: '#cbd5e1' };
+  if (type === 'spacer') return { ...base, heightPt: 14 };
   return base;
 }
 
 export default function LayoutBuilderPane({
   layoutSpec,
+  studioSettings = {},
   onChange,
+  onSettingsChange,
   onResetLayout,
 }) {
   const [expandedBlockId, setExpandedBlockId] = useState(null);
-  const [dragRowIdx, setDragRowIdx] = useState(null);
-  const [dragBlock, setDragBlock] = useState(null); // { rowIdx, blkId }
-  const [addBlockTypeByRow, setAddBlockTypeByRow] = useState({});
+  const [dragSecIdx, setDragSecIdx] = useState(null);
+  const [dragBlock, setDragBlock] = useState(null);
+  const [addBlockTypeBySec, setAddBlockTypeBySec] = useState({});
   const [addColKeyByBlk, setAddColKeyByBlk] = useState({});
+  const [selectedPreset, setSelectedPreset] = useState('client_preset');
   const [showVars, setShowVars] = useState(false);
-  const lastFocusedRef = useRef(null); // { el, apply: (nextVal) => void }
+  const lastFocusedRef = useRef(null);
+
+  const spec = layoutSpec || { page: {}, rows: [] };
+  const sections = Array.isArray(spec.rows) ? spec.rows : [];
+  const page = spec.page || {};
 
   const registerFocus = (applyFn) => (e) => {
     lastFocusedRef.current = { el: e.target, apply: applyFn };
@@ -136,129 +272,142 @@ export default function LayoutBuilderPane({
     }, 0);
   };
 
-  const spec = layoutSpec || { page: {}, rows: [] };
-  const rows = Array.isArray(spec.rows) ? spec.rows : [];
-  const page = spec.page || {};
-
   const updatePage = (key, val) => {
     onChange({ ...spec, page: { ...page, [key]: val } });
   };
 
-  const setRows = (nextRows) => {
-    onChange({ ...spec, rows: nextRows });
+  const updateSetting = (key, val) => {
+    if (onSettingsChange) onSettingsChange({ ...studioSettings, [key]: val });
   };
 
-  const moveRow = (idx, dir) => {
+  const setSections = (next) => {
+    onChange({ ...spec, rows: next });
+  };
+
+  const moveSection = (idx, dir) => {
     const target = idx + dir;
-    if (target < 0 || target >= rows.length) return;
-    const next = [...rows];
+    if (target < 0 || target >= sections.length) return;
+    const next = [...sections];
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
-    setRows(next);
+    setSections(next);
   };
 
-  const deleteRow = (idx) => {
-    setRows(rows.filter((_, i) => i !== idx));
+  const deleteSection = (idx) => {
+    setSections(sections.filter((_, i) => i !== idx));
   };
 
-  const changeRowCols = (idx, colsCount) => {
-    const next = rows.map((r, i) => {
-      if (i !== idx) return r;
-      const colWidths = colsCount === 1 ? [100] : colsCount === 2 ? [50, 50] : [33, 34, 33];
-      const blocks = (r.blocks || []).map((b) => ({
-        ...b,
-        col: Math.min(colsCount - 1, Number(b.col || 0)),
-      }));
-      return { ...r, cols: colsCount, colWidths, blocks };
-    });
-    setRows(next);
+  const changeSectionCols = (idx, colsCount) => {
+    setSections(
+      sections.map((s, i) => {
+        if (i !== idx) return s;
+        const colWidths = colsCount === 1 ? [100] : colsCount === 2 ? [50, 50] : [33, 34, 33];
+        const blocks = (s.blocks || []).map((b) => ({
+          ...b,
+          col: Math.min(colsCount - 1, Number(b.col || 0)),
+        }));
+        return { ...s, cols: colsCount, colWidths, blocks };
+      })
+    );
   };
 
-  const updateRowProp = (idx, key, val) => {
-    setRows(rows.map((r, i) => (i === idx ? { ...r, [key]: val } : r)));
+  const updateSectionProp = (idx, key, val) => {
+    setSections(sections.map((s, i) => (i === idx ? { ...s, [key]: val } : s)));
   };
 
-  const updateBlock = (rowIdx, blkId, patch) => {
-    setRows(
-      rows.map((r, i) => {
-        if (i !== rowIdx) return r;
+  const updateBlock = (secIdx, blkId, patch) => {
+    setSections(
+      sections.map((s, i) => {
+        if (i !== secIdx) return s;
         return {
-          ...r,
-          blocks: (r.blocks || []).map((b) => (b.id === blkId ? { ...b, ...patch } : b)),
+          ...s,
+          blocks: (s.blocks || []).map((b) => (b.id === blkId ? { ...b, ...patch } : b)),
         };
       })
     );
   };
 
-  const removeBlock = (rowIdx, blkId) => {
-    setRows(
-      rows.map((r, i) =>
-        i === rowIdx ? { ...r, blocks: (r.blocks || []).filter((b) => b.id !== blkId) } : r
+  const removeBlock = (secIdx, blkId) => {
+    setSections(
+      sections.map((s, i) =>
+        i === secIdx ? { ...s, blocks: (s.blocks || []).filter((b) => b.id !== blkId) } : s
       )
     );
   };
 
-  const addBlockToRow = (rowIdx, colIdx, type) => {
+  const addBlockToSection = (secIdx, colIdx, type) => {
     const blk = createDefaultBlock(type, colIdx);
-    setRows(
-      rows.map((r, i) =>
-        i === rowIdx ? { ...r, blocks: [...(r.blocks || []), blk] } : r
+    setSections(
+      sections.map((s, i) =>
+        i === secIdx ? { ...s, blocks: [...(s.blocks || []), blk] } : s
       )
     );
     setExpandedBlockId(blk.id);
   };
 
-  const addNewRow = (cols = 1, defaultBlockType = null) => {
+  const addNewSection = (cols = 1, blockObj = null) => {
     const colWidths = cols === 1 ? [100] : cols === 2 ? [50, 50] : [33, 34, 33];
-    const blocks = defaultBlockType ? [createDefaultBlock(defaultBlockType, 0)] : [];
-    const newRow = {
-      id: makeId('row'),
+    const blocks = blockObj ? [blockObj] : [];
+    const newSec = {
+      id: makeId('sec'),
       cols,
       colWidths,
       marginBottomPt: 8,
       breakInsideAvoid: true,
       blocks,
     };
-    setRows([...rows, newRow]);
+    setSections([...sections, newSec]);
     if (blocks[0]) setExpandedBlockId(blocks[0].id);
   };
 
-  const handleRowDrop = (targetIdx) => {
-    if (dragRowIdx === null || dragRowIdx === targetIdx) {
-      setDragRowIdx(null);
+  const handleSectionDrop = (targetIdx) => {
+    if (dragSecIdx === null || dragSecIdx === targetIdx) {
+      setDragSecIdx(null);
       return;
     }
-    const next = [...rows];
-    const [moved] = next.splice(dragRowIdx, 1);
+    const next = [...sections];
+    const [moved] = next.splice(dragSecIdx, 1);
     next.splice(targetIdx, 0, moved);
-    setRows(next);
-    setDragRowIdx(null);
+    setSections(next);
+    setDragSecIdx(null);
   };
 
-  const handleBlockDrop = (targetRowIdx, targetColIdx) => {
+  const handleBlockDrop = (targetSecIdx, targetColIdx) => {
     if (!dragBlock) return;
-    const { rowIdx: srcRowIdx, blkId } = dragBlock;
+    const { secIdx: srcSecIdx, blkId } = dragBlock;
     let movedBlk = null;
-    const stripped = rows.map((r, i) => {
-      if (i !== srcRowIdx) return r;
-      const found = (r.blocks || []).find((b) => b.id === blkId);
+    const stripped = sections.map((s, i) => {
+      if (i !== srcSecIdx) return s;
+      const found = (s.blocks || []).find((b) => b.id === blkId);
       if (found) movedBlk = { ...found, col: targetColIdx };
-      return { ...r, blocks: (r.blocks || []).filter((b) => b.id !== blkId) };
+      return { ...s, blocks: (s.blocks || []).filter((b) => b.id !== blkId) };
     });
     if (!movedBlk) {
       setDragBlock(null);
       return;
     }
-    const next = stripped.map((r, i) =>
-      i === targetRowIdx ? { ...r, blocks: [...(r.blocks || []), movedBlk] } : r
+    setSections(
+      stripped.map((s, i) =>
+        i === targetSecIdx ? { ...s, blocks: [...(s.blocks || []), movedBlk] } : s
+      )
     );
-    setRows(next);
     setDragBlock(null);
+  };
+
+  const getTotalsRows = (blk) => {
+    if (Array.isArray(blk.rows) && blk.rows.length > 0) return blk.rows;
+    return [
+      { label: blk.subtotalLabel ?? 'ORDER VALUE (Excl. VAT) :', value: '{{ Subtotal }}', style: 'normal' },
+      { label: blk.discountLabel ?? 'DISCOUNT ({{ DiscountPercent }}) :', value: '{{ DiscountAmount }}', style: 'highlight' },
+      { label: blk.vatLabel ?? 'VAT ({{ VatPercent }}) :', value: '{{ VatAmount }}', style: 'normal' },
+      { label: blk.totalLabel ?? 'TOTAL VALUE (Incl. VAT) :', value: '{{ TotalRetail }}', style: 'grand' },
+      { label: blk.depositLabel ?? 'DEPOSIT INCL VAT ({{ DepositPercent }}) :', value: '{{ DepositAmount }}', style: 'highlight' },
+    ];
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '12px' }}>
-      {/* Page Setup Bar */}
+      {/* Unified Document Theme & Page Setup */}
       <div
         style={{
           padding: '10px 12px',
@@ -266,59 +415,93 @@ export default function LayoutBuilderPane({
           borderRadius: '8px',
           border: '1px solid #e2e8f0',
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
+          flexDirection: 'column',
           gap: '8px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <strong style={{ color: '#0f172a' }}>Page:</strong>
-          <select
-            className="input"
-            value={page.size || 'A4'}
-            onChange={(e) => updatePage('size', e.target.value)}
-            style={{ width: '78px', height: '28px', fontSize: '11.5px', padding: '0 6px' }}
-          >
-            <option value="A4">A4</option>
-            <option value="Letter">Letter</option>
-          </select>
-          <select
-            className="input"
-            value={page.orientation || 'portrait'}
-            onChange={(e) => updatePage('orientation', e.target.value)}
-            style={{ width: '98px', height: '28px', fontSize: '11.5px', padding: '0 6px' }}
-          >
-            <option value="portrait">Portrait</option>
-            <option value="landscape">Landscape</option>
-          </select>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: '#334155' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <strong style={{ color: '#0f172a' }}>Theme:</strong>
+            <select
+              className="input"
+              value={page.size || 'A4'}
+              onChange={(e) => updatePage('size', e.target.value)}
+              style={{ width: '72px', height: '26px', fontSize: '11px', padding: '0 4px' }}
+            >
+              <option value="A4">A4</option>
+              <option value="Letter">Letter</option>
+            </select>
+            <select
+              className="input"
+              value={page.orientation || 'portrait'}
+              onChange={(e) => updatePage('orientation', e.target.value)}
+              style={{ width: '88px', height: '26px', fontSize: '11px', padding: '0 4px' }}
+            >
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px' }} title="Base Font Size (pt)">
+              Pt:
+              <input
+                type="number"
+                step="0.5"
+                min="7"
+                max="13"
+                value={studioSettings.font_size_pt ?? 9.5}
+                onChange={(e) => updateSetting('font_size_pt', Number(e.target.value))}
+                style={{ width: '44px', height: '26px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+              />
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px' }} title="Page Margin (mm)">
+              Margin:
+              <input
+                type="number"
+                min="6"
+                max="25"
+                value={studioSettings.page_margin_mm ?? 12}
+                onChange={(e) => updateSetting('page_margin_mm', Number(e.target.value))}
+                style={{ width: '42px', height: '26px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+              />
+            </label>
             <input
-              type="checkbox"
-              checked={page.show_page_numbers !== false}
-              onChange={(e) => updatePage('show_page_numbers', e.target.checked)}
+              type="color"
+              title="Accent Color"
+              value={studioSettings.accent_color || '#0f172a'}
+              onChange={(e) => updateSetting('accent_color', e.target.value)}
+              style={{ width: '24px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
             />
-            Page X of Y
-          </label>
+            <input
+              type="color"
+              title="Highlight Color"
+              value={studioSettings.highlight_color || '#dc2626'}
+              onChange={(e) => updateSetting('highlight_color', e.target.value)}
+              style={{ width: '24px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+            />
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', cursor: 'pointer', fontSize: '11px', color: '#334155' }}>
+              <input
+                type="checkbox"
+                checked={page.show_page_numbers !== false}
+                onChange={(e) => updatePage('show_page_numbers', e.target.checked)}
+              />
+              Page #
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowVars((v) => !v)}
+              style={{ color: showVars ? '#2563eb' : undefined, padding: '3px 8px', fontSize: '11px' }}
+            >
+              <Copy size={11} /> {showVars ? 'Hide Vars' : 'Variables'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onResetLayout} style={{ padding: '3px 8px', fontSize: '11px' }}>
+              <RotateCcw size={11} /> Reset
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setShowVars((v) => !v)}
-            style={{ color: showVars ? '#2563eb' : undefined }}
-          >
-            <Copy size={12} /> {showVars ? 'Hide Variables' : 'Variables'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onResetLayout}>
-            <RotateCcw size={12} /> Reset Layout
-          </button>
-        </div>
-      </div>
-
-      {/* Footer Left Text & Variable Picker */}
-      <div style={{ padding: '8px 10px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>Page Footer:</span>
           <input
@@ -326,14 +509,14 @@ export default function LayoutBuilderPane({
             value={page.footer_left ?? '{{ s.footer_prefix }} {{ InvoiceTitle }} — {{ OrderName }}'}
             onFocus={registerFocus((v) => updatePage('footer_left', v))}
             onChange={(e) => updatePage('footer_left', e.target.value)}
-            style={{ flex: 1, height: '26px', fontSize: '11px', minWidth: 0 }}
+            style={{ flex: 1, height: '26px', fontSize: '11px', minWidth: 0, background: '#ffffff' }}
           />
         </div>
 
         {showVars && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', paddingTop: '4px', borderTop: '1px dashed #e2e8f0' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
             <span style={{ fontSize: '10.5px', color: '#64748b', width: '100%' }}>
-              Click any text field below, then click a variable to insert it at your cursor:
+              Click any text or value field below, then click a variable to insert it at your cursor:
             </span>
             {TEMPLATE_VARS.map((v) => (
               <button
@@ -349,7 +532,7 @@ export default function LayoutBuilderPane({
                   padding: '2px 5px',
                   borderRadius: '4px',
                   border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
+                  background: '#ffffff',
                   color: '#0f172a',
                   cursor: 'pointer',
                 }}
@@ -361,26 +544,27 @@ export default function LayoutBuilderPane({
         )}
       </div>
 
-      {/* Draggable Rows */}
+      {/* Draggable Sections */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {rows.map((row, rowIdx) => {
-          const cols = Math.max(1, Math.min(3, Number(row.cols || 1)));
-          const widths = row.colWidths || (cols === 1 ? [100] : cols === 2 ? [50, 50] : [33, 34, 33]);
-          const rowBlocks = row.blocks || [];
+        {sections.map((sec, secIdx) => {
+          const cols = Math.max(1, Math.min(3, Number(sec.cols || 1)));
+          const widths = sec.colWidths || (cols === 1 ? [100] : cols === 2 ? [50, 50] : [33, 34, 33]);
+          const secBlocks = sec.blocks || [];
+          const summaryName = secBlocks[0] ? (BLOCK_LABELS[secBlocks[0].type] || secBlocks[0].type) : 'Empty';
 
           return (
             <div
-              key={row.id}
+              key={sec.id}
               draggable
               onDragStart={(e) => {
                 if (dragBlock) return;
-                setDragRowIdx(rowIdx);
+                setDragSecIdx(secIdx);
                 e.dataTransfer.effectAllowed = 'move';
               }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                if (!dragBlock) handleRowDrop(rowIdx);
+                if (!dragBlock) handleSectionDrop(secIdx);
               }}
               style={{
                 border: '1px solid #cbd5e1',
@@ -389,7 +573,7 @@ export default function LayoutBuilderPane({
                 overflow: 'hidden',
               }}
             >
-              {/* Row Header */}
+              {/* Section Header */}
               <div
                 style={{
                   padding: '6px 10px',
@@ -404,11 +588,11 @@ export default function LayoutBuilderPane({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <GripVertical size={14} color="#64748b" style={{ cursor: 'grab' }} />
-                  <span style={{ fontWeight: 700, color: '#334155', fontSize: '11.5px' }}>
-                    Row {rowIdx + 1}
+                  <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '11.5px' }}>
+                    Section {secIdx + 1}
                   </span>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>• {summaryName}</span>
 
-                  {/* 1 / 2 / 3 Col Switcher */}
                   <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: '5px', overflow: 'hidden', background: '#ffffff' }}>
                     {[
                       { c: 1, icon: Square, title: '1 Column' },
@@ -419,7 +603,7 @@ export default function LayoutBuilderPane({
                         key={c}
                         type="button"
                         title={title}
-                        onClick={() => changeRowCols(rowIdx, c)}
+                        onClick={() => changeSectionCols(secIdx, c)}
                         style={{
                           padding: '3px 6px',
                           border: 'none',
@@ -437,7 +621,6 @@ export default function LayoutBuilderPane({
 
                   {cols === 2 && (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#475569' }}>
-                      <span>Split:</span>
                       <input
                         type="range"
                         min="20"
@@ -445,9 +628,9 @@ export default function LayoutBuilderPane({
                         value={widths[0] ?? 50}
                         onChange={(e) => {
                           const left = Number(e.target.value);
-                          updateRowProp(rowIdx, 'colWidths', [left, 100 - left]);
+                          updateSectionProp(secIdx, 'colWidths', [left, 100 - left]);
                         }}
-                        style={{ width: '70px' }}
+                        style={{ width: '64px' }}
                       />
                       <span style={{ fontFamily: 'monospace' }}>{widths[0]}/{widths[1]}%</span>
                     </div>
@@ -460,29 +643,29 @@ export default function LayoutBuilderPane({
                     type="number"
                     min="0"
                     max="40"
-                    value={row.marginBottomPt ?? 8}
-                    onChange={(e) => updateRowProp(rowIdx, 'marginBottomPt', Number(e.target.value))}
-                    style={{ width: '44px', height: '24px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                    value={sec.marginBottomPt ?? 8}
+                    onChange={(e) => updateSectionProp(secIdx, 'marginBottomPt', Number(e.target.value))}
+                    style={{ width: '42px', height: '24px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
                     title="Bottom spacing (pt)"
                   />
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px' }} onClick={() => moveRow(rowIdx, -1)} disabled={rowIdx === 0}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px' }} onClick={() => moveSection(secIdx, -1)} disabled={secIdx === 0}>
                     <ArrowUp size={12} />
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px' }} onClick={() => moveRow(rowIdx, 1)} disabled={rowIdx === rows.length - 1}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px' }} onClick={() => moveSection(secIdx, 1)} disabled={secIdx === sections.length - 1}>
                     <ArrowDown size={12} />
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px', color: '#dc2626' }} onClick={() => deleteRow(rowIdx)}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px', color: '#dc2626' }} onClick={() => deleteSection(secIdx)}>
                     <Trash2 size={12} />
                   </button>
                 </div>
               </div>
 
-              {/* Grid Columns inside Row */}
+              {/* Grid Columns inside Section */}
               <div style={{ display: 'grid', gridTemplateColumns: widths.map((w) => `${w}%`).join(' '), gap: '6px', padding: '8px' }}>
                 {Array.from({ length: cols }).map((_, colIdx) => {
-                  const colBlocks = rowBlocks.filter((b) => Number(b.col || 0) === colIdx);
-                  const addKey = `${row.id}-${colIdx}`;
-                  const selectedAddType = addBlockTypeByRow[addKey] || 'custom_text';
+                  const colBlocks = secBlocks.filter((b) => Number(b.col || 0) === colIdx);
+                  const addKey = `${sec.id}-${colIdx}`;
+                  const selectedAddType = addBlockTypeBySec[addKey] || 'text_block';
 
                   return (
                     <div
@@ -491,14 +674,14 @@ export default function LayoutBuilderPane({
                       onDrop={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
-                        handleBlockDrop(rowIdx, colIdx);
+                        handleBlockDrop(secIdx, colIdx);
                       }}
                       style={{
                         border: '1px dashed #cbd5e1',
                         borderRadius: '8px',
                         padding: '6px',
                         background: '#f8fafc',
-                        minHeight: '54px',
+                        minHeight: '52px',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '6px',
@@ -512,7 +695,7 @@ export default function LayoutBuilderPane({
                             draggable
                             onDragStart={(e) => {
                               e.stopPropagation();
-                              setDragBlock({ rowIdx, blkId: blk.id });
+                              setDragBlock({ secIdx, blkId: blk.id });
                             }}
                             onDragEnd={() => setDragBlock(null)}
                             style={{
@@ -546,7 +729,7 @@ export default function LayoutBuilderPane({
 
                               <button
                                 type="button"
-                                onClick={() => removeBlock(rowIdx, blk.id)}
+                                onClick={() => removeBlock(secIdx, blk.id)}
                                 style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px' }}
                                 title="Remove block"
                               >
@@ -554,17 +737,16 @@ export default function LayoutBuilderPane({
                               </button>
                             </div>
 
-                            {/* Block Inspector */}
                             {isOpen && (
                               <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '11.5px' }}>
-                                {(blk.type === 'header_title' || blk.type === 'logo' || blk.type === 'client_box' || blk.type === 'totals_box' || blk.type === 'custom_text') && (
+                                {(blk.type === 'header_title' || blk.type === 'logo' || blk.type === 'client_box' || blk.type === 'totals_box' || blk.type === 'text_block' || blk.type === 'custom_text') && (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ color: '#475569', minWidth: '58px' }}>Align:</span>
+                                    <span style={{ color: '#475569', minWidth: '42px' }}>Align:</span>
                                     {['left', 'center', 'right'].map((al) => (
                                       <button
                                         key={al}
                                         type="button"
-                                        onClick={() => updateBlock(rowIdx, blk.id, { align: al })}
+                                        onClick={() => updateBlock(secIdx, blk.id, { align: al })}
                                         style={{
                                           padding: '2px 8px',
                                           borderRadius: '4px',
@@ -583,49 +765,39 @@ export default function LayoutBuilderPane({
 
                                 {blk.type === 'header_title' && (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                      <label>
-                                        Title Size (pt):{' '}
-                                        <input
-                                          type="number"
-                                          min="12"
-                                          max="34"
-                                          value={blk.titleSizePt ?? 20}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { titleSizePt: Number(e.target.value) })}
-                                          style={{ width: '52px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
-                                        />
-                                      </label>
-                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                        <input
-                                          type="checkbox"
-                                          checked={blk.showDocRef !== false}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { showDocRef: e.target.checked })}
-                                        />
-                                        Show Doc Ref #
-                                      </label>
-                                    </div>
+                                    <label>
+                                      Title Size (pt):{' '}
+                                      <input
+                                        type="number"
+                                        min="12"
+                                        max="34"
+                                        value={blk.titleSizePt ?? 20}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { titleSizePt: Number(e.target.value) })}
+                                        style={{ width: '52px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                      />
+                                    </label>
                                     <input
                                       className="input"
                                       placeholder="Title text / variable"
                                       value={blk.titleTemplate ?? '{{ InvoiceTitle }}'}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { titleTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { titleTemplate: e.target.value })}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { titleTemplate: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { titleTemplate: e.target.value })}
                                       style={{ height: '26px', fontSize: '11px' }}
                                     />
                                     <input
                                       className="input"
                                       placeholder="Subtitle text / variable"
                                       value={blk.subtitleTemplate ?? 'Project - {{ OrderName }}'}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { subtitleTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { subtitleTemplate: e.target.value })}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { subtitleTemplate: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { subtitleTemplate: e.target.value })}
                                       style={{ height: '26px', fontSize: '11px' }}
                                     />
                                     <input
                                       className="input"
                                       placeholder="Date / Ref line"
                                       value={blk.metaTemplate ?? 'Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}'}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { metaTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { metaTemplate: e.target.value })}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { metaTemplate: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { metaTemplate: e.target.value })}
                                       style={{ height: '26px', fontSize: '11px' }}
                                     />
                                   </div>
@@ -639,7 +811,7 @@ export default function LayoutBuilderPane({
                                       min="24"
                                       max="120"
                                       value={blk.maxHeightPt ?? 54}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { maxHeightPt: Number(e.target.value) })}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { maxHeightPt: Number(e.target.value) })}
                                       style={{ width: '58px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
                                     />
                                   </label>
@@ -650,7 +822,7 @@ export default function LayoutBuilderPane({
                                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                                       <select
                                         value={blk.layout || 'horizontal'}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { layout: e.target.value })}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { layout: e.target.value })}
                                         style={{ height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
                                       >
                                         <option value="horizontal">Horizontal Bar</option>
@@ -658,7 +830,7 @@ export default function LayoutBuilderPane({
                                       </select>
                                       <select
                                         value={blk.borderStyle || 'top-bottom'}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { borderStyle: e.target.value })}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { borderStyle: e.target.value })}
                                         style={{ height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
                                       >
                                         <option value="top-bottom">Top &amp; Bottom Line</option>
@@ -673,7 +845,7 @@ export default function LayoutBuilderPane({
                                           min="6.5"
                                           max="13"
                                           value={blk.fontSizePt ?? 8.5}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { fontSizePt: Number(e.target.value) })}
                                           style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
                                         />
                                       </label>
@@ -682,124 +854,53 @@ export default function LayoutBuilderPane({
                                       className="input"
                                       placeholder="Left slot"
                                       value={blk.leftTemplate ?? '<strong>One to One Rep:</strong> {{ OneOneRep }}'}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { leftTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { leftTemplate: e.target.value })}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { leftTemplate: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { leftTemplate: e.target.value })}
                                       style={{ height: '26px', fontSize: '11px' }}
                                     />
                                     <input
                                       className="input"
                                       placeholder="Center slot"
                                       value={blk.centerTemplate ?? '<strong>Mobile:</strong> {{ PmPhone }}'}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { centerTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { centerTemplate: e.target.value })}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { centerTemplate: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { centerTemplate: e.target.value })}
                                       style={{ height: '26px', fontSize: '11px' }}
                                     />
                                     <input
                                       className="input"
                                       placeholder="Right slot"
                                       value={blk.rightTemplate ?? '<strong>Email:</strong> {{ PmEmail }}'}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { rightTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { rightTemplate: e.target.value })}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { rightTemplate: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { rightTemplate: e.target.value })}
                                       style={{ height: '26px', fontSize: '11px' }}
                                     />
                                   </div>
                                 )}
 
-                                {blk.type === 'client_box' && (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                        <input
-                                          type="checkbox"
-                                          checked={blk.bordered !== false}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { bordered: e.target.checked })}
-                                        />
-                                        Border Box
-                                      </label>
-                                      <label>
-                                        Pt:{' '}
-                                        <input
-                                          type="number"
-                                          step="0.5"
-                                          min="6.5"
-                                          max="13"
-                                          value={blk.fontSizePt ?? 8.5}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { fontSizePt: Number(e.target.value) })}
-                                          style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
-                                        />
-                                      </label>
-                                    </div>
-                                    <textarea
-                                      rows={3}
-                                      placeholder="Client block text & variables"
-                                      value={
-                                        blk.bodyTemplate ??
-                                        '<strong>Client:</strong> {{ ClientCompany or ClientContact }}\n<strong>Email:</strong> {{ ClientEmail }} | <strong>Tel:</strong> {{ ClientPhone }}\n<strong>Delivery:</strong> {{ DeliveryAddress }}'
-                                      }
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { bodyTemplate: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { bodyTemplate: e.target.value })}
-                                      style={{ width: '100%', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
-                                    />
-                                  </div>
-                                )}
-
-                                {blk.type === 'totals_box' && (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                      <span>Width:</span>
-                                      <input
-                                        type="range"
-                                        min="40"
-                                        max="100"
-                                        value={blk.widthPct ?? 100}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { widthPct: Number(e.target.value) })}
-                                      />
-                                      <span style={{ fontFamily: 'monospace' }}>{blk.widthPct ?? 100}%</span>
-                                    </div>
-                                    {[
-                                      ['subtotalLabel', 'ORDER VALUE (Excl. VAT) :', 'Subtotal Label'],
-                                      ['discountLabel', 'DISCOUNT ({{ DiscountPercent }}) :', 'Discount Label'],
-                                      ['vatLabel', 'VAT ({{ VatPercent }}) :', 'VAT Label'],
-                                      ['totalLabel', 'TOTAL VALUE (Incl. VAT) :', 'Total Label'],
-                                      ['depositLabel', 'DEPOSIT INCL VAT ({{ DepositPercent }}) :', 'Deposit Label'],
-                                    ].map(([k, defVal, ph]) => (
-                                      <input
-                                        key={k}
-                                        className="input"
-                                        placeholder={ph}
-                                        value={blk[k] ?? defVal}
-                                        onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { [k]: v }))}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { [k]: e.target.value })}
-                                        style={{ height: '25px', fontSize: '11px' }}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
-
-                                {blk.type === 'custom_text' && (
+                                {(blk.type === 'text_block' || blk.type === 'custom_text' || blk.type === 'client_box') && (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                     <input
                                       className="input"
-                                      placeholder="Heading (supports {{ variables }})"
+                                      placeholder="Optional heading (leave blank for plain text)"
                                       value={blk.title || ''}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { title: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { title: e.target.value })}
-                                      style={{ height: '28px', fontSize: '11.5px' }}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { title: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { title: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
                                     />
                                     <textarea
                                       rows={3}
-                                      placeholder="Body text (supports {{ variables }} & line breaks)"
-                                      value={blk.body || ''}
-                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { body: v }))}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { body: e.target.value })}
-                                      style={{ width: '100%', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11.5px' }}
+                                      placeholder="Type text or click Variables above to insert {{ OrderName }}, {{ Subtotal }}, etc."
+                                      value={blk.body ?? blk.bodyTemplate ?? ''}
+                                      onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { body: v }))}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { body: e.target.value })}
+                                      style={{ width: '100%', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px', lineHeight: 1.4 }}
                                     />
                                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                         <input
                                           type="checkbox"
-                                          checked={blk.bordered !== false}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { bordered: e.target.checked })}
+                                          checked={!!blk.bordered}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { bordered: e.target.checked })}
                                         />
                                         Border
                                       </label>
@@ -809,23 +910,173 @@ export default function LayoutBuilderPane({
                                           type="number"
                                           step="0.5"
                                           min="6.5"
-                                          max="14"
+                                          max="16"
                                           value={blk.fontSizePt ?? 8.5}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { fontSizePt: Number(e.target.value) })}
                                           style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
                                         />
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                         Text:
-                                        <input type="color" value={blk.textColor || '#0f172a'} onChange={(e) => updateBlock(rowIdx, blk.id, { textColor: e.target.value })} />
+                                        <input type="color" value={blk.textColor || '#0f172a'} onChange={(e) => updateBlock(secIdx, blk.id, { textColor: e.target.value })} />
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                         Bg:
-                                        <input type="color" value={blk.bgColor || '#f8fafc'} onChange={(e) => updateBlock(rowIdx, blk.id, { bgColor: e.target.value })} />
+                                        <input type="color" value={blk.bgColor || '#ffffff'} onChange={(e) => updateBlock(secIdx, blk.id, { bgColor: e.target.value })} />
                                       </label>
                                     </div>
                                   </div>
                                 )}
+
+                                {blk.type === 'divider' && (
+                                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                    <label>
+                                      Thickness (pt):{' '}
+                                      <input
+                                        type="number"
+                                        step="0.5"
+                                        min="0.5"
+                                        max="6"
+                                        value={blk.thicknessPt ?? 1}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { thicknessPt: Number(e.target.value) })}
+                                        style={{ width: '48px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                      />
+                                    </label>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                      Color:
+                                      <input type="color" value={blk.color || '#cbd5e1'} onChange={(e) => updateBlock(secIdx, blk.id, { color: e.target.value })} />
+                                    </label>
+                                  </div>
+                                )}
+
+                                {blk.type === 'spacer' && (
+                                  <label>
+                                    Height (pt):{' '}
+                                    <input
+                                      type="number"
+                                      min="4"
+                                      max="120"
+                                      value={blk.heightPt ?? 14}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { heightPt: Number(e.target.value) })}
+                                      style={{ width: '58px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                    />
+                                  </label>
+                                )}
+
+                                {blk.type === 'totals_box' && (() => {
+                                  const tRows = getTotalsRows(blk);
+                                  return (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        <span>Width:</span>
+                                        <input
+                                          type="range"
+                                          min="40"
+                                          max="100"
+                                          value={blk.widthPct ?? 100}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { widthPct: Number(e.target.value) })}
+                                        />
+                                        <span style={{ fontFamily: 'monospace' }}>{blk.widthPct ?? 100}%</span>
+                                        <label>
+                                          Pt:{' '}
+                                          <input
+                                            type="number"
+                                            step="0.5"
+                                            min="7"
+                                            max="13"
+                                            value={blk.fontSizePt ?? 9}
+                                            onChange={(e) => updateBlock(secIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                            style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                          />
+                                        </label>
+                                      </div>
+
+                                      <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '6px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <div style={{ fontWeight: 700, fontSize: '10.5px', color: '#475569' }}>
+                                          Totals Rows (Left Label | Right Value / Variable | Style)
+                                        </div>
+                                        {tRows.map((tr, ti) => (
+                                          <div key={ti} style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                                            <input
+                                              placeholder="Label"
+                                              value={tr.label ?? ''}
+                                              onFocus={registerFocus((v) => {
+                                                const next = [...tRows];
+                                                next[ti] = { ...tr, label: v };
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              })}
+                                              onChange={(e) => {
+                                                const next = [...tRows];
+                                                next[ti] = { ...tr, label: e.target.value };
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              }}
+                                              style={{ flex: 1.2, minWidth: 0, height: '24px', fontSize: '11px', padding: '0 5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                            />
+                                            <input
+                                              placeholder="Value ({{ Subtotal }})"
+                                              value={tr.value ?? ''}
+                                              onFocus={registerFocus((v) => {
+                                                const next = [...tRows];
+                                                next[ti] = { ...tr, value: v };
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              })}
+                                              onChange={(e) => {
+                                                const next = [...tRows];
+                                                next[ti] = { ...tr, value: e.target.value };
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              }}
+                                              style={{ flex: 1, minWidth: 0, height: '24px', fontSize: '11px', fontFamily: 'monospace', padding: '0 5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                            />
+                                            <select
+                                              value={tr.style || 'normal'}
+                                              onChange={(e) => {
+                                                const next = [...tRows];
+                                                next[ti] = { ...tr, style: e.target.value };
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              }}
+                                              style={{ height: '24px', fontSize: '10.5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                            >
+                                              <option value="normal">Normal</option>
+                                              <option value="highlight">Highlight</option>
+                                              <option value="grand">Grand</option>
+                                            </select>
+                                            <button
+                                              type="button"
+                                              disabled={ti === 0}
+                                              onClick={() => {
+                                                const next = [...tRows];
+                                                const [m] = next.splice(ti, 1);
+                                                next.splice(ti - 1, 0, m);
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              }}
+                                              style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px' }}
+                                            >
+                                              <ArrowUp size={11} />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const next = tRows.filter((_, idx) => idx !== ti);
+                                                updateBlock(secIdx, blk.id, { rows: next });
+                                              }}
+                                              style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', padding: '2px' }}
+                                            >
+                                              <Trash2 size={11} />
+                                            </button>
+                                          </div>
+                                        ))}
+                                        <button
+                                          type="button"
+                                          className="btn btn-ghost btn-sm"
+                                          style={{ alignSelf: 'flex-start', padding: '2px 8px', fontSize: '11px' }}
+                                          onClick={() => updateBlock(secIdx, blk.id, { rows: [...tRows, { label: 'New Row :', value: '{{ Subtotal }}', style: 'normal' }] })}
+                                        >
+                                          <Plus size={11} /> Add Totals Row
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
 
                                 {blk.type === 'items_table' && (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -834,7 +1085,7 @@ export default function LayoutBuilderPane({
                                         <span style={{ display: 'block', color: '#64748b', fontSize: '10.5px' }}>Grouping</span>
                                         <select
                                           value={blk.grouping || 'floor_area'}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { grouping: e.target.value })}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { grouping: e.target.value })}
                                           style={{ width: '100%', height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
                                         >
                                           <option value="floor_area">Floor → Area Summary</option>
@@ -846,7 +1097,7 @@ export default function LayoutBuilderPane({
                                         <span style={{ display: 'block', color: '#64748b', fontSize: '10.5px' }}>Borders</span>
                                         <select
                                           value={blk.borderStyle || 'grid'}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { borderStyle: e.target.value })}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { borderStyle: e.target.value })}
                                           style={{ width: '100%', height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
                                         >
                                           <option value="grid">Full Grid</option>
@@ -859,98 +1110,137 @@ export default function LayoutBuilderPane({
                                     <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                         Header Bg:
-                                        <input
-                                          type="color"
-                                          value={blk.headerBg || '#0f172a'}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { headerBg: e.target.value })}
-                                        />
+                                        <input type="color" value={blk.headerBg || '#0f172a'} onChange={(e) => updateBlock(secIdx, blk.id, { headerBg: e.target.value })} />
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                         Header Text:
-                                        <input
-                                          type="color"
-                                          value={blk.headerText || '#ffffff'}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { headerText: e.target.value })}
-                                        />
+                                        <input type="color" value={blk.headerText || '#ffffff'} onChange={(e) => updateBlock(secIdx, blk.id, { headerText: e.target.value })} />
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                        <input
-                                          type="checkbox"
-                                          checked={!!blk.zebra}
-                                          onChange={(e) => updateBlock(rowIdx, blk.id, { zebra: e.target.checked })}
-                                        />
-                                        Zebra Rows
+                                        <input type="checkbox" checked={!!blk.zebra} onChange={(e) => updateBlock(secIdx, blk.id, { zebra: e.target.checked })} />
+                                        Zebra
+                                      </label>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        <input type="checkbox" checked={blk.showSubtotalRow !== false} onChange={(e) => updateBlock(secIdx, blk.id, { showSubtotalRow: e.target.checked })} />
+                                        Subtotal Row
                                       </label>
                                     </div>
 
-                                    {/* Table Columns Designer */}
+                                    {blk.grouping !== 'flat' && (
+                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+                                        <input
+                                          className="input"
+                                          placeholder="Floor heading"
+                                          value={blk.floorHeadingTemplate ?? '{{ floor.name }}'}
+                                          onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { floorHeadingTemplate: v }))}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { floorHeadingTemplate: e.target.value })}
+                                          style={{ height: '24px', fontSize: '11px' }}
+                                        />
+                                        <input
+                                          className="input"
+                                          placeholder="Subtotal label"
+                                          value={blk.subtotalLabelTemplate ?? '{{ floor.name }} Subtotal:'}
+                                          onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { subtotalLabelTemplate: v }))}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { subtotalLabelTemplate: e.target.value })}
+                                          style={{ height: '24px', fontSize: '11px' }}
+                                        />
+                                      </div>
+                                    )}
+
+                                    {/* Table Columns Designer with explicit Cell Variable */}
                                     <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                                      <div style={{ fontWeight: 700, fontSize: '11px', marginBottom: '5px', color: '#0f172a' }}>
-                                        Table Columns (Header, Width %, Alignment)
+                                      <div style={{ fontWeight: 700, fontSize: '10.5px', marginBottom: '5px', color: '#0f172a' }}>
+                                        Columns (Header Label | Cell Variable/Text | Width % | Align)
                                       </div>
                                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        {(blk.columns || []).map((col, ci) => (
-                                          <div key={`${col.key}-${ci}`} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                            <input
-                                              value={col.label}
-                                              onChange={(e) => {
-                                                const nextCols = [...(blk.columns || [])];
-                                                nextCols[ci] = { ...col, label: e.target.value };
-                                                updateBlock(rowIdx, blk.id, { columns: nextCols });
-                                              }}
-                                              style={{ flex: 1, height: '24px', fontSize: '11px', padding: '0 5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
-                                            />
-                                            <input
-                                              type="number"
-                                              min="5"
-                                              max="90"
-                                              value={col.widthPct ?? 20}
-                                              onChange={(e) => {
-                                                const nextCols = [...(blk.columns || [])];
-                                                nextCols[ci] = { ...col, widthPct: Number(e.target.value) };
-                                                updateBlock(rowIdx, blk.id, { columns: nextCols });
-                                              }}
-                                              style={{ width: '44px', height: '24px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
-                                              title="Width %"
-                                            />
-                                            <select
-                                              value={col.align || 'left'}
-                                              onChange={(e) => {
-                                                const nextCols = [...(blk.columns || [])];
-                                                nextCols[ci] = { ...col, align: e.target.value };
-                                                updateBlock(rowIdx, blk.id, { columns: nextCols });
-                                              }}
-                                              style={{ height: '24px', fontSize: '11px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
-                                            >
-                                              <option value="left">L</option>
-                                              <option value="center">C</option>
-                                              <option value="right">R</option>
-                                            </select>
-                                            <button
-                                              type="button"
-                                              disabled={ci === 0}
-                                              onClick={() => {
-                                                const nextCols = [...(blk.columns || [])];
-                                                const [m] = nextCols.splice(ci, 1);
-                                                nextCols.splice(ci - 1, 0, m);
-                                                updateBlock(rowIdx, blk.id, { columns: nextCols });
-                                              }}
-                                              style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px' }}
-                                            >
-                                              <ArrowUp size={11} />
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const nextCols = (blk.columns || []).filter((_, i) => i !== ci);
-                                                updateBlock(rowIdx, blk.id, { columns: nextCols });
-                                              }}
-                                              style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', padding: '2px' }}
-                                            >
-                                              <Trash2 size={11} />
-                                            </button>
-                                          </div>
-                                        ))}
+                                        {(blk.columns || []).map((col, ci) => {
+                                          const defaultExpr =
+                                            col.cellTemplate ??
+                                            (AVAILABLE_COLUMNS.find((a) => a.key === col.key)?.cellTemplate || `{{ it.${col.key} }}`);
+                                          return (
+                                            <div key={`${col.key}-${ci}`} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <input
+                                                placeholder="Header"
+                                                value={col.label}
+                                                onFocus={registerFocus((v) => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  nextCols[ci] = { ...col, label: v };
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                })}
+                                                onChange={(e) => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  nextCols[ci] = { ...col, label: e.target.value };
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                }}
+                                                style={{ flex: 0.9, minWidth: 0, height: '24px', fontSize: '11px', padding: '0 5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                              />
+                                              <input
+                                                placeholder="Cell variable e.g. {{ it.description }}"
+                                                value={defaultExpr}
+                                                onFocus={registerFocus((v) => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  nextCols[ci] = { ...col, cellTemplate: v };
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                })}
+                                                onChange={(e) => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  nextCols[ci] = { ...col, cellTemplate: e.target.value };
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                }}
+                                                style={{ flex: 1.3, minWidth: 0, height: '24px', fontSize: '10.5px', fontFamily: 'monospace', padding: '0 5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                              />
+                                              <input
+                                                type="number"
+                                                min="5"
+                                                max="90"
+                                                value={col.widthPct ?? 20}
+                                                onChange={(e) => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  nextCols[ci] = { ...col, widthPct: Number(e.target.value) };
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                }}
+                                                style={{ width: '40px', height: '24px', fontSize: '11px', padding: '0 3px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                                title="Width %"
+                                              />
+                                              <select
+                                                value={col.align || 'left'}
+                                                onChange={(e) => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  nextCols[ci] = { ...col, align: e.target.value };
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                }}
+                                                style={{ height: '24px', fontSize: '10.5px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                                              >
+                                                <option value="left">L</option>
+                                                <option value="center">C</option>
+                                                <option value="right">R</option>
+                                              </select>
+                                              <button
+                                                type="button"
+                                                disabled={ci === 0}
+                                                onClick={() => {
+                                                  const nextCols = [...(blk.columns || [])];
+                                                  const [m] = nextCols.splice(ci, 1);
+                                                  nextCols.splice(ci - 1, 0, m);
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                }}
+                                                style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px' }}
+                                              >
+                                                <ArrowUp size={11} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const nextCols = (blk.columns || []).filter((_, i) => i !== ci);
+                                                  updateBlock(secIdx, blk.id, { columns: nextCols });
+                                                }}
+                                                style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', padding: '2px' }}
+                                              >
+                                                <Trash2 size={11} />
+                                              </button>
+                                            </div>
+                                          );
+                                        })}
                                       </div>
 
                                       <div style={{ display: 'flex', gap: '4px', marginTop: '6px' }}>
@@ -969,9 +1259,12 @@ export default function LayoutBuilderPane({
                                           style={{ padding: '2px 8px', fontSize: '11px' }}
                                           onClick={() => {
                                             const k = addColKeyByBlk[blk.id] || 'description';
-                                            const meta = AVAILABLE_COLUMNS.find((a) => a.key === k) || { key: k, label: k };
-                                            const nextCols = [...(blk.columns || []), { key: meta.key, label: meta.label, widthPct: 15, align: 'left' }];
-                                            updateBlock(rowIdx, blk.id, { columns: nextCols });
+                                            const meta = AVAILABLE_COLUMNS.find((a) => a.key === k) || { key: k, label: k, cellTemplate: '' };
+                                            const nextCols = [
+                                              ...(blk.columns || []),
+                                              { key: meta.key, label: meta.key === 'custom' ? 'Column' : meta.label, cellTemplate: meta.cellTemplate, widthPct: 15, align: 'left' },
+                                            ];
+                                            updateBlock(secIdx, blk.id, { columns: nextCols });
                                           }}
                                         >
                                           <Plus size={11} /> Col
@@ -986,20 +1279,20 @@ export default function LayoutBuilderPane({
                         );
                       })}
 
-                      {/* Add Block to this Column */}
+                      {/* Focused 7-item Add Block to Column */}
                       <div style={{ display: 'flex', gap: '4px', marginTop: 'auto' }}>
                         <select
                           value={selectedAddType}
-                          onChange={(e) => setAddBlockTypeByRow((p) => ({ ...p, [addKey]: e.target.value }))}
+                          onChange={(e) => setAddBlockTypeBySec((p) => ({ ...p, [addKey]: e.target.value }))}
                           style={{ flex: 1, height: '24px', fontSize: '10.5px', border: '1px solid #cbd5e1', borderRadius: '4px', background: '#ffffff' }}
                         >
-                          {Object.entries(BLOCK_LABELS).map(([k, lbl]) => (
-                            <option key={k} value={k}>{lbl}</option>
+                          {ADD_BLOCK_OPTIONS.map((opt) => (
+                            <option key={opt.key} value={opt.key}>{opt.label}</option>
                           ))}
                         </select>
                         <button
                           type="button"
-                          onClick={() => addBlockToRow(rowIdx, colIdx, selectedAddType)}
+                          onClick={() => addBlockToSection(secIdx, colIdx, selectedAddType)}
                           style={{
                             height: '24px',
                             padding: '0 7px',
@@ -1025,20 +1318,41 @@ export default function LayoutBuilderPane({
         })}
       </div>
 
-      {/* Add Row Palette */}
-      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', paddingTop: '4px' }}>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewRow(1, 'custom_text')}>
-          <Plus size={12} /> 1-Col Section
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewRow(2, null)}>
-          <Columns2 size={12} /> 2-Col Split Row
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewRow(3, null)}>
-          <Columns3 size={12} /> 3-Col Row
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewRow(1, 'page_break')}>
-          <Plus size={12} /> Page Break
-        </button>
+      {/* Add Section & Quick Presets */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', paddingTop: '4px' }}>
+        <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewSection(1, createDefaultBlock('text_block', 0))}>
+            <Plus size={12} /> Text Section
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewSection(2, null)}>
+            <Columns2 size={12} /> 2-Col Section
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => addNewSection(3, null)}>
+            <Columns3 size={12} /> 3-Col Section
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+          <select
+            value={selectedPreset}
+            onChange={(e) => setSelectedPreset(e.target.value)}
+            style={{ height: '26px', fontSize: '11px', border: '1px solid #cbd5e1', borderRadius: '5px', background: '#ffffff' }}
+          >
+            {PRESET_BLOCKS.map((p) => (
+              <option key={p.key} value={p.key}>Preset: {p.label}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              const p = PRESET_BLOCKS.find((x) => x.key === selectedPreset);
+              if (p) addNewSection(1, p.make(0));
+            }}
+          >
+            <Plus size={11} /> Insert
+          </button>
+        </div>
       </div>
     </div>
   );

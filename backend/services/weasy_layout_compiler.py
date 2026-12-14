@@ -1,5 +1,4 @@
 import copy
-import html as html_lib
 from typing import Any, Dict, List
 
 DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
@@ -12,7 +11,7 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
     },
     "rows": [
         {
-            "id": "row-header",
+            "id": "sec-header",
             "cols": 2,
             "colWidths": [68, 32],
             "marginBottomPt": 10,
@@ -24,7 +23,9 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
                     "type": "header_title",
                     "align": "left",
                     "titleSizePt": 20,
-                    "showDocRef": True,
+                    "titleTemplate": "{{ InvoiceTitle }}",
+                    "subtitleTemplate": "Project - {{ OrderName }}",
+                    "metaTemplate": "Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}",
                 },
                 {
                     "id": "blk-logo",
@@ -36,7 +37,7 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
             ],
         },
         {
-            "id": "row-rep",
+            "id": "sec-rep",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 8,
@@ -49,11 +50,15 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
                     "layout": "horizontal",
                     "borderStyle": "top-bottom",
                     "bgColor": "#f8fafc",
+                    "fontSizePt": 8.5,
+                    "leftTemplate": "<strong>One to One Rep:</strong> {{ OneOneRep }}",
+                    "centerTemplate": "<strong>Mobile:</strong> {{ PmPhone }}",
+                    "rightTemplate": "<strong>Email:</strong> {{ PmEmail }}",
                 }
             ],
         },
         {
-            "id": "row-client",
+            "id": "sec-client",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 10,
@@ -62,14 +67,19 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
                 {
                     "id": "blk-client",
                     "col": 0,
-                    "type": "client_box",
+                    "type": "text_block",
+                    "title": "",
+                    "body": "<strong>Client:</strong> {{ ClientCompany or ClientContact }}\n<strong>Email:</strong> {{ ClientEmail }} | <strong>Tel:</strong> {{ ClientPhone }}\n<strong>Delivery:</strong> {{ DeliveryAddress }}",
                     "align": "left",
+                    "fontSizePt": 8.5,
+                    "textColor": "#0f172a",
+                    "bgColor": "#ffffff",
                     "bordered": True,
                 }
             ],
         },
         {
-            "id": "row-table",
+            "id": "sec-table",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 12,
@@ -80,20 +90,24 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
                     "col": 0,
                     "type": "items_table",
                     "grouping": "floor_area",
+                    "floorHeadingTemplate": "{{ floor.name }}",
+                    "showSubtotalRow": True,
+                    "subtotalLabelTemplate": "{{ floor.name }} Subtotal:",
+                    "subtotalValueTemplate": "{{ floor.subtotal }}",
                     "headerBg": "#0f172a",
                     "headerText": "#ffffff",
                     "borderStyle": "grid",
                     "zebra": False,
                     "cellPaddingPt": 5,
                     "columns": [
-                        {"key": "area", "label": "Area", "widthPct": 76, "align": "left"},
-                        {"key": "total", "label": "Total", "widthPct": 24, "align": "right"},
+                        {"key": "area", "label": "Area", "cellTemplate": "{{ area.name }}", "widthPct": 76, "align": "left"},
+                        {"key": "total", "label": "Total", "cellTemplate": "{{ area.total }}", "widthPct": 24, "align": "right"},
                     ],
                 }
             ],
         },
         {
-            "id": "row-totals",
+            "id": "sec-totals",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 10,
@@ -105,37 +119,78 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
                     "type": "totals_box",
                     "widthPct": 100,
                     "align": "right",
+                    "fontSizePt": 9,
+                    "rows": [
+                        {"label": "ORDER VALUE (Excl. VAT) :", "value": "{{ Subtotal }}", "style": "normal"},
+                        {"label": "DISCOUNT ({{ DiscountPercent }}) :", "value": "{{ DiscountAmount }}", "style": "highlight"},
+                        {"label": "VAT ({{ VatPercent }}) :", "value": "{{ VatAmount }}", "style": "normal"},
+                        {"label": "TOTAL VALUE (Incl. VAT) :", "value": "{{ TotalRetail }}", "style": "grand"},
+                        {"label": "DEPOSIT INCL VAT ({{ DepositPercent }}) :", "value": "{{ DepositAmount }}", "style": "highlight"},
+                    ],
                 }
             ],
         },
         {
-            "id": "row-terms",
+            "id": "sec-terms",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 8,
             "breakInsideAvoid": True,
             "blocks": [
-                {"id": "blk-terms", "col": 0, "type": "terms_box"},
+                {
+                    "id": "blk-terms",
+                    "col": 0,
+                    "type": "text_block",
+                    "title": "",
+                    "body": "<strong>Please see Terms and Conditions which are applicable to all purchases. (Attached)</strong>",
+                    "align": "center",
+                    "fontSizePt": 8.5,
+                    "textColor": "#0f172a",
+                    "bgColor": "#ffffff",
+                    "bordered": True,
+                }
             ],
         },
         {
-            "id": "row-notes",
+            "id": "sec-notes",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 8,
             "breakInsideAvoid": True,
             "blocks": [
-                {"id": "blk-notes", "col": 0, "type": "notes_block"},
+                {
+                    "id": "blk-notes",
+                    "col": 0,
+                    "type": "text_block",
+                    "title": "",
+                    "body": "* Delivery Fee has not been included in this quote. Should you require 1TO1 Design Studio to deliver, an additional fee will apply.\n** This quote does not include LED assembly. If required, please inform the Project Manager and we will revise the quote accordingly.",
+                    "align": "left",
+                    "fontSizePt": 7.8,
+                    "textColor": "#dc2626",
+                    "bgColor": "#ffffff",
+                    "bordered": False,
+                }
             ],
         },
         {
-            "id": "row-banking",
+            "id": "sec-banking",
             "cols": 1,
             "colWidths": [100],
             "marginBottomPt": 0,
             "breakInsideAvoid": True,
             "blocks": [
-                {"id": "blk-banking", "col": 0, "type": "banking_footer"},
+                {
+                    "id": "blk-banking",
+                    "col": 0,
+                    "type": "text_block",
+                    "title": "",
+                    "body": "<strong>BANKING DETAILS: 1TO1 Design Studio - FNB Cape Town City - BC 201409 - Acc 630 430 807 36 - Swift Code - FIRNZAJJ</strong>\nShould this be your first payment made to ONE:ONE, kindly contact your Rep or office to confirm banking details.\n* Stock on hand is ONLY available while stock lasts. ETA will be confirmed on deposit. Standard ETA turnaround time is 4-8 Weeks for Imported Stock.\n1TO1 Design Studio - 7 Ravenscraig Road, Woodstock, Unit 116 Masons Press Building\nVAT No: 4590312965 - Reg No: 2022/863083/07 - Tel No: 087 711 0660",
+                    "align": "left",
+                    "fontSizePt": 7.8,
+                    "textColor": "#334155",
+                    "bgColor": "#ffffff",
+                    "bordered": False,
+                }
             ],
         },
     ],
@@ -151,17 +206,28 @@ def get_default_layout_for_doc(doc_type: str) -> Dict[str, Any]:
                 if blk.get("type") == "items_table":
                     blk["grouping"] = "floor_items"
                     blk["columns"] = [
-                        {"key": "planCode", "label": "Type", "widthPct": 10, "align": "left"},
-                        {"key": "oneOneCode", "label": "Code", "widthPct": 15, "align": "left"},
-                        {"key": "description", "label": "Area & Description", "widthPct": 43, "align": "left"},
-                        {"key": "qty", "label": "Qty", "widthPct": 7, "align": "right"},
-                        {"key": "retail", "label": "Unit", "widthPct": 12, "align": "right"},
-                        {"key": "totalRetail", "label": "Total", "widthPct": 13, "align": "right"},
+                        {"key": "planCode", "label": "Type", "cellTemplate": "<strong>{{ it.planCode or '-' }}</strong>", "widthPct": 10, "align": "left"},
+                        {"key": "oneOneCode", "label": "Code", "cellTemplate": "{{ it.oneOneCode or '-' }}", "widthPct": 15, "align": "left"},
+                        {"key": "description", "label": "Area & Description", "cellTemplate": "[{{ it.area }}] {{ it.description }}", "widthPct": 43, "align": "left"},
+                        {"key": "qty", "label": "Qty", "cellTemplate": "{{ it.qty }}", "widthPct": 7, "align": "right"},
+                        {"key": "retail", "label": "Unit", "cellTemplate": "{{ it.retail }}", "widthPct": 12, "align": "right"},
+                        {"key": "totalRetail", "label": "Total", "cellTemplate": "{{ it.totalRetail }}", "widthPct": 13, "align": "right"},
                     ]
     return spec
 
 
-def _cell_expr_for_col(key: str, grouping: str) -> str:
+def _safe_tpl(val: Any, default: str = "") -> str:
+    """Preserves Jinja2 {{ }} / {% %} expressions and line breaks while stripping <script>."""
+    raw = default if val is None else str(val)
+    raw = raw.replace("<script", "&lt;script").replace("</script", "&lt;/script")
+    return raw.replace("\n", "<br/>")
+
+
+def _cell_expr_for_col(col: Dict[str, Any], grouping: str) -> str:
+    if col.get("cellTemplate") is not None and str(col.get("cellTemplate")).strip() != "":
+        return _safe_tpl(col.get("cellTemplate"), "")
+
+    key = str(col.get("key") or "description")
     if grouping == "floor_area":
         if key == "area":
             return "{{ area.name }}"
@@ -195,13 +261,6 @@ def _cell_expr_for_col(key: str, grouping: str) -> str:
     return mapping.get(key, "{{ it." + key + " or '-' }}")
 
 
-def _safe_tpl(val: Any, default: str) -> str:
-    """Preserves Jinja2 {{ }} / {% %} expressions and line breaks while stripping <script>."""
-    raw = default if val is None else str(val)
-    raw = raw.replace("<script", "&lt;script").replace("</script", "&lt;/script")
-    return raw.replace("\n", "<br/>")
-
-
 def _render_block_html(blk: Dict[str, Any]) -> str:
     btype = blk.get("type")
     align = blk.get("align", "left")
@@ -213,9 +272,6 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         subtitle_tpl = _safe_tpl(blk.get("subtitleTemplate"), "Project - {{ OrderName }}")
         default_meta = "Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}"
         meta_tpl = _safe_tpl(blk.get("metaTemplate"), default_meta)
-        show_ref = blk.get("showDocRef", True)
-        if blk.get("metaTemplate") is None and not show_ref:
-            meta_tpl = "Date: {{ ReportDate }}"
         return f"""
         <div style="text-align: {align};">
           <h1 class="doc-title" style="font-size: {sz}pt; color: {title_color};">{title_tpl}</h1>
@@ -227,7 +283,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
     if btype == "logo":
         mh = float(blk.get("maxHeightPt") or 54)
         return f"""
-        {{% if s.show_logo and logo_data_uri %}}
+        {{% if logo_data_uri %}}
         <div style="text-align: {align};">
           <img src="{{{{ logo_data_uri }}}}" alt="ONE:ONE" style="max-height: {mh}pt; max-width: 100%; object-fit: contain;" />
         </div>
@@ -251,21 +307,17 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         layout = blk.get("layout", "horizontal")
         if layout == "stacked":
             return f"""
-            {{% if s.show_rep_bar %}}
             <div style="{border_css} background: {bg}; padding: 5pt 8pt; font-size: {fsize}pt; line-height: 1.45;">
               <div>{left_tpl}</div>
               <div>{center_tpl} &nbsp;|&nbsp; {right_tpl}</div>
             </div>
-            {{% endif %}}
             """
         return f"""
-        {{% if s.show_rep_bar %}}
         <div style="display: flex; justify-content: space-between; gap: 10pt; {border_css} background: {bg}; padding: 5pt 7pt; font-size: {fsize}pt;">
           <span>{left_tpl}</span>
           <span>{center_tpl}</span>
           <span>{right_tpl}</span>
         </div>
-        {{% endif %}}
         """
 
     if btype == "client_box":
@@ -275,13 +327,8 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         custom_body = blk.get("bodyTemplate")
         if custom_body is not None:
             rendered_body = _safe_tpl(custom_body, "")
-            return f"""
-            {{% if s.show_client_block %}}
-            <div style="{border_css} font-size: {fsize}pt; text-align: {align}; line-height: 1.45;">{rendered_body}</div>
-            {{% endif %}}
-            """
+            return f'<div style="{border_css} font-size: {fsize}pt; text-align: {align}; line-height: 1.45;">{rendered_body}</div>'
         return f"""
-        {{% if s.show_client_block and (ClientCompany or ClientContact or DeliveryAddress) %}}
         <div style="{border_css} font-size: {fsize}pt; text-align: {align};">
           {{% if ClientCompany or ClientContact %}}
           <div><strong>Client:</strong> {{{{ ClientCompany or ClientContact }}}}{{% if ClientContact and ClientCompany and ClientContact != ClientCompany %}} ({{{{ ClientContact }}}}){{% endif %}}</div>
@@ -293,17 +340,23 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
           <div><strong>Delivery:</strong> {{{{ DeliveryAddress }}}}</div>
           {{% endif %}}
         </div>
-        {{% endif %}}
         """
 
     if btype == "items_table":
         grouping = blk.get("grouping") or "floor_area"
-        cols = blk.get("columns") or [{"key": "area", "label": "Area", "widthPct": 76, "align": "left"}, {"key": "total", "label": "Total", "widthPct": 24, "align": "right"}]
+        cols = blk.get("columns") or [
+            {"key": "area", "label": "Area", "cellTemplate": "{{ area.name }}", "widthPct": 76, "align": "left"},
+            {"key": "total", "label": "Total", "cellTemplate": "{{ area.total }}", "widthPct": 24, "align": "right"},
+        ]
         h_bg = blk.get("headerBg") or "{{ s.accent_color }}"
         h_tx = blk.get("headerText") or "#ffffff"
         pad = float(blk.get("cellPaddingPt") or 5)
         bstyle = blk.get("borderStyle") or "grid"
         zebra = bool(blk.get("zebra", False))
+        show_sub = blk.get("showSubtotalRow", True)
+        floor_heading_tpl = _safe_tpl(blk.get("floorHeadingTemplate"), "{{ floor.name }}")
+        sub_lbl_tpl = _safe_tpl(blk.get("subtotalLabelTemplate"), "{{ floor.name }} Subtotal:")
+        sub_val_tpl = _safe_tpl(blk.get("subtotalValueTemplate"), "{{ floor.subtotal }}")
 
         td_border = (
             "border: 0.5pt solid #e2e8f0;"
@@ -320,11 +373,11 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             w = c.get("widthPct")
             w_css = f"width: {w}%;" if w else ""
             calign = c.get("align", "left")
-            label_esc = html_lib.escape(str(c.get("label") or c.get("key") or ""))
+            label_tpl = _safe_tpl(c.get("label") or c.get("key") or "", "")
             ths.append(
-                f'<th style="background: {h_bg}; color: {h_tx}; text-align: {calign}; padding: {pad}pt 7pt; {w_css} border: 0.6pt solid {h_bg}; font-size: 8.5pt;">{label_esc}</th>'
+                f'<th style="background: {h_bg}; color: {h_tx}; text-align: {calign}; padding: {pad}pt 7pt; {w_css} border: 0.6pt solid {h_bg}; font-size: 8.5pt;">{label_tpl}</th>'
             )
-            expr = _cell_expr_for_col(str(c.get("key") or "description"), grouping)
+            expr = _cell_expr_for_col(c, grouping)
             tds.append(
                 f'<td style="text-align: {calign}; padding: {pad}pt 7pt; {td_border} vertical-align: top;">{expr}</td>'
             )
@@ -332,22 +385,29 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         td_row = "".join(tds)
         colspan = max(1, len(cols) - 1)
         last_align = cols[-1].get("align", "right") if cols else "right"
+        subtotal_row_html = (
+            f"""
+            <tr class="subtotal-row">
+              <td colspan="{colspan}" style="padding: {pad}pt 7pt;">{sub_lbl_tpl}</td>
+              <td style="text-align: {last_align}; padding: {pad}pt 7pt;">{sub_val_tpl}</td>
+            </tr>
+            """
+            if show_sub
+            else ""
+        )
 
         if grouping == "floor_area":
             return f"""
             {{% for floor in floors %}}
             <div class="floor-block">
-              <div class="floor-heading">{{{{ floor.name }}}}</div>
+              <div class="floor-heading">{floor_heading_tpl}</div>
               <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
                 <thead><tr>{th_row}</tr></thead>
                 <tbody>
                   {{% for area in floor.areas %}}
                   <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
                   {{% endfor %}}
-                  <tr class="subtotal-row">
-                    <td colspan="{colspan}" style="padding: {pad}pt 7pt;">{{{{ floor.name }}}} Subtotal:</td>
-                    <td style="text-align: {last_align}; padding: {pad}pt 7pt;">{{{{ floor.subtotal }}}}</td>
-                  </tr>
+                  {subtotal_row_html}
                 </tbody>
               </table>
             </div>
@@ -357,7 +417,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             return f"""
             {{% for floor in floors %}}
             <div class="floor-block">
-              <div class="floor-heading">{{{{ floor.name }}}}</div>
+              <div class="floor-heading">{floor_heading_tpl}</div>
               <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
                 <thead><tr>{th_row}</tr></thead>
                 <tbody>
@@ -366,10 +426,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
                     <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
                     {{% endfor %}}
                   {{% endfor %}}
-                  <tr class="subtotal-row">
-                    <td colspan="{colspan}" style="padding: {pad}pt 7pt;">{{{{ floor.name }}}} Subtotal:</td>
-                    <td style="text-align: {last_align}; padding: {pad}pt 7pt;">{{{{ floor.subtotal }}}}</td>
-                  </tr>
+                  {subtotal_row_html}
                 </tbody>
               </table>
             </div>
@@ -390,67 +447,40 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         wpct = float(blk.get("widthPct") or 100)
         fsize = float(blk.get("fontSizePt") or 9)
         margin_auto = "margin-left: auto;" if align == "right" and wpct < 100 else ""
-        sub_lbl = _safe_tpl(blk.get("subtotalLabel"), "ORDER VALUE (Excl. VAT) :")
-        disc_lbl = _safe_tpl(blk.get("discountLabel"), "DISCOUNT ({{ DiscountPercent }}) :")
-        vat_lbl = _safe_tpl(blk.get("vatLabel"), "VAT ({{ VatPercent }}) :")
-        tot_lbl = _safe_tpl(blk.get("totalLabel"), "TOTAL VALUE (Incl. VAT) :")
-        dep_lbl = _safe_tpl(blk.get("depositLabel"), "DEPOSIT INCL VAT ({{ DepositPercent }}) :")
+        t_rows = blk.get("rows")
+        if not isinstance(t_rows, list) or len(t_rows) == 0:
+            t_rows = [
+                {"label": _safe_tpl(blk.get("subtotalLabel"), "ORDER VALUE (Excl. VAT) :"), "value": "{{ Subtotal }}", "style": "normal"},
+                {"label": _safe_tpl(blk.get("discountLabel"), "DISCOUNT ({{ DiscountPercent }}) :"), "value": "{{ DiscountAmount }}", "style": "highlight"},
+                {"label": _safe_tpl(blk.get("vatLabel"), "VAT ({{ VatPercent }}) :"), "value": "{{ VatAmount }}", "style": "normal"},
+                {"label": _safe_tpl(blk.get("totalLabel"), "TOTAL VALUE (Incl. VAT) :"), "value": "{{ TotalRetail }}", "style": "grand"},
+                {"label": _safe_tpl(blk.get("depositLabel"), "DEPOSIT INCL VAT ({{ DepositPercent }}) :"), "value": "{{ DepositAmount }}", "style": "highlight"},
+            ]
+
+        tr_htmls: List[str] = []
+        for tr in t_rows:
+            lbl = _safe_tpl(tr.get("label"), "")
+            val = _safe_tpl(tr.get("value"), "")
+            st = tr.get("style") or "normal"
+            cls = "grand" if st == "grand" else "hl" if st == "highlight" else ""
+            tr_htmls.append(f'<tr class="{cls}"><td>{lbl}</td><td class="val">{val}</td></tr>')
+
         return f"""
         <div style="width: {wpct}%; {margin_auto}">
           <table class="totals" style="font-size: {fsize}pt;">
-            <tr><td>{sub_lbl}</td><td class="val">{{{{ Subtotal }}}}</td></tr>
-            {{% if s.show_discount_row and DiscountNum != 0 %}}
-            <tr class="hl"><td>{disc_lbl}</td><td class="val">{{{{ DiscountAmount }}}}</td></tr>
-            {{% endif %}}
-            {{% if s.show_vat_breakdown %}}
-            <tr><td>{vat_lbl}</td><td class="val">{{{{ VatAmount }}}}</td></tr>
-            {{% endif %}}
-            <tr class="grand"><td>{tot_lbl}</td><td class="val">{{{{ TotalRetail }}}}</td></tr>
-            {{% if s.show_deposit_row %}}
-            <tr class="hl"><td>{dep_lbl}</td><td class="val">{{{{ DepositAmount }}}}</td></tr>
-            {{% endif %}}
+            {"".join(tr_htmls)}
           </table>
         </div>
         """
 
-    if btype == "terms_box":
-        return """
-        {% if s.terms_notice %}
-        <div class="terms-box">{{ s.terms_notice }}</div>
-        {% endif %}
-        """
-
-    if btype == "notes_block":
-        return """
-        {% if s.delivery_note_red or s.led_note_red %}
-        <div class="notes-red">
-          {% if s.delivery_note_red %}<div>{{ s.delivery_note_red }}</div>{% endif %}
-          {% if s.led_note_red %}<div>{{ s.led_note_red }}</div>{% endif %}
-        </div>
-        {% endif %}
-        """
-
-    if btype == "banking_footer":
-        return """
-        {% if s.show_banking_details %}
-        <div class="banking-box">
-          <div><strong>{{ s.banking_line }}</strong></div>
-          <div>{{ s.banking_verify_note }}</div>
-          <div>{{ s.eta_note }}</div>
-          <div style="margin-top: 4pt;">{{ s.address_line }}</div>
-          <div>{{ s.vat_reg_line }}</div>
-        </div>
-        {% endif %}
-        """
-
-    if btype == "custom_text":
+    if btype in ("custom_text", "text_block"):
         title = _safe_tpl(blk.get("title"), "")
         body = _safe_tpl(blk.get("body"), "")
         fsize = float(blk.get("fontSizePt") or 8.5)
         tx_color = blk.get("textColor") or "#0f172a"
-        bg_color = blk.get("bgColor") or "#f8fafc"
-        bordered = blk.get("bordered", True)
-        border_css = f"border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 7pt 9pt; background: {bg_color};" if bordered else "padding: 3pt 0;"
+        bg_color = blk.get("bgColor") or "#ffffff"
+        bordered = blk.get("bordered", False)
+        border_css = f"border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 7pt 9pt; background: {bg_color};" if bordered else f"background: {bg_color}; padding: 2pt 0;"
         title_html = f'<div style="font-weight: 700; margin-bottom: 3pt; color: {{{{ s.accent_color }}}};">{title}</div>' if title else ""
         return f"""
         <div style="{border_css} text-align: {align}; font-size: {fsize}pt; color: {tx_color}; line-height: 1.45;">
@@ -458,6 +488,24 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
           <div>{body}</div>
         </div>
         """
+
+    if btype == "divider":
+        thick = float(blk.get("thicknessPt") or 1)
+        color = blk.get("color") or "#cbd5e1"
+        return f'<hr style="border: none; border-top: {thick}pt solid {color}; margin: 4pt 0;" />'
+
+    if btype == "spacer":
+        h = float(blk.get("heightPt") or 14)
+        return f'<div style="height: {h}pt;"></div>'
+
+    if btype == "terms_box":
+        return '{% if s.terms_notice %}<div class="terms-box">{{ s.terms_notice }}</div>{% endif %}'
+
+    if btype == "notes_block":
+        return '{% if s.delivery_note_red or s.led_note_red %}<div class="notes-red">{% if s.delivery_note_red %}<div>{{ s.delivery_note_red }}</div>{% endif %}{% if s.led_note_red %}<div>{{ s.led_note_red }}</div>{% endif %}</div>{% endif %}'
+
+    if btype == "banking_footer":
+        return '{% if s.show_banking_details %}<div class="banking-box"><div><strong>{{ s.banking_line }}</strong></div><div>{{ s.banking_verify_note }}</div><div>{{ s.eta_note }}</div><div style="margin-top: 4pt;">{{ s.address_line }}</div><div>{{ s.vat_reg_line }}</div></div>{% endif %}'
 
     if btype == "page_break":
         return '<div style="page-break-before: always;"></div>'
@@ -547,10 +595,10 @@ table.dyn-grid tr.subtotal-row td {{ font-weight: 700; background: #f8fafc; bord
 .badge-tbc {{ display: inline-block; font-size: 7pt; font-weight: 700; padding: 1pt 4pt; border-radius: 2pt; background: #fef3c7; color: #92400e; border: 0.5pt solid #f59e0b; margin-left: 4pt; }}
 .badge-others {{ display: inline-block; font-size: 7pt; font-weight: 700; padding: 1pt 4pt; border-radius: 2pt; background: #e0f2fe; color: #075985; border: 0.5pt solid #38bdf8; margin-left: 4pt; }}
 table.totals {{ width: 100%; border-collapse: collapse; border: 0.8pt solid {{{{ s.accent_color }}}}; }}
-table.totals td {{ padding: 5pt 8pt; border-bottom: 0.5pt solid #e2e8f0; font-size: 9pt; }}
+table.totals td {{ padding: 5pt 8pt; border-bottom: 0.5pt solid #e2e8f0; }}
 table.totals td.val {{ text-align: right; font-weight: 700; width: 130pt; font-variant-numeric: tabular-nums; }}
 table.totals tr.hl td {{ color: {{{{ s.highlight_color }}}}; font-weight: 700; }}
-table.totals tr.grand td {{ background: {{{{ s.accent_color }}}}; color: #ffffff; font-weight: 700; font-size: 10pt; padding: 6pt 8pt; }}
+table.totals tr.grand td {{ background: {{{{ s.accent_color }}}}; color: #ffffff; font-weight: 700; padding: 6pt 8pt; }}
 .terms-box {{ border: 0.8pt solid {{{{ s.accent_color }}}}; padding: 6pt 8pt; text-align: center; font-weight: 700; font-size: 8.5pt; }}
 .notes-red {{ color: {{{{ s.highlight_color }}}}; font-size: 7.8pt; line-height: 1.4; }}
 .banking-box {{ padding-top: 7pt; border-top: 0.6pt solid #cbd5e1; font-size: 7.8pt; color: #334155; line-height: 1.45; }}
