@@ -515,7 +515,7 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
                 placeholder="AI Layout Copilot: e.g. 'Move logo top-left, put Client & Quote side-by-side, add Signature box'"
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                style={{ flex: 1, height: '30px', fontSize: '12px', background: '#ffffff' }}
+                style={{ flex: 1, minWidth: 0, height: '30px', fontSize: '12px', background: '#ffffff' }}
               />
               <label
                 title="Attach reference layout screenshot (optional)"

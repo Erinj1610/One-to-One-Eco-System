@@ -1,8 +1,34 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   GripVertical, ArrowUp, ArrowDown, Trash2, Plus, Columns2, Columns3,
-  Square, ChevronDown, ChevronRight, RotateCcw
+  Square, ChevronDown, ChevronRight, RotateCcw, Copy
 } from 'lucide-react';
+
+const TEMPLATE_VARS = [
+  '{{ InvoiceTitle }}',
+  '{{ OrderName }}',
+  '{{ ProjectName }}',
+  '{{ ReportDate }}',
+  '{{ DocumentNumber }}',
+  '{{ OneOneRep }}',
+  '{{ PmPhone }}',
+  '{{ PmEmail }}',
+  '{{ ClientCompany }}',
+  '{{ ClientContact }}',
+  '{{ ClientEmail }}',
+  '{{ ClientPhone }}',
+  '{{ DeliveryAddress }}',
+  '{{ Subtotal }}',
+  '{{ DiscountPercent }}',
+  '{{ DiscountAmount }}',
+  '{{ VatPercent }}',
+  '{{ VatAmount }}',
+  '{{ TotalRetail }}',
+  '{{ DepositPercent }}',
+  '{{ DepositAmount }}',
+  '{{ TotalPaid }}',
+  '{{ BalanceOutstanding }}',
+];
 
 const BLOCK_LABELS = {
   header_title: 'Document Title & Date',
@@ -84,6 +110,31 @@ export default function LayoutBuilderPane({
   const [dragBlock, setDragBlock] = useState(null); // { rowIdx, blkId }
   const [addBlockTypeByRow, setAddBlockTypeByRow] = useState({});
   const [addColKeyByBlk, setAddColKeyByBlk] = useState({});
+  const [showVars, setShowVars] = useState(false);
+  const lastFocusedRef = useRef(null); // { el, apply: (nextVal) => void }
+
+  const registerFocus = (applyFn) => (e) => {
+    lastFocusedRef.current = { el: e.target, apply: applyFn };
+  };
+
+  const insertVarIntoFocused = (token) => {
+    const target = lastFocusedRef.current;
+    if (!target || !target.el) {
+      navigator.clipboard?.writeText(token);
+      if (window.otoToast) window.otoToast(`Copied ${token} — click any text box first to insert directly`, 'info');
+      return;
+    }
+    const { el, apply } = target;
+    const val = el.value ?? '';
+    const start = el.selectionStart ?? val.length;
+    const end = el.selectionEnd ?? val.length;
+    const next = val.slice(0, start) + token + val.slice(end);
+    apply(next);
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    }, 0);
+  };
 
   const spec = layoutSpec || { page: {}, rows: [] };
   const rows = Array.isArray(spec.rows) ? spec.rows : [];
@@ -251,9 +302,63 @@ export default function LayoutBuilderPane({
           </label>
         </div>
 
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onResetLayout}>
-          <RotateCcw size={12} /> Reset Layout
-        </button>
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setShowVars((v) => !v)}
+            style={{ color: showVars ? '#2563eb' : undefined }}
+          >
+            <Copy size={12} /> {showVars ? 'Hide Variables' : 'Variables'}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onResetLayout}>
+            <RotateCcw size={12} /> Reset Layout
+          </button>
+        </div>
+      </div>
+
+      {/* Footer Left Text & Variable Picker */}
+      <div style={{ padding: '8px 10px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>Page Footer:</span>
+          <input
+            className="input"
+            value={page.footer_left ?? '{{ s.footer_prefix }} {{ InvoiceTitle }} — {{ OrderName }}'}
+            onFocus={registerFocus((v) => updatePage('footer_left', v))}
+            onChange={(e) => updatePage('footer_left', e.target.value)}
+            style={{ flex: 1, height: '26px', fontSize: '11px', minWidth: 0 }}
+          />
+        </div>
+
+        {showVars && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', paddingTop: '4px', borderTop: '1px dashed #e2e8f0' }}>
+            <span style={{ fontSize: '10.5px', color: '#64748b', width: '100%' }}>
+              Click any text field below, then click a variable to insert it at your cursor:
+            </span>
+            {TEMPLATE_VARS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  insertVarIntoFocused(v);
+                }}
+                style={{
+                  fontSize: '10px',
+                  fontFamily: 'monospace',
+                  padding: '2px 5px',
+                  borderRadius: '4px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  cursor: 'pointer',
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Draggable Rows */}
@@ -477,26 +582,52 @@ export default function LayoutBuilderPane({
                                 )}
 
                                 {blk.type === 'header_title' && (
-                                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                    <label>
-                                      Title Size (pt):{' '}
-                                      <input
-                                        type="number"
-                                        min="12"
-                                        max="34"
-                                        value={blk.titleSizePt ?? 20}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { titleSizePt: Number(e.target.value) })}
-                                        style={{ width: '52px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
-                                      />
-                                    </label>
-                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                      <input
-                                        type="checkbox"
-                                        checked={blk.showDocRef !== false}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { showDocRef: e.target.checked })}
-                                      />
-                                      Show Doc Ref #
-                                    </label>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                      <label>
+                                        Title Size (pt):{' '}
+                                        <input
+                                          type="number"
+                                          min="12"
+                                          max="34"
+                                          value={blk.titleSizePt ?? 20}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { titleSizePt: Number(e.target.value) })}
+                                          style={{ width: '52px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                        />
+                                      </label>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={blk.showDocRef !== false}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { showDocRef: e.target.checked })}
+                                        />
+                                        Show Doc Ref #
+                                      </label>
+                                    </div>
+                                    <input
+                                      className="input"
+                                      placeholder="Title text / variable"
+                                      value={blk.titleTemplate ?? '{{ InvoiceTitle }}'}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { titleTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { titleTemplate: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
+                                    />
+                                    <input
+                                      className="input"
+                                      placeholder="Subtitle text / variable"
+                                      value={blk.subtitleTemplate ?? 'Project - {{ OrderName }}'}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { subtitleTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { subtitleTemplate: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
+                                    />
+                                    <input
+                                      className="input"
+                                      placeholder="Date / Ref line"
+                                      value={blk.metaTemplate ?? 'Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}'}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { metaTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { metaTemplate: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
+                                    />
                                   </div>
                                 )}
 
@@ -515,38 +646,133 @@ export default function LayoutBuilderPane({
                                 )}
 
                                 {blk.type === 'rep_bar' && (
-                                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                                    <select
-                                      value={blk.layout || 'horizontal'}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { layout: e.target.value })}
-                                      style={{ height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
-                                    >
-                                      <option value="horizontal">Horizontal Bar</option>
-                                      <option value="stacked">Stacked</option>
-                                    </select>
-                                    <select
-                                      value={blk.borderStyle || 'top-bottom'}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { borderStyle: e.target.value })}
-                                      style={{ height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
-                                    >
-                                      <option value="top-bottom">Top &amp; Bottom Line</option>
-                                      <option value="box">Full Box</option>
-                                      <option value="none">No Border</option>
-                                    </select>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                      <select
+                                        value={blk.layout || 'horizontal'}
+                                        onChange={(e) => updateBlock(rowIdx, blk.id, { layout: e.target.value })}
+                                        style={{ height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
+                                      >
+                                        <option value="horizontal">Horizontal Bar</option>
+                                        <option value="stacked">Stacked</option>
+                                      </select>
+                                      <select
+                                        value={blk.borderStyle || 'top-bottom'}
+                                        onChange={(e) => updateBlock(rowIdx, blk.id, { borderStyle: e.target.value })}
+                                        style={{ height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
+                                      >
+                                        <option value="top-bottom">Top &amp; Bottom Line</option>
+                                        <option value="box">Full Box</option>
+                                        <option value="none">No Border</option>
+                                      </select>
+                                      <label>
+                                        Pt:{' '}
+                                        <input
+                                          type="number"
+                                          step="0.5"
+                                          min="6.5"
+                                          max="13"
+                                          value={blk.fontSizePt ?? 8.5}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                          style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                        />
+                                      </label>
+                                    </div>
+                                    <input
+                                      className="input"
+                                      placeholder="Left slot"
+                                      value={blk.leftTemplate ?? '<strong>One to One Rep:</strong> {{ OneOneRep }}'}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { leftTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { leftTemplate: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
+                                    />
+                                    <input
+                                      className="input"
+                                      placeholder="Center slot"
+                                      value={blk.centerTemplate ?? '<strong>Mobile:</strong> {{ PmPhone }}'}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { centerTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { centerTemplate: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
+                                    />
+                                    <input
+                                      className="input"
+                                      placeholder="Right slot"
+                                      value={blk.rightTemplate ?? '<strong>Email:</strong> {{ PmEmail }}'}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { rightTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { rightTemplate: e.target.value })}
+                                      style={{ height: '26px', fontSize: '11px' }}
+                                    />
+                                  </div>
+                                )}
+
+                                {blk.type === 'client_box' && (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={blk.bordered !== false}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { bordered: e.target.checked })}
+                                        />
+                                        Border Box
+                                      </label>
+                                      <label>
+                                        Pt:{' '}
+                                        <input
+                                          type="number"
+                                          step="0.5"
+                                          min="6.5"
+                                          max="13"
+                                          value={blk.fontSizePt ?? 8.5}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                          style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                        />
+                                      </label>
+                                    </div>
+                                    <textarea
+                                      rows={3}
+                                      placeholder="Client block text & variables"
+                                      value={
+                                        blk.bodyTemplate ??
+                                        '<strong>Client:</strong> {{ ClientCompany or ClientContact }}\n<strong>Email:</strong> {{ ClientEmail }} | <strong>Tel:</strong> {{ ClientPhone }}\n<strong>Delivery:</strong> {{ DeliveryAddress }}'
+                                      }
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { bodyTemplate: v }))}
+                                      onChange={(e) => updateBlock(rowIdx, blk.id, { bodyTemplate: e.target.value })}
+                                      style={{ width: '100%', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
+                                    />
                                   </div>
                                 )}
 
                                 {blk.type === 'totals_box' && (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <span>Width:</span>
-                                    <input
-                                      type="range"
-                                      min="40"
-                                      max="100"
-                                      value={blk.widthPct ?? 100}
-                                      onChange={(e) => updateBlock(rowIdx, blk.id, { widthPct: Number(e.target.value) })}
-                                    />
-                                    <span style={{ fontFamily: 'monospace' }}>{blk.widthPct ?? 100}%</span>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <span>Width:</span>
+                                      <input
+                                        type="range"
+                                        min="40"
+                                        max="100"
+                                        value={blk.widthPct ?? 100}
+                                        onChange={(e) => updateBlock(rowIdx, blk.id, { widthPct: Number(e.target.value) })}
+                                      />
+                                      <span style={{ fontFamily: 'monospace' }}>{blk.widthPct ?? 100}%</span>
+                                    </div>
+                                    {[
+                                      ['subtotalLabel', 'ORDER VALUE (Excl. VAT) :', 'Subtotal Label'],
+                                      ['discountLabel', 'DISCOUNT ({{ DiscountPercent }}) :', 'Discount Label'],
+                                      ['vatLabel', 'VAT ({{ VatPercent }}) :', 'VAT Label'],
+                                      ['totalLabel', 'TOTAL VALUE (Incl. VAT) :', 'Total Label'],
+                                      ['depositLabel', 'DEPOSIT INCL VAT ({{ DepositPercent }}) :', 'Deposit Label'],
+                                    ].map(([k, defVal, ph]) => (
+                                      <input
+                                        key={k}
+                                        className="input"
+                                        placeholder={ph}
+                                        value={blk[k] ?? defVal}
+                                        onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { [k]: v }))}
+                                        onChange={(e) => updateBlock(rowIdx, blk.id, { [k]: e.target.value })}
+                                        style={{ height: '25px', fontSize: '11px' }}
+                                      />
+                                    ))}
                                   </div>
                                 )}
 
@@ -554,25 +780,50 @@ export default function LayoutBuilderPane({
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                     <input
                                       className="input"
-                                      placeholder="Heading"
+                                      placeholder="Heading (supports {{ variables }})"
                                       value={blk.title || ''}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { title: v }))}
                                       onChange={(e) => updateBlock(rowIdx, blk.id, { title: e.target.value })}
                                       style={{ height: '28px', fontSize: '11.5px' }}
                                     />
                                     <textarea
                                       rows={3}
+                                      placeholder="Body text (supports {{ variables }} & line breaks)"
                                       value={blk.body || ''}
+                                      onFocus={registerFocus((v) => updateBlock(rowIdx, blk.id, { body: v }))}
                                       onChange={(e) => updateBlock(rowIdx, blk.id, { body: e.target.value })}
                                       style={{ width: '100%', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11.5px' }}
                                     />
-                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                      <input
-                                        type="checkbox"
-                                        checked={blk.bordered !== false}
-                                        onChange={(e) => updateBlock(rowIdx, blk.id, { bordered: e.target.checked })}
-                                      />
-                                      Show Border Box
-                                    </label>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={blk.bordered !== false}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { bordered: e.target.checked })}
+                                        />
+                                        Border
+                                      </label>
+                                      <label>
+                                        Pt:{' '}
+                                        <input
+                                          type="number"
+                                          step="0.5"
+                                          min="6.5"
+                                          max="14"
+                                          value={blk.fontSizePt ?? 8.5}
+                                          onChange={(e) => updateBlock(rowIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                          style={{ width: '46px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                        />
+                                      </label>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                        Text:
+                                        <input type="color" value={blk.textColor || '#0f172a'} onChange={(e) => updateBlock(rowIdx, blk.id, { textColor: e.target.value })} />
+                                      </label>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                        Bg:
+                                        <input type="color" value={blk.bgColor || '#f8fafc'} onChange={(e) => updateBlock(rowIdx, blk.id, { bgColor: e.target.value })} />
+                                      </label>
+                                    </div>
                                   </div>
                                 )}
 

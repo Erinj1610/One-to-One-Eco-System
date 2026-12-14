@@ -195,23 +195,32 @@ def _cell_expr_for_col(key: str, grouping: str) -> str:
     return mapping.get(key, "{{ it." + key + " or '-' }}")
 
 
+def _safe_tpl(val: Any, default: str) -> str:
+    """Preserves Jinja2 {{ }} / {% %} expressions and line breaks while stripping <script>."""
+    raw = default if val is None else str(val)
+    raw = raw.replace("<script", "&lt;script").replace("</script", "&lt;/script")
+    return raw.replace("\n", "<br/>")
+
+
 def _render_block_html(blk: Dict[str, Any]) -> str:
     btype = blk.get("type")
     align = blk.get("align", "left")
 
     if btype == "header_title":
         sz = float(blk.get("titleSizePt") or 20)
+        title_color = blk.get("titleColor") or "{{ s.accent_color }}"
+        title_tpl = _safe_tpl(blk.get("titleTemplate"), "{{ InvoiceTitle }}")
+        subtitle_tpl = _safe_tpl(blk.get("subtitleTemplate"), "Project - {{ OrderName }}")
+        default_meta = "Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}"
+        meta_tpl = _safe_tpl(blk.get("metaTemplate"), default_meta)
         show_ref = blk.get("showDocRef", True)
-        ref_html = (
-            "{% if DocumentNumber %} &nbsp;|&nbsp; <strong>Ref:</strong> {{ DocumentNumber }}{% endif %}"
-            if show_ref
-            else ""
-        )
+        if blk.get("metaTemplate") is None and not show_ref:
+            meta_tpl = "Date: {{ ReportDate }}"
         return f"""
         <div style="text-align: {align};">
-          <h1 class="doc-title" style="font-size: {sz}pt;">{{{{ InvoiceTitle }}}}</h1>
-          <div class="doc-subtitle">Project - {{{{ OrderName }}}}</div>
-          <div class="doc-meta"><strong>Date:</strong> {{{{ ReportDate }}}}{ref_html}</div>
+          <h1 class="doc-title" style="font-size: {sz}pt; color: {title_color};">{title_tpl}</h1>
+          {f'<div class="doc-subtitle">{subtitle_tpl}</div>' if subtitle_tpl else ''}
+          {f'<div class="doc-meta">{meta_tpl}</div>' if meta_tpl else ''}
         </div>
         """
 
@@ -227,6 +236,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
 
     if btype == "rep_bar":
         bg = blk.get("bgColor") or "#f8fafc"
+        fsize = float(blk.get("fontSizePt") or 8.5)
         bstyle = blk.get("borderStyle") or "top-bottom"
         border_css = (
             "border-top: 1pt solid {{ s.accent_color }}; border-bottom: 1pt solid {{ s.accent_color }};"
@@ -235,32 +245,44 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             if bstyle == "box"
             else ""
         )
+        left_tpl = _safe_tpl(blk.get("leftTemplate"), "<strong>One to One Rep:</strong> {{ OneOneRep }}")
+        center_tpl = _safe_tpl(blk.get("centerTemplate"), "<strong>Mobile:</strong> {{ PmPhone }}")
+        right_tpl = _safe_tpl(blk.get("rightTemplate"), "<strong>Email:</strong> {{ PmEmail }}")
         layout = blk.get("layout", "horizontal")
         if layout == "stacked":
             return f"""
             {{% if s.show_rep_bar %}}
-            <div style="{border_css} background: {bg}; padding: 5pt 8pt; font-size: 8.5pt; line-height: 1.45;">
-              <div><strong>One to One Rep:</strong> {{{{ OneOneRep }}}}</div>
-              <div><strong>Mobile:</strong> {{{{ PmPhone }}}} &nbsp;|&nbsp; <strong>Email:</strong> {{{{ PmEmail }}}}</div>
+            <div style="{border_css} background: {bg}; padding: 5pt 8pt; font-size: {fsize}pt; line-height: 1.45;">
+              <div>{left_tpl}</div>
+              <div>{center_tpl} &nbsp;|&nbsp; {right_tpl}</div>
             </div>
             {{% endif %}}
             """
         return f"""
         {{% if s.show_rep_bar %}}
-        <div style="display: flex; justify-content: space-between; gap: 10pt; {border_css} background: {bg}; padding: 5pt 7pt; font-size: 8.5pt;">
-          <span><strong>One to One Rep:</strong> {{{{ OneOneRep }}}}</span>
-          <span><strong>Mobile:</strong> {{{{ PmPhone }}}}</span>
-          <span><strong>Email:</strong> {{{{ PmEmail }}}}</span>
+        <div style="display: flex; justify-content: space-between; gap: 10pt; {border_css} background: {bg}; padding: 5pt 7pt; font-size: {fsize}pt;">
+          <span>{left_tpl}</span>
+          <span>{center_tpl}</span>
+          <span>{right_tpl}</span>
         </div>
         {{% endif %}}
         """
 
     if btype == "client_box":
         bordered = blk.get("bordered", True)
+        fsize = float(blk.get("fontSizePt") or 8.5)
         border_css = "border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 6pt 8pt; background: #ffffff;" if bordered else "padding: 2pt 0;"
+        custom_body = blk.get("bodyTemplate")
+        if custom_body is not None:
+            rendered_body = _safe_tpl(custom_body, "")
+            return f"""
+            {{% if s.show_client_block %}}
+            <div style="{border_css} font-size: {fsize}pt; text-align: {align}; line-height: 1.45;">{rendered_body}</div>
+            {{% endif %}}
+            """
         return f"""
         {{% if s.show_client_block and (ClientCompany or ClientContact or DeliveryAddress) %}}
-        <div style="{border_css} font-size: 8.5pt; text-align: {align};">
+        <div style="{border_css} font-size: {fsize}pt; text-align: {align};">
           {{% if ClientCompany or ClientContact %}}
           <div><strong>Client:</strong> {{{{ ClientCompany or ClientContact }}}}{{% if ClientContact and ClientCompany and ClientContact != ClientCompany %}} ({{{{ ClientContact }}}}){{% endif %}}</div>
           {{% endif %}}
@@ -366,20 +388,26 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
 
     if btype == "totals_box":
         wpct = float(blk.get("widthPct") or 100)
+        fsize = float(blk.get("fontSizePt") or 9)
         margin_auto = "margin-left: auto;" if align == "right" and wpct < 100 else ""
+        sub_lbl = _safe_tpl(blk.get("subtotalLabel"), "ORDER VALUE (Excl. VAT) :")
+        disc_lbl = _safe_tpl(blk.get("discountLabel"), "DISCOUNT ({{ DiscountPercent }}) :")
+        vat_lbl = _safe_tpl(blk.get("vatLabel"), "VAT ({{ VatPercent }}) :")
+        tot_lbl = _safe_tpl(blk.get("totalLabel"), "TOTAL VALUE (Incl. VAT) :")
+        dep_lbl = _safe_tpl(blk.get("depositLabel"), "DEPOSIT INCL VAT ({{ DepositPercent }}) :")
         return f"""
         <div style="width: {wpct}%; {margin_auto}">
-          <table class="totals">
-            <tr><td>ORDER VALUE (Excl. VAT) :</td><td class="val">{{{{ Subtotal }}}}</td></tr>
+          <table class="totals" style="font-size: {fsize}pt;">
+            <tr><td>{sub_lbl}</td><td class="val">{{{{ Subtotal }}}}</td></tr>
             {{% if s.show_discount_row and DiscountNum != 0 %}}
-            <tr class="hl"><td>DISCOUNT ({{{{ DiscountPercent }}}}) :</td><td class="val">{{{{ DiscountAmount }}}}</td></tr>
+            <tr class="hl"><td>{disc_lbl}</td><td class="val">{{{{ DiscountAmount }}}}</td></tr>
             {{% endif %}}
             {{% if s.show_vat_breakdown %}}
-            <tr><td>VAT ({{{{ VatPercent }}}}) :</td><td class="val">{{{{ VatAmount }}}}</td></tr>
+            <tr><td>{vat_lbl}</td><td class="val">{{{{ VatAmount }}}}</td></tr>
             {{% endif %}}
-            <tr class="grand"><td>TOTAL VALUE (Incl. VAT) :</td><td class="val">{{{{ TotalRetail }}}}</td></tr>
+            <tr class="grand"><td>{tot_lbl}</td><td class="val">{{{{ TotalRetail }}}}</td></tr>
             {{% if s.show_deposit_row %}}
-            <tr class="hl"><td>DEPOSIT INCL VAT ({{{{ DepositPercent }}}}) :</td><td class="val">{{{{ DepositAmount }}}}</td></tr>
+            <tr class="hl"><td>{dep_lbl}</td><td class="val">{{{{ DepositAmount }}}}</td></tr>
             {{% endif %}}
           </table>
         </div>
@@ -416,13 +444,16 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         """
 
     if btype == "custom_text":
-        title = html_lib.escape(str(blk.get("title") or ""))
-        body = html_lib.escape(str(blk.get("body") or "")).replace("\n", "<br/>")
+        title = _safe_tpl(blk.get("title"), "")
+        body = _safe_tpl(blk.get("body"), "")
+        fsize = float(blk.get("fontSizePt") or 8.5)
+        tx_color = blk.get("textColor") or "#0f172a"
+        bg_color = blk.get("bgColor") or "#f8fafc"
         bordered = blk.get("bordered", True)
-        border_css = "border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 7pt 9pt; background: #f8fafc;" if bordered else "padding: 3pt 0;"
+        border_css = f"border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 7pt 9pt; background: {bg_color};" if bordered else "padding: 3pt 0;"
         title_html = f'<div style="font-weight: 700; margin-bottom: 3pt; color: {{{{ s.accent_color }}}};">{title}</div>' if title else ""
         return f"""
-        <div style="{border_css} text-align: {align}; font-size: 8.5pt; line-height: 1.45;">
+        <div style="{border_css} text-align: {align}; font-size: {fsize}pt; color: {tx_color}; line-height: 1.45;">
           {title_html}
           <div>{body}</div>
         </div>
@@ -440,6 +471,7 @@ def compile_layout_to_jinja(layout_spec: Dict[str, Any], doc_type: str = "QUOTAT
     orientation = page.get("orientation") or "portrait"
     show_pages = page.get("show_page_numbers", True)
     page_counter_css = 'content: "Page " counter(page) " of " counter(pages);' if show_pages else 'content: "";'
+    footer_left = str(page.get("footer_left") or "{{ s.footer_prefix }} {{ InvoiceTitle }} — {{ OrderName }}").replace('"', '\\"')
 
     rows_html: List[str] = []
     for row in layout_spec.get("rows") or []:
@@ -477,7 +509,7 @@ def compile_layout_to_jinja(layout_spec: Dict[str, Any], doc_type: str = "QUOTAT
   size: {size} {orientation};
   margin: {{{{ s.page_margin_mm }}}}mm {{{{ s.page_margin_mm }}}}mm {{{{ (s.page_margin_mm | float) + 8 }}}}mm {{{{ s.page_margin_mm }}}}mm;
   @bottom-left {{
-    content: "{{{{ s.footer_prefix }}}} {{{{ InvoiceTitle }}}} — {{{{ OrderName | replace('"', '\\"') }}}}";
+    content: "{footer_left}";
     font-family: '{{{{ s.font_family }}}}', 'Liberation Sans', sans-serif;
     font-size: 7.5pt;
     color: #64748b;
