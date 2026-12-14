@@ -51,18 +51,33 @@ def _get_codebase_health():
     files = [
         {"name": "OrdersPage.jsx", "path": "frontend/src/pages/OrdersPage.jsx", "target": 600},
         {"name": "TakeoffSpecEngine.jsx", "path": "frontend/src/components/TakeoffSpecEngine.jsx", "target": 600},
+        {"name": "SalesTracker.jsx", "path": "frontend/src/pages/SalesTracker.jsx", "target": 600},
+        {"name": "PurchasingPage.jsx", "path": "frontend/src/pages/PurchasingPage.jsx", "target": 600},
+        {"name": "InvoicesPage.jsx", "path": "frontend/src/pages/InvoicesPage.jsx", "target": 600},
+        {"name": "PaymentsPage.jsx", "path": "frontend/src/pages/PaymentsPage.jsx", "target": 600},
+        {"name": "LogisticsPage.jsx", "path": "frontend/src/pages/LogisticsPage.jsx", "target": 600},
+        {"name": "PackingListWorkbenchModal.jsx", "path": "frontend/src/components/logistics/PackingListWorkbenchModal.jsx", "target": 600},
+        {"name": "ProductsPage.jsx", "path": "frontend/src/pages/ProductsPage.jsx", "target": 600},
+        {"name": "ProjectManagement.jsx", "path": "frontend/src/pages/projects/ProjectManagement.jsx", "target": 600},
+        {"name": "CrmPage.jsx", "path": "frontend/src/pages/CrmPage.jsx", "target": 600},
+        {"name": "PipelinePage.jsx", "path": "frontend/src/pages/PipelinePage.jsx", "target": 600},
+        {"name": "SettingsPage.jsx", "path": "frontend/src/pages/SettingsPage.jsx", "target": 600},
+        {"name": "ReportsPage.jsx", "path": "frontend/src/pages/ReportsPage.jsx", "target": 600},
+        {"name": "TicketLoggerPage.jsx", "path": "frontend/src/pages/TicketLoggerPage.jsx", "target": 600},
         {"name": "orders.py", "path": "backend/routes/orders.py", "target": 500},
-        {"name": "projects.py", "path": "backend/routes/projects.py", "target": 500},
-        {"name": "OrderPrTab.jsx", "path": "frontend/src/components/orders/OrderPrTab.jsx", "target": 400},
-        {"name": "OrdersLedgerTable.jsx", "path": "frontend/src/components/orders/OrdersLedgerTable.jsx", "target": 400},
-        {"name": "OrderDocsTab.jsx", "path": "frontend/src/components/orders/OrderDocsTab.jsx", "target": 500},
-        {"name": "OrderOperationsTab.jsx", "path": "frontend/src/components/orders/OrderOperationsTab.jsx", "target": 500},
-        {"name": "OrderBoqSpreadsheet.jsx", "path": "frontend/src/components/orders/OrderBoqSpreadsheet.jsx", "target": 600},
-        {"name": "SubOrderModal.jsx", "path": "frontend/src/components/orders/SubOrderModal.jsx", "target": 400},
-        {"name": "LinearLedBuilder.jsx", "path": "frontend/src/components/takeoff/LinearLedBuilder.jsx", "target": 600},
-        {"name": "TrackSystemBuilder.jsx", "path": "frontend/src/components/takeoff/TrackSystemBuilder.jsx", "target": 600},
-        {"name": "TakeoffPasteModal.jsx", "path": "frontend/src/components/takeoff/TakeoffPasteModal.jsx", "target": 400},
         {"name": "orders_workflows.py", "path": "backend/routes/orders_workflows.py", "target": 600},
+        {"name": "procurement.py", "path": "backend/routes/procurement.py", "target": 500},
+        {"name": "procurement_workflows.py", "path": "backend/routes/procurement_workflows.py", "target": 600},
+        {"name": "invoicing.py", "path": "backend/routes/invoicing.py", "target": 500},
+        {"name": "invoicing_workflows.py", "path": "backend/routes/invoicing_workflows.py", "target": 600},
+        {"name": "logistics.py", "path": "backend/routes/logistics.py", "target": 500},
+        {"name": "logistics_delivery.py", "path": "backend/routes/logistics_delivery.py", "target": 600},
+        {"name": "products.py", "path": "backend/routes/products.py", "target": 500},
+        {"name": "products_bulk.py", "path": "backend/routes/products_bulk.py", "target": 600},
+        {"name": "projects.py", "path": "backend/routes/projects.py", "target": 500},
+        {"name": "projects_relational.py", "path": "backend/routes/projects_relational.py", "target": 600},
+        {"name": "admin.py", "path": "backend/routes/admin.py", "target": 500},
+        {"name": "admin_generate.py", "path": "backend/routes/admin_generate.py", "target": 600},
     ]
     results = []
     for f in files:
@@ -242,6 +257,41 @@ def _seed_initial_entries(db: Session):
                 author_name="Antigravity AI",
             )
             db.add(p2c)
+            db.commit()
+        existing_p2d = db.query(AntigravityFeedbackEntry).filter(
+            AntigravityFeedbackEntry.commit_sha == "phase-2-full-portal-refactor"
+        ).first()
+        if not existing_p2d:
+            p2d = AntigravityFeedbackEntry(
+                session_date="2026-12-14",
+                title="Full-Portal Refactor (Modules 1–8) + Cross-Module CI Guard",
+                commit_sha="phase-2-full-portal-refactor",
+                overall_score=64,
+                wasted_pct=36,
+                prompt_clarity_score=66,
+                architecture_score=62,
+                verification_score=58,
+                design_first_score=74,
+                what_worked=(
+                    "• Refactored all 8 portal modules cleanly using AST scope extraction (Orders/Takeoff, SalesTracker, Purchasing, Invoicing/Payments, Logistics/Packing, Products, Projects/CRM/Pipeline, Settings/Reports/Tickets/Admin).\n"
+                    "• Added full-portal JS + JSX AST undefined-reference CI gate (200 files, 0 undefs) + fixed legacy ReferenceErrors (setDivision, refreshProjects, setSearch, MapPin, Tag).\n"
+                    "• Expanded pytest with Order -> Purchasing -> Invoicing cross-module integration tests and Playwright across all 15 refactored routes."
+                ),
+                where_user_limited_ai=(
+                    "• Remaining 36% gap: main page files (e.g. SalesTracker 5,006 lines, OrdersPage 4,731 lines) still hold large state/handler blocks, and Playwright still tests unauthenticated route boots rather than logged-in CRUD clicks."
+                ),
+                where_ai_failed=(
+                    "• Earlier regex prop extraction caused ReferenceErrors in Orders/Takeoff before switching to full AST scope analysis and adding the CI AST gate."
+                ),
+                next_recommendation=(
+                    "Do a quick Staging walkthrough (create/edit order, allocate PO & Invoice, check SalesTracker) and add authenticated Playwright E2E tests when ready."
+                ),
+                user_reply="",
+                user_rating=None,
+                standing_rules="",
+                author_name="Antigravity AI",
+            )
+            db.add(p2d)
             db.commit()
         return
     baseline = AntigravityFeedbackEntry(

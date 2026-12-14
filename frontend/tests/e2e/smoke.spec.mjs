@@ -11,8 +11,25 @@ async function run() {
     pageErrors.push(err.message || String(err));
   });
 
-  // Check core routes for runtime JS errors (ReferenceError, chunk errors, etc.)
-  for (const route of ['/', '/orders', '/antigravity-feedback']) {
+  // Check all refactored module routes for runtime JS errors (ReferenceError, chunk errors, etc.)
+  const routes = [
+    '/',
+    '/orders',
+    '/sales-tracker',
+    '/purchasing',
+    '/invoicing',
+    '/payments',
+    '/logistics',
+    '/products',
+    '/projects',
+    '/crm',
+    '/pipeline',
+    '/settings',
+    '/reports',
+    '/tickets',
+    '/antigravity-feedback',
+  ];
+  for (const route of routes) {
     await page.goto(`${TARGET_URL}${route}`, { waitUntil: 'networkidle', timeout: 30000 });
     const bodyText = await page.locator('body').innerText();
     if (!bodyText || bodyText.trim().length === 0) {
