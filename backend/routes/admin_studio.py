@@ -1,6 +1,10 @@
+import copy
 import datetime
+import json
 import os
+import re
 import tempfile
+import urllib.request
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -17,6 +21,10 @@ from services.weasy_engine import (
     get_starter_template,
     render_weasy_html,
     render_weasy_pdf,
+)
+from services.weasy_layout_compiler import (
+    compile_layout_to_jinja,
+    get_default_layout_for_doc,
 )
 
 router = APIRouter()
@@ -177,6 +185,8 @@ def get_studio_template(doc_type: str, db: Session = Depends(get_db)):
     norm = doc_type.upper().strip()
     cfg = _get_or_init_config(db, norm)
     cjson = dict(cfg.config_json or {})
+    default_layout = get_default_layout_for_doc(norm)
+    layout_spec = cjson.get("layout_spec") or default_layout
     starter = get_starter_template(norm)
     published_html = cfg.html_content or starter
     draft_html = cjson.get("draft_html") or published_html
@@ -189,6 +199,8 @@ def get_studio_template(doc_type: str, db: Session = Depends(get_db)):
         "published_html": published_html,
         "draft_html": draft_html,
         "starter_html": starter,
+        "layout_spec": layout_spec,
+        "default_layout_spec": default_layout,
         "is_starter": not bool(cfg.html_content),
         "studio_settings": merged_settings,
         "versions": cjson.get("versions") or [],
@@ -202,12 +214,17 @@ def save_studio_template(doc_type: str, payload: Dict[str, Any] = Body(...), db:
     cjson = dict(cfg.config_json or {})
 
     html_val = payload.get("html")
+    layout_spec = payload.get("layout_spec")
     studio_settings = payload.get("studio_settings")
     action = (payload.get("action") or "draft").lower().strip()
     note = str(payload.get("note") or "").strip()
 
     if isinstance(studio_settings, dict):
         cjson["studio_settings"] = studio_settings
+    if isinstance(layout_spec, dict):
+        cjson["layout_spec"] = layout_spec
+        if html_val is None:
+            html_val = compile_layout_to_jinja(layout_spec, norm)
     if html_val is not None:
         cjson["draft_html"] = html_val
 
@@ -222,6 +239,7 @@ def save_studio_template(doc_type: str, payload: Dict[str, Any] = Body(...), db:
             "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
             "note": note or "Published from Template Studio",
             "html": target_html,
+            "layout_spec": copy.deepcopy(cjson.get("layout_spec")) if isinstance(cjson.get("layout_spec"), dict) else None,
             "studio_settings": dict(cjson.get("studio_settings") or {}),
         })
         cjson["versions"] = versions[:15]
@@ -267,6 +285,8 @@ def rollback_studio_version(doc_type: str, payload: Dict[str, Any] = Body(...), 
         raise HTTPException(status_code=404, detail="Snapshot version not found")
 
     cjson["draft_html"] = match["html"]
+    if isinstance(match.get("layout_spec"), dict):
+        cjson["layout_spec"] = match["layout_spec"]
     if isinstance(match.get("studio_settings"), dict):
         cjson["studio_settings"] = match["studio_settings"]
 
@@ -279,6 +299,7 @@ def rollback_studio_version(doc_type: str, payload: Dict[str, Any] = Body(...), 
     return {
         "status": "ok",
         "html": match["html"],
+        "layout_spec": cjson.get("layout_spec"),
         "studio_settings": cjson.get("studio_settings") or {},
     }
 
@@ -289,6 +310,7 @@ def preview_studio_document(doc_type: str, payload: Dict[str, Any] = Body(...), 
     order_id = payload.get("order_id")
     engine = (payload.get("engine") or "weasyprint").lower().strip()
     html_tpl = payload.get("html")
+    layout_spec = payload.get("layout_spec")
     studio_settings = payload.get("studio_settings")
 
     data = _build_order_payload(db, int(order_id) if order_id else None)
@@ -304,6 +326,9 @@ def preview_studio_document(doc_type: str, payload: Dict[str, Any] = Body(...), 
             filename=f"Jasper_{norm.lower()}.pdf",
             headers={"X-Engine": "JasperReports-7"},
         )
+
+    if isinstance(layout_spec, dict) and not html_tpl:
+        html_tpl = compile_layout_to_jinja(layout_spec, norm)
 
     if not html_tpl:
         cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == norm).first()
@@ -329,3 +354,127 @@ def preview_studio_document(doc_type: str, payload: Dict[str, Any] = Body(...), 
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"WeasyPrint render error: {exc}")
+
+
+@router.post("/studio/{doc_type}/compile-layout")
+def compile_studio_layout(doc_type: str, payload: Dict[str, Any] = Body(...)):
+    norm = doc_type.upper().strip()
+    layout_spec = payload.get("layout_spec")
+    if not isinstance(layout_spec, dict):
+        raise HTTPException(status_code=400, detail="layout_spec object is required")
+    compiled_html = compile_layout_to_jinja(layout_spec, norm)
+    return {"html": compiled_html}
+
+
+@router.post("/studio/{doc_type}/ai-assist")
+def ai_assist_template_layout(doc_type: str, payload: Dict[str, Any] = Body(...)):
+    """
+    AI Layout Copilot: edits the structured layout_spec (or raw Jinja2 HTML) from natural language
+    and/or a reference layout screenshot using Gemini on Vertex AI.
+    """
+    norm = doc_type.upper().strip()
+    instruction = str(payload.get("instruction") or "").strip()
+    if not instruction:
+        raise HTTPException(status_code=400, detail="Instruction is required")
+
+    mode = (payload.get("mode") or "layout").lower().strip()
+    layout_spec = payload.get("layout_spec") or get_default_layout_for_doc(norm)
+    current_html = payload.get("html") or ""
+    image_b64 = payload.get("image_base64")
+    image_mime = payload.get("image_mime") or "image/png"
+
+    try:
+        from routes.management_ai import _resolve_model_and_url, get_gcp_access_token
+        token = get_gcp_access_token()
+        _, url = _resolve_model_and_url("gemini-2.5-flash", stream=False)
+    except Exception as auth_exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"AI Layout Assistant requires Vertex AI credentials on Cloud Run: {auth_exc}",
+        )
+
+    if mode == "html":
+        prompt_text = (
+            f"You are an expert print-PDF HTML/CSS & Jinja2 template designer for {norm}.\n"
+            f"USER INSTRUCTION: {instruction}\n\n"
+            "Rules:\n"
+            "- Preserve Jinja2 variables ({{ OrderName }}, {{ ReportDate }}, {{ Subtotal }}, {{ TotalRetail }}, {{ DepositAmount }}, {{ logo_data_uri }}, {{ font_face_css | safe }}, {{ s.* }}) and {% for floor in floors %} / {% for area in floor.areas %} loops.\n"
+            "- Use print-safe CSS (@page, Flexbox, break-inside: avoid, thead { display: table-header-group; }).\n"
+            "- Return STRICT JSON only (no markdown fences): {\"explanation\": \"short summary\", \"html\": \"<!DOCTYPE html>...\"}\n\n"
+            f"CURRENT HTML:\n{current_html}"
+        )
+    else:
+        prompt_text = (
+            f"You are an expert document layout architect for {norm}.\n"
+            f"USER INSTRUCTION: {instruction}\n\n"
+            "You are editing a structured Grid Layout JSON (`layout_spec`) with:\n"
+            "- page: { size: 'A4', orientation: 'portrait'|'landscape', margin_mm, show_page_numbers }\n"
+            "- rows: array of { id, cols: 1|2|3, colWidths: [pct...], marginBottomPt, breakInsideAvoid, blocks: [...] }\n"
+            "- Each block has { id, col (0..cols-1), type, ... } where type is one of:\n"
+            "  * header_title: { align: 'left'|'center'|'right', titleSizePt, showDocRef }\n"
+            "  * logo: { align: 'left'|'center'|'right', maxHeightPt }\n"
+            "  * rep_bar: { layout: 'horizontal'|'stacked', borderStyle: 'top-bottom'|'box'|'none', bgColor }\n"
+            "  * client_box: { align: 'left'|'center'|'right', bordered: true|false }\n"
+            "  * items_table: { grouping: 'floor_area'|'floor_items'|'flat', headerBg, headerText, borderStyle: 'grid'|'horizontal'|'minimal', zebra: bool, cellPaddingPt, columns: [{ key, label, widthPct, align }] }\n"
+            "    Valid column keys: area, total, planCode, oneOneCode, code, description, qty, retail, totalRetail, dimming, material, eta, cutOut, wattage, brand\n"
+            "  * totals_box: { widthPct: 40..100, align: 'left'|'right' }\n"
+            "  * terms_box, notes_block, banking_footer, page_break\n"
+            "  * custom_text: { title, body, align, bordered }\n\n"
+            "Return STRICT JSON only (no markdown fences): {\"explanation\": \"short summary\", \"layout_spec\": { ... }}\n\n"
+            f"CURRENT LAYOUT_SPEC:\n{json.dumps(layout_spec, indent=2)}"
+        )
+
+    parts: List[Dict[str, Any]] = [{"text": prompt_text}]
+    if image_b64:
+        clean_b64 = image_b64.split(",")[-1] if "," in image_b64 else image_b64
+        parts.append({"inlineData": {"mimeType": image_mime, "data": clean_b64}})
+
+    req_body = json.dumps({
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "responseMimeType": "application/json",
+        },
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        url,
+        data=req_body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        text_out = (
+            raw.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+        text_out = re.sub(r"^```json\s*|\s*```$", "", text_out, flags=re.IGNORECASE | re.MULTILINE).strip()
+        parsed = json.loads(text_out)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI Layout Assistant failed: {exc}")
+
+    if mode == "html":
+        new_html = parsed.get("html") or current_html
+        return {
+            "mode": "html",
+            "explanation": parsed.get("explanation") or "Updated HTML/CSS template.",
+            "html": new_html,
+        }
+
+    new_layout = parsed.get("layout_spec") or layout_spec
+    compiled_html = compile_layout_to_jinja(new_layout, norm)
+    return {
+        "mode": "layout",
+        "explanation": parsed.get("explanation") or "Updated layout blocks.",
+        "layout_spec": new_layout,
+        "html": compiled_html,
+    }

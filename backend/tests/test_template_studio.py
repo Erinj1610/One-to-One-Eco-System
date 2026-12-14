@@ -74,3 +74,27 @@ def test_template_studio_lifecycle_and_html_preview():
         eng2 = client.post("/admin/studio/QUOTATION/engine", json={"engine": "jasper"})
         assert eng2.status_code == 200
         assert eng2.json()["engine"] == "jasper"
+
+        # 6. Compile custom 2-column layout_spec + custom table columns + preview HTML
+        custom_layout = body["layout_spec"]
+        custom_layout["rows"][0]["colWidths"] = [35, 65]
+        custom_layout["rows"].append({
+            "id": "row-sig",
+            "cols": 1,
+            "colWidths": [100],
+            "marginBottomPt": 8,
+            "breakInsideAvoid": True,
+            "blocks": [
+                {"id": "blk-sig", "col": 0, "type": "custom_text", "title": "Acceptance", "body": "Sign here", "bordered": True}
+            ],
+        })
+        comp = client.post("/admin/studio/QUOTATION/compile-layout", json={"layout_spec": custom_layout})
+        assert comp.status_code == 200
+        assert "Acceptance" in comp.json()["html"]
+
+        prev2 = client.post(
+            "/admin/studio/QUOTATION/preview",
+            json={"engine": "html_preview", "layout_spec": custom_layout},
+        )
+        assert prev2.status_code == 200
+        assert "Sign here" in prev2.json()["html"]

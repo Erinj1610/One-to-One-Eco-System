@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Sparkles, Eye, Code2, Sliders, History, RefreshCw, Save, CheckCircle2,
-  RotateCcw, Columns2, FileText, AlertTriangle, Copy
+  RotateCcw, Columns2, FileText, AlertTriangle, Copy, LayoutGrid, Wand2, Image as ImageIcon
 } from 'lucide-react';
 import { API_BASE } from '../../api_config';
 import { auth } from '../../firebase';
+import LayoutBuilderPane from './LayoutBuilderPane';
 
 const STUDIO_DOC_TYPES = [
   { id: 'QUOTATION', label: 'Summarized Quotation' },
@@ -49,14 +50,23 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
   const [engine, setEngine] = useState('jasper');
   const [htmlCode, setHtmlCode] = useState('');
   const [starterHtml, setStarterHtml] = useState('');
+  const [layoutSpec, setLayoutSpec] = useState(null);
+  const [defaultLayoutSpec, setDefaultLayoutSpec] = useState(null);
+  const [useRawHtml, setUseRawHtml] = useState(false);
   const [settings, setSettings] = useState({});
   const [versions, setVersions] = useState([]);
 
   const [sampleOrders, setSampleOrders] = useState([]);
   const [selectedOrderId, setSelectedOrderId] = useState('');
 
-  const [editorTab, setEditorTab] = useState('visual'); // 'visual' | 'code' | 'history'
+  const [editorTab, setEditorTab] = useState('layout'); // 'layout' | 'visual' | 'code' | 'history'
   const [previewMode, setPreviewMode] = useState('weasy'); // 'weasy' | 'compare' | 'html'
+
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiImageB64, setAiImageB64] = useState('');
+  const [aiImageMime, setAiImageMime] = useState('image/png');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiMessage, setAiMessage] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -101,6 +111,9 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
       setEngine(data.engine || 'jasper');
       setHtmlCode(data.draft_html || data.published_html || data.starter_html || '');
       setStarterHtml(data.starter_html || '');
+      setLayoutSpec(data.layout_spec || data.default_layout_spec || null);
+      setDefaultLayoutSpec(data.default_layout_spec || null);
+      setUseRawHtml(false);
       setSettings(data.studio_settings || {});
       setVersions(Array.isArray(data.versions) ? data.versions : []);
     } catch (err) {
@@ -128,7 +141,8 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
           body: JSON.stringify({
             order_id: orderNum,
             engine: 'html_preview',
-            html: htmlCode,
+            html: useRawHtml ? htmlCode : undefined,
+            layout_spec: !useRawHtml ? layoutSpec : undefined,
             studio_settings: settings,
           }),
         });
@@ -148,7 +162,8 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
           body: JSON.stringify({
             order_id: orderNum,
             engine: eng,
-            html: htmlCode,
+            html: useRawHtml ? htmlCode : undefined,
+            layout_spec: !useRawHtml ? layoutSpec : undefined,
             studio_settings: settings,
           }),
         });
@@ -181,7 +196,7 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
     } finally {
       setPreviewLoading(false);
     }
-  }, [docType, htmlCode, previewMode, selectedOrderId, settings]);
+  }, [docType, htmlCode, layoutSpec, previewMode, selectedOrderId, settings, useRawHtml]);
 
   useEffect(() => {
     if (!loading && htmlCode) {
@@ -197,7 +212,8 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          html: htmlCode,
+          html: useRawHtml ? htmlCode : undefined,
+          layout_spec: !useRawHtml ? layoutSpec : undefined,
           studio_settings: settings,
           action,
           note: publishNote || (action === 'publish' ? 'Published from Studio' : 'Draft'),
@@ -252,11 +268,86 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
       if (!res.ok) throw new Error('Rollback failed');
       const json = await res.json();
       setHtmlCode(json.html || '');
+      if (json.layout_spec) {
+        setLayoutSpec(json.layout_spec);
+        setUseRawHtml(false);
+      }
       if (json.studio_settings) setSettings(json.studio_settings);
       if (window.otoToast) window.otoToast('Restored snapshot and published.', 'success');
       runPreview();
     } catch (err) {
       if (window.otoToast) window.otoToast(err.message, 'error');
+    }
+  };
+
+  const handleLayoutChange = (nextSpec) => {
+    setLayoutSpec(nextSpec);
+    setUseRawHtml(false);
+  };
+
+  const handleSyncCodeFromLayout = async () => {
+    if (!layoutSpec) return;
+    try {
+      const res = await authFetch(`${API_BASE}/admin/studio/${encodeURIComponent(docType)}/compile-layout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layout_spec: layoutSpec }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.html) setHtmlCode(json.html);
+      }
+    } catch {
+      // ignore sync error
+    }
+  };
+
+  const handleAiImagePick = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAiImageMime(file.type || 'image/png');
+      setAiImageB64(String(reader.result || ''));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAiAssist = async (e) => {
+    e?.preventDefault();
+    if (!aiPrompt.trim()) return;
+    setAiLoading(true);
+    setAiMessage('');
+    setPreviewError('');
+    try {
+      const mode = editorTab === 'code' && useRawHtml ? 'html' : 'layout';
+      const res = await authFetch(`${API_BASE}/admin/studio/${encodeURIComponent(docType)}/ai-assist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instruction: aiPrompt.trim(),
+          mode,
+          layout_spec: layoutSpec,
+          html: htmlCode,
+          image_base64: aiImageB64 || undefined,
+          image_mime: aiImageMime,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.detail || `AI Assistant error (${res.status})`);
+      if (json.layout_spec) {
+        setLayoutSpec(json.layout_spec);
+        setUseRawHtml(false);
+      }
+      if (json.html) setHtmlCode(json.html);
+      setAiMessage(json.explanation || 'Layout updated.');
+      setAiPrompt('');
+      setAiImageB64('');
+      setTimeout(() => runPreview(), 150);
+    } catch (err) {
+      setPreviewError(err.message || 'AI Layout Assistant failed');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -405,9 +496,65 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
             overflow: 'hidden',
           }}
         >
-          <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', padding: '0 10px' }}>
+          {/* AI Layout Assistant Bar */}
+          <form
+            onSubmit={handleAiAssist}
+            style={{
+              padding: '10px 12px',
+              borderBottom: '1px solid #e2e8f0',
+              background: 'linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <Wand2 size={14} color="#2563eb" style={{ flexShrink: 0 }} />
+              <input
+                className="input"
+                placeholder="AI Layout Copilot: e.g. 'Move logo top-left, put Client & Quote side-by-side, add Signature box'"
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                style={{ flex: 1, height: '30px', fontSize: '12px', background: '#ffffff' }}
+              />
+              <label
+                title="Attach reference layout screenshot (optional)"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '6px',
+                  border: aiImageB64 ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                  background: aiImageB64 ? '#dbeafe' : '#ffffff',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <ImageIcon size={13} color={aiImageB64 ? '#1d4ed8' : '#475569'} />
+                <input type="file" accept="image/*" onChange={handleAiImagePick} style={{ display: 'none' }} />
+              </label>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={aiLoading || !aiPrompt.trim()}
+                style={{ height: '30px', padding: '0 10px', fontSize: '11.5px', flexShrink: 0 }}
+              >
+                {aiLoading ? 'Designing...' : 'Apply'}
+              </button>
+            </div>
+            {aiMessage && (
+              <div style={{ fontSize: '11px', color: '#1e40af', fontWeight: 500 }}>
+                AI: {aiMessage}
+              </div>
+            )}
+          </form>
+
+          <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', padding: '0 8px', overflowX: 'auto' }}>
             {[
-              { id: 'visual', label: 'Visual Controls', icon: Sliders },
+              { id: 'layout', label: 'Layout Grid', icon: LayoutGrid },
+              { id: 'visual', label: 'Style & Text', icon: Sliders },
               { id: 'code', label: 'HTML / CSS', icon: Code2 },
               { id: 'history', label: `History (${versions.length})`, icon: History },
             ].map((t) => {
@@ -417,32 +564,47 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setEditorTab(t.id)}
+                  onClick={() => {
+                    if (t.id === 'code' && !useRawHtml) handleSyncCodeFromLayout();
+                    setEditorTab(t.id);
+                  }}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    padding: '10px 12px',
+                    gap: '5px',
+                    padding: '9px 10px',
                     border: 'none',
                     borderBottom: active ? '2px solid #2563eb' : '2px solid transparent',
                     background: 'transparent',
                     color: active ? '#2563eb' : '#64748b',
                     fontWeight: active ? 700 : 500,
-                    fontSize: '12.5px',
+                    fontSize: '12px',
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  <Icon size={14} /> {t.label}
+                  <Icon size={13} /> {t.label}
                 </button>
               );
             })}
           </div>
 
-          <div style={{ padding: '14px 16px', overflowY: 'auto', maxHeight: '640px', flex: 1 }}>
+          <div style={{ padding: '14px 16px', overflowY: 'auto', maxHeight: '610px', flex: 1 }}>
             {loading ? (
               <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
                 Loading template...
               </div>
+            ) : editorTab === 'layout' ? (
+              <LayoutBuilderPane
+                layoutSpec={layoutSpec}
+                onChange={handleLayoutChange}
+                onResetLayout={() => {
+                  if (defaultLayoutSpec) {
+                    setLayoutSpec(defaultLayoutSpec);
+                    setUseRawHtml(false);
+                  }
+                }}
+              />
             ) : editorTab === 'visual' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '12.5px' }}>
                 {/* Brand & Typography */}
@@ -620,7 +782,10 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
                 <textarea
                   ref={codeRef}
                   value={htmlCode}
-                  onChange={(e) => setHtmlCode(e.target.value)}
+                  onChange={(e) => {
+                    setHtmlCode(e.target.value);
+                    setUseRawHtml(true);
+                  }}
                   spellCheck={false}
                   style={{
                     width: '100%',
