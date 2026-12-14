@@ -23,7 +23,34 @@ def generate_document(doc_type: str, page: int = None, format: str = 'pdf', is_s
     """
     print(f"DEBUG: Generating {doc_type} (tokens={list(data.keys())}, is_save={is_save_action})")
 
-    # Try Jasper Engine First
+    # Opt-in WeasyPrint HTML Studio engine (only when explicitly enabled per document type)
+    if format == 'pdf':
+        studio_cfg = db.query(TemplateConfig).filter(
+            TemplateConfig.template_key == doc_type.upper().strip()
+        ).first()
+        studio_json = (studio_cfg.config_json or {}) if studio_cfg else {}
+        if studio_json.get("engine") == "weasyprint":
+            try:
+                from services.weasy_engine import get_starter_template, render_weasy_pdf
+                html_tpl = studio_cfg.html_content or get_starter_template(doc_type)
+                weasy_pdf = render_weasy_pdf(
+                    html_tpl,
+                    doc_type,
+                    data,
+                    studio_settings=studio_json.get("studio_settings"),
+                )
+                if weasy_pdf and os.path.exists(weasy_pdf):
+                    print(f"SUCCESS: Rendered {doc_type} via WeasyPrint Studio Engine!")
+                    return FileResponse(
+                        weasy_pdf,
+                        media_type='application/pdf',
+                        filename=f"Proposal_{doc_type.lower()}.pdf",
+                        headers={"X-Engine": "WeasyPrint-Studio"}
+                    )
+            except Exception as weasy_err:
+                print(f"WARN: WeasyPrint Studio failed for {doc_type}, falling back to Jasper: {weasy_err}")
+
+    # Try Jasper Engine First (Default)
     jasper_pdf = render_jasper_document_for_order(doc_type, data)
     if jasper_pdf and os.path.exists(jasper_pdf):
         print(f"SUCCESS: Rendered {doc_type} via JasperReports Engine!")

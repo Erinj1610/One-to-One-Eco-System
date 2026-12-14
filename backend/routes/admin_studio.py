@@ -1,0 +1,331 @@
+import datetime
+import os
+import tempfile
+import uuid
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import desc, or_
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
+
+from database.cloud_sql import get_db
+from models.orm_models import Order, OrderItem, Project, TemplateConfig
+from services.weasy_engine import (
+    DEFAULT_STUDIO_SETTINGS,
+    get_starter_template,
+    render_weasy_html,
+    render_weasy_pdf,
+)
+
+router = APIRouter()
+
+
+def _get_or_init_config(db: Session, doc_type: str) -> TemplateConfig:
+    key = doc_type.upper().strip()
+    cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == key).first()
+    if not cfg:
+        cfg = TemplateConfig(template_key=key, config_json={}, html_content=None)
+        db.add(cfg)
+        db.commit()
+        db.refresh(cfg)
+    return cfg
+
+
+def _build_order_payload(db: Session, order_id: Optional[int] = None) -> Dict[str, Any]:
+    """Builds a real document payload from Cloud SQL Order + OrderItems, or a realistic sample."""
+    if order_id:
+        order = db.query(Order).filter(Order.id == order_id).first()
+        if not order:
+            raise HTTPException(status_code=404, detail=f"Order {order_id} not found")
+
+        proj = db.query(Project).filter(Project.id == order.project_id).first() if order.project_id else None
+        raw_items = (
+            db.query(OrderItem)
+            .filter(or_(OrderItem.order_id == str(order.id), OrderItem.order_id == (order.po_number or "")))
+            .all()
+        )
+
+        subtotal = 0.0
+        items_payload: List[Dict[str, Any]] = []
+        for it in raw_items:
+            qty = float(it.qty or 0)
+            retail = float(it.unit_retail or 0)
+            line_tot = qty * retail
+            subtotal += line_tot
+            items_payload.append({
+                "qty": qty,
+                "planCode": it.type or "",
+                "oneOneCode": it.one_one_code or it.code or "",
+                "code": it.code or it.one_one_code or "",
+                "description": it.description or "",
+                "floor": it.floor or "General",
+                "area": it.area or "All Areas",
+                "dimming": it.dimming or "-",
+                "brand": it.brand or "",
+                "retail": retail,
+                "totalRetail": line_tot,
+                "stockStatus": it.stock_status or "",
+                "eta": it.eta or "",
+            })
+
+        discount_pct = float(order.discount or 0.0)
+        discount_amt = round(subtotal * (discount_pct / 100.0), 2) if discount_pct > 0 else 0.0
+        net_excl = max(0.0, subtotal - discount_amt)
+        vat_pct = float(order.vat_percentage if order.vat_percentage is not None else 15.0)
+        vat_amt = round(net_excl * (vat_pct / 100.0), 2)
+        total_incl = round(net_excl + vat_amt, 2)
+        dep_pct = float(order.deposit_percentage if order.deposit_percentage is not None else 50.0)
+        dep_amt = float(order.deposit_value) if order.deposit_value else round(total_incl * (dep_pct / 100.0), 2)
+
+        return {
+            "ORDER_ID": order.id,
+            "ORDER_NUMBER": order.po_number or f"ORD-{order.id}",
+            "DOCUMENT_NUMBER": order.pf_number or order.po_number or f"Q-{order.id}",
+            "ORDER_NAME": order.quote_name or order.project_full_name or (proj.name if proj else f"Order #{order.id}"),
+            "PROJECT_NAME": order.project_full_name or (proj.name if proj else order.project_key or "Project"),
+            "DATE": order.order_date or datetime.date.today().strftime("%d %b %Y"),
+            "ONEONE_REP": order.one_one_rep or order.pm_name or "Martin Doller",
+            "PM_NAME": order.pm_name or order.one_one_rep or "Martin Doller",
+            "PM_PHONE": order.pm_phone or "087 711 0660",
+            "PM_EMAIL": order.pm_email or "info@onetoone.co.za",
+            "CLIENT_NAME": order.client_name or order.client or "",
+            "CLIENT_COMPANY": order.client_company or order.client_name or order.client or "",
+            "CLIENT_CONTACT_PERSON": order.client_contact or order.client_name or "",
+            "CLIENT_PHONE": order.client_phone or "",
+            "CLIENT_EMAIL": order.client_email or "",
+            "DELIVERY_ADDRESS": order.delivery_address or "",
+            "BILLING_DETAILS": order.billing_details or "",
+            "SUBTOTAL": f"R {subtotal:,.2f}",
+            "DISCOUNT_PERCENT": f"{discount_pct:g}%",
+            "DISCOUNT_AMOUNT": f"-R {discount_amt:,.2f}" if discount_amt > 0 else "R 0.00",
+            "VAT_PERCENT": f"{vat_pct:g}%",
+            "VAT_AMOUNT": f"R {vat_amt:,.2f}",
+            "TOTAL_RETAIL": f"R {total_incl:,.2f}",
+            "DEPOSIT_PERCENT": f"{dep_pct:g}%",
+            "DEPOSIT": f"R {dep_amt:,.2f}",
+            "TOTAL_PAID": f"R {float(order.paid or 0.0):,.2f}",
+            "BALANCE_OUTSTANDING": f"R {float(order.outstanding or max(0.0, total_incl - float(order.paid or 0.0))):,.2f}",
+            "items": items_payload,
+            "payments": order.payments if isinstance(order.payments, list) else [],
+        }
+
+    # Realistic multi-floor sample payload when no order_id is selected
+    return {
+        "ORDER_NUMBER": "PO-SAMPLE-001",
+        "DOCUMENT_NUMBER": "Q-2026-042",
+        "ORDER_NAME": "Clifton Residence — Architectural Lighting",
+        "PROJECT_NAME": "Clifton Residence",
+        "DATE": datetime.date.today().strftime("%d %b %Y"),
+        "ONEONE_REP": "Martin Doller",
+        "PM_PHONE": "087 711 0660",
+        "PM_EMAIL": "martin@onetoone.co.za",
+        "CLIENT_COMPANY": "Clifton Estates (Pty) Ltd",
+        "CLIENT_CONTACT_PERSON": "Sarah Jenkins",
+        "CLIENT_EMAIL": "sarah@cliftonestates.co.za",
+        "CLIENT_PHONE": "082 555 0199",
+        "DELIVERY_ADDRESS": "14 Kloof Road, Clifton, Cape Town",
+        "SUBTOTAL": "R 148,500.00",
+        "DISCOUNT_PERCENT": "5%",
+        "DISCOUNT_AMOUNT": "-R 7,425.00",
+        "VAT_PERCENT": "15%",
+        "VAT_AMOUNT": "R 21,161.25",
+        "TOTAL_RETAIL": "R 162,236.25",
+        "DEPOSIT_PERCENT": "50%",
+        "DEPOSIT": "R 81,118.13",
+        "TOTAL_PAID": "R 81,118.13",
+        "BALANCE_OUTSTANDING": "R 81,118.12",
+        "items": [
+            {"floor": "Ground Floor", "area": "Kitchen & Scullery", "planCode": "DL1", "oneOneCode": "121-DL-902", "description": "Deep Recessed Architectural Downlight 12W 2700K DALI", "qty": 14, "retail": 1450, "totalRetail": 20300},
+            {"floor": "Ground Floor", "area": "Open Plan Lounge", "planCode": "TR1", "oneOneCode": "121-TR-300B", "description": "48V Magnetic Recessed Track System 3m + Spots", "qty": 6, "retail": 6200, "totalRetail": 37200},
+            {"floor": "Ground Floor", "area": "Dining Feature", "planCode": "PD1", "oneOneCode": "121-PD-440", "description": "Linear Brass Pendant 2400mm (Supplied by Interior Designer)", "qty": 1, "retail": 0, "totalRetail": 0, "supplyStatus": "BY_OTHERS"},
+            {"floor": "First Floor", "area": "Main Bedroom Suite", "planCode": "WL1", "oneOneCode": "121-WL-118", "description": "Minimalist Plaster-In Wall Washer 2700K", "qty": 8, "retail": 2625, "totalRetail": 21000},
+            {"floor": "First Floor", "area": "Main Bathroom", "planCode": "DL2", "oneOneCode": "121-DL-IP65", "description": "IP65 Wet-Area Gimbal Downlight (TBC Final Trim Finish)", "qty": 10, "retail": 1800, "totalRetail": 18000, "supplyStatus": "TBC"},
+            {"floor": "External", "area": "Pool Deck & Garden", "planCode": "EXT1", "oneOneCode": "121-EX-505", "description": "316 Stainless Marine Grade Spike Spot 3000K", "qty": 20, "retail": 2600, "totalRetail": 52000},
+        ],
+        "payments": [
+            {"date": "2026-12-01", "reference": "DEP-8821", "amount": 81118.13},
+        ],
+    }
+
+
+@router.get("/studio/orders/sample-list")
+def list_sample_orders_for_studio(limit: int = 30, db: Session = Depends(get_db)):
+    orders = (
+        db.query(Order)
+        .filter(or_(Order.is_sub_order == False, Order.is_sub_order.is_(None)))
+        .order_by(desc(Order.id))
+        .limit(max(1, min(limit, 100)))
+        .all()
+    )
+    return [
+        {
+            "id": o.id,
+            "po_number": o.po_number or f"ORD-{o.id}",
+            "quote_name": o.quote_name or o.project_full_name or o.project_key or f"Order #{o.id}",
+            "client_name": o.client_company or o.client_name or o.client or "",
+            "pm_name": o.pm_name or o.one_one_rep or "",
+            "value": float(o.value or 0.0),
+        }
+        for o in orders
+    ]
+
+
+@router.get("/studio/{doc_type}")
+def get_studio_template(doc_type: str, db: Session = Depends(get_db)):
+    norm = doc_type.upper().strip()
+    cfg = _get_or_init_config(db, norm)
+    cjson = dict(cfg.config_json or {})
+    starter = get_starter_template(norm)
+    published_html = cfg.html_content or starter
+    draft_html = cjson.get("draft_html") or published_html
+    merged_settings = dict(DEFAULT_STUDIO_SETTINGS)
+    merged_settings.update(cjson.get("studio_settings") or {})
+
+    return {
+        "doc_type": norm,
+        "engine": cjson.get("engine", "jasper"),
+        "published_html": published_html,
+        "draft_html": draft_html,
+        "starter_html": starter,
+        "is_starter": not bool(cfg.html_content),
+        "studio_settings": merged_settings,
+        "versions": cjson.get("versions") or [],
+    }
+
+
+@router.post("/studio/{doc_type}/save")
+def save_studio_template(doc_type: str, payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    norm = doc_type.upper().strip()
+    cfg = _get_or_init_config(db, norm)
+    cjson = dict(cfg.config_json or {})
+
+    html_val = payload.get("html")
+    studio_settings = payload.get("studio_settings")
+    action = (payload.get("action") or "draft").lower().strip()
+    note = str(payload.get("note") or "").strip()
+
+    if isinstance(studio_settings, dict):
+        cjson["studio_settings"] = studio_settings
+    if html_val is not None:
+        cjson["draft_html"] = html_val
+
+    if action == "publish":
+        target_html = html_val if html_val is not None else (cjson.get("draft_html") or cfg.html_content or get_starter_template(norm))
+        cfg.html_content = target_html
+        cjson["draft_html"] = target_html
+
+        versions = list(cjson.get("versions") or [])
+        versions.insert(0, {
+            "id": uuid.uuid4().hex[:8],
+            "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+            "note": note or "Published from Template Studio",
+            "html": target_html,
+            "studio_settings": dict(cjson.get("studio_settings") or {}),
+        })
+        cjson["versions"] = versions[:15]
+
+    cfg.config_json = cjson
+    flag_modified(cfg, "config_json")
+    db.commit()
+    return {
+        "status": "ok",
+        "action": action,
+        "versions": cjson.get("versions") or [],
+    }
+
+
+@router.post("/studio/{doc_type}/engine")
+def set_studio_engine(doc_type: str, payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    norm = doc_type.upper().strip()
+    engine = (payload.get("engine") or "jasper").lower().strip()
+    if engine not in ("jasper", "weasyprint"):
+        raise HTTPException(status_code=400, detail="Engine must be 'jasper' or 'weasyprint'")
+
+    cfg = _get_or_init_config(db, norm)
+    cjson = dict(cfg.config_json or {})
+    cjson["engine"] = engine
+    if engine == "weasyprint" and not cfg.html_content:
+        cfg.html_content = cjson.get("draft_html") or get_starter_template(norm)
+
+    cfg.config_json = cjson
+    flag_modified(cfg, "config_json")
+    db.commit()
+    return {"status": "ok", "doc_type": norm, "engine": engine}
+
+
+@router.post("/studio/{doc_type}/rollback")
+def rollback_studio_version(doc_type: str, payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    norm = doc_type.upper().strip()
+    version_id = payload.get("version_id")
+    cfg = _get_or_init_config(db, norm)
+    cjson = dict(cfg.config_json or {})
+    versions = cjson.get("versions") or []
+    match = next((v for v in versions if v.get("id") == version_id), None)
+    if not match:
+        raise HTTPException(status_code=404, detail="Snapshot version not found")
+
+    cjson["draft_html"] = match["html"]
+    if isinstance(match.get("studio_settings"), dict):
+        cjson["studio_settings"] = match["studio_settings"]
+
+    if payload.get("publish", True):
+        cfg.html_content = match["html"]
+
+    cfg.config_json = cjson
+    flag_modified(cfg, "config_json")
+    db.commit()
+    return {
+        "status": "ok",
+        "html": match["html"],
+        "studio_settings": cjson.get("studio_settings") or {},
+    }
+
+
+@router.post("/studio/{doc_type}/preview")
+def preview_studio_document(doc_type: str, payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    norm = doc_type.upper().strip()
+    order_id = payload.get("order_id")
+    engine = (payload.get("engine") or "weasyprint").lower().strip()
+    html_tpl = payload.get("html")
+    studio_settings = payload.get("studio_settings")
+
+    data = _build_order_payload(db, int(order_id) if order_id else None)
+
+    if engine == "jasper":
+        from routes.admin import render_jasper_document_for_order
+        pdf_path = render_jasper_document_for_order(norm, data)
+        if not pdf_path or not os.path.exists(pdf_path):
+            raise HTTPException(status_code=404, detail=f"No Jasper template available for {norm}")
+        return FileResponse(
+            pdf_path,
+            media_type="application/pdf",
+            filename=f"Jasper_{norm.lower()}.pdf",
+            headers={"X-Engine": "JasperReports-7"},
+        )
+
+    if not html_tpl:
+        cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == norm).first()
+        html_tpl = (cfg.config_json or {}).get("draft_html") if cfg else None
+        if not html_tpl and cfg:
+            html_tpl = cfg.html_content
+        if not html_tpl:
+            html_tpl = get_starter_template(norm)
+
+    if engine == "html_preview":
+        rendered = render_weasy_html(html_tpl, norm, data, studio_settings)
+        return JSONResponse({"html": rendered})
+
+    try:
+        fd, temp_pdf = tempfile.mkstemp(suffix=".pdf")
+        os.close(fd)
+        render_weasy_pdf(html_tpl, norm, data, studio_settings, output_pdf_path=temp_pdf)
+        return FileResponse(
+            temp_pdf,
+            media_type="application/pdf",
+            filename=f"Studio_{norm.lower()}.pdf",
+            headers={"X-Engine": "WeasyPrint-Studio"},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"WeasyPrint render error: {exc}")
