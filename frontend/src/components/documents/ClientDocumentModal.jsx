@@ -379,7 +379,7 @@ export default function ClientDocumentModal({
           });
         });
 
-        const backendUrl = 'https://one-to-one-backend-staging-858977785048.us-central1.run.app';
+        const backendUrl = API_BASE;
         const res = await fetch(`${backendUrl}/api/documents/generate/jasper-pdf`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
