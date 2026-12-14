@@ -1024,11 +1024,104 @@ def get_process_hub(
         "delivered_in_period": delivered_in_period,
     }
 
+    orders_by_po = {o.po_number: o for o in orders if o.po_number}
+
+    def _resolve_row_pm(row: Dict[str, Any]) -> str:
+        existing = str(row.get("pm_name") or row.get("pm") or "").strip()
+        if existing and existing not in ("—", "-", "Unassigned"):
+            return existing
+        po_ref = row.get("po_number") or row.get("order_po_number")
+        if po_ref and po_ref in orders_by_po:
+            o_obj = orders_by_po[po_ref]
+            if getattr(o_obj, "pm_name", None):
+                return str(o_obj.pm_name).strip()
+            if o_obj.project_id and o_obj.project_id in projects_by_id and projects_by_id[o_obj.project_id].pm_name:
+                return str(projects_by_id[o_obj.project_id].pm_name).strip()
+            if o_obj.project_key and o_obj.project_key in projects_by_key and projects_by_key[o_obj.project_key].pm_name:
+                return str(projects_by_key[o_obj.project_key].pm_name).strip()
+        pid = row.get("project_id")
+        if pid and pid in projects_by_id and projects_by_id[pid].pm_name:
+            return str(projects_by_id[pid].pm_name).strip()
+        pk = row.get("project_key")
+        if pk and pk in projects_by_key and projects_by_key[pk].pm_name:
+            return str(projects_by_key[pk].pm_name).strip()
+        return "Unassigned"
+
+    all_stage_lists = [
+        stage1["leads"], stage1["design_fees"], stage1["pending_orders"], stage1["pf_sent"],
+        stage2["expected_deposits"], stage2["balance_due_orders"],
+        stage3["orders"],
+        stage4["ongoing_without_po"], stage4["overdue_pos"], stage4["upcoming_etas"], stage4["project_progress"],
+        stage5["orders"],
+        stage6["open_pick_tickets"], stage6["still_to_invoice"], stage6["overdue_to_invoice"], stage6["invoiced_in_period"],
+        stage7["ready_to_pack"], stage7["packed_orders"], stage7["prepare_for_packing"],
+        stage8["packed_awaiting_delivery"], stage8["picked_awaiting_da"], stage8["delivery_schedule"], stage8["delivered_in_period"],
+    ]
+    for lst in all_stage_lists:
+        for row in lst:
+            if isinstance(row, dict):
+                row["pm_name"] = _resolve_row_pm(row)
+
+    pm_rollup: Dict[str, Dict[str, Any]] = {}
+
+    def _pm_bucket(pm: str) -> Dict[str, Any]:
+        key = pm or "Unassigned"
+        if key not in pm_rollup:
+            pm_rollup[key] = {
+                "pm_name": key,
+                "pipeline_count": 0,
+                "pipeline_value": 0.0,
+                "deposits_due_count": 0,
+                "deposits_due_value": 0.0,
+                "stock_check_count": 0,
+                "without_po_count": 0,
+                "overdue_po_count": 0,
+                "picking_count": 0,
+                "overdue_invoice_count": 0,
+                "packing_count": 0,
+                "delivery_count": 0,
+                "total_action_items": 0,
+            }
+        return pm_rollup[key]
+
+    for r in stage1["leads"] + stage1["pending_orders"]:
+        b = _pm_bucket(r.get("pm_name"))
+        b["pipeline_count"] += 1
+        b["pipeline_value"] = round(b["pipeline_value"] + float(r.get("value") or 0.0), 2)
+    for r in stage2["expected_deposits"] + stage2["balance_due_orders"]:
+        b = _pm_bucket(r.get("pm_name"))
+        b["deposits_due_count"] += 1
+        b["deposits_due_value"] = round(b["deposits_due_value"] + float(r.get("outstanding") or r.get("amount_due") or 0.0), 2)
+    for r in stage3["orders"]:
+        _pm_bucket(r.get("pm_name"))["stock_check_count"] += 1
+    for r in stage4["ongoing_without_po"]:
+        _pm_bucket(r.get("pm_name"))["without_po_count"] += 1
+    for r in stage4["overdue_pos"]:
+        _pm_bucket(r.get("pm_name"))["overdue_po_count"] += 1
+    for r in stage5["orders"]:
+        _pm_bucket(r.get("pm_name"))["picking_count"] += 1
+    for r in stage6["overdue_to_invoice"]:
+        _pm_bucket(r.get("pm_name"))["overdue_invoice_count"] += 1
+    for r in stage7["ready_to_pack"]:
+        _pm_bucket(r.get("pm_name"))["packing_count"] += 1
+    for r in stage8["packed_awaiting_delivery"] + stage8["delivery_schedule"]:
+        _pm_bucket(r.get("pm_name"))["delivery_count"] += 1
+
+    for b in pm_rollup.values():
+        b["total_action_items"] = (
+            b["pipeline_count"] + b["deposits_due_count"] + b["stock_check_count"]
+            + b["without_po_count"] + b["overdue_po_count"] + b["picking_count"]
+            + b["overdue_invoice_count"] + b["packing_count"] + b["delivery_count"]
+        )
+
+    pm_summary = sorted(pm_rollup.values(), key=lambda x: (-x["total_action_items"], x["pm_name"]))
+
     return {
         "period": period,
         "period_start": p_start.strftime("%Y-%m-%d") if p_start else "All Time",
         "period_end": p_end.strftime("%Y-%m-%d") if p_end else "All Time",
         "today": today_str,
+        "pm_summary": pm_summary,
         "stage1_pipeline": stage1,
         "stage2_payments": stage2,
         "stage3_stock_check": stage3,

@@ -23,6 +23,7 @@ from routes.orders import router as orders_router  # noqa: E402
 from routes.procurement import router as procurement_router  # noqa: E402
 from routes.products import public_router as products_public_router, router as products_router  # noqa: E402
 from routes.projects import router as projects_router  # noqa: E402
+from routes.workspace import router as workspace_router  # noqa: E402
 from services.firebase_auth import verify_firebase_token  # noqa: E402
 
 app = FastAPI()
@@ -34,6 +35,7 @@ app.include_router(products_router, prefix="/api/products", dependencies=[Depend
 app.include_router(products_public_router, prefix="/api/products")
 app.include_router(projects_router, prefix="/api/projects", dependencies=[Depends(verify_firebase_token)])
 app.include_router(admin_router, prefix="/api/admin", dependencies=[Depends(verify_firebase_token)])
+app.include_router(workspace_router, prefix="/api/workspace", dependencies=[Depends(verify_firebase_token)])
 
 
 @pytest.fixture()
@@ -184,6 +186,12 @@ def test_all_refactored_module_summary_endpoints_respond(db_and_client):
         "/api/logistics/documents",
         "/api/products/summary",
         "/api/projects/all",
+        "/api/workspace/process-hub?period=month",
     ]:
         res = client.get(url)
         assert res.status_code == 200, f"{url} returned {res.status_code}: {res.text}"
+        if "/api/workspace/process-hub" in url:
+            body = res.json()
+            assert "pm_summary" in body
+            assert "stage1_pipeline" in body
+            assert "stage8_delivery" in body

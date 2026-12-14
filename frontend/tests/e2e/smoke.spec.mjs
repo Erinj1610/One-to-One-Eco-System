@@ -15,6 +15,7 @@ async function run() {
   const routes = [
     '/',
     '/orders',
+    '/my-workspace',
     '/sales-tracker',
     '/purchasing',
     '/invoicing',
