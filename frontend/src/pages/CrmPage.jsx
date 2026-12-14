@@ -82,7 +82,7 @@ export default function CrmPage() {
   ]);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/lookups?category=client_type`)
+    fetch(`${API_BASE}/api/lookups/?category=client_type`)
       .then(res => {
         if (res.ok) return res.json();
         throw new Error('Failed to fetch client types');

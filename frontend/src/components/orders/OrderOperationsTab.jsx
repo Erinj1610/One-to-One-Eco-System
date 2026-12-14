@@ -215,7 +215,7 @@ export default function OrderOperationsTab({
                           </button>
                         </div>
                       )}
-                      /* SUB-TAB 3: DEDICATED PALLADIUM PAYMENTS LOG WORKSPACE */
+                      {/* SUB-TAB 3: DEDICATED PALLADIUM PAYMENTS LOG WORKSPACE */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '20px' }}>
                 
                 {/* Left Side: Authentic Palladium Allocations Ledger */}
@@ -407,7 +407,7 @@ export default function OrderOperationsTab({
                           </button>
                         </div>
                       )}
-                      /* SUB-TAB 5: PURCHASING & RECEIVING REFERENCE VIEW */
+                      {/* SUB-TAB 5: PURCHASING & RECEIVING REFERENCE VIEW */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -505,7 +505,7 @@ export default function OrderOperationsTab({
                           </button>
                         </div>
                       )}
-                      /* SUB-TAB 6: INVOICING REFERENCE VIEW */
+                      {/* SUB-TAB 6: INVOICING REFERENCE VIEW */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '8px', padding: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -750,7 +750,7 @@ export default function OrderOperationsTab({
                           </button>
                         </div>
                       )}
-                      /* SUB-TAB: CREDITS & RETURNS */
+                      {/* SUB-TAB: CREDITS & RETURNS */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 {/* VITAL METRICS CARD GRID FOR CREDITS */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>

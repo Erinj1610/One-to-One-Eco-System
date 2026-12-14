@@ -30,7 +30,8 @@ async function run() {
     '/antigravity-feedback',
   ];
   for (const route of routes) {
-    await page.goto(`${TARGET_URL}${route}`, { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(`${TARGET_URL}${route}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(1200);
     const bodyText = await page.locator('body').innerText();
     if (!bodyText || bodyText.trim().length === 0) {
       throw new Error(`Rendered page body is empty on route ${route}!`);
