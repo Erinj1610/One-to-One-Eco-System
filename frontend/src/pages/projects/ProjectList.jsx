@@ -1118,7 +1118,7 @@ export default function ProjectList() {
                   colSpan={12}
                   title="No converted projects found"
                   subtitle="Try adjusting your project name search, PM assignment, or status filter."
-                  onClear={() => { setSearchQuery(''); setStatusFilter('All'); setPmFilter('All'); }}
+                  onClear={() => { setSearch(''); setStatusFilter('All'); setPmFilter('All'); }}
                   clearLabel="Reset filters"
                 />
               )}

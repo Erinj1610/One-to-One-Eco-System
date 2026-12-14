@@ -41,7 +41,6 @@ const KNOWN_BASELINE = new Set([
   'frontend/src/pages/ProductsPage.jsx:currentUser',
   'frontend/src/pages/TicketLoggerPage.jsx:MapPin',
   'frontend/src/pages/TicketLoggerPage.jsx:Tag',
-  'frontend/src/pages/projects/ProjectList.jsx:setSearchQuery',
 ]);
 
 function walkAst(node, visitors) {
