@@ -16,6 +16,7 @@ from models.orm_models import (
     PalladiumPOLine, 
     PalladiumGRNLine, 
     PalladiumInvoiceLine, 
+    PalladiumPickTicketLine,
     PalladiumPayment, 
     OrderPaymentAllocation,
     ProcurementAllocation,
@@ -884,6 +885,89 @@ def sync_palladium_payments(db_session: Optional[Session] = None) -> Dict[str, A
         db.rollback()
         logger.error(f"Failed to sync Payments from Palladium: {e}")
         return {"status": "error", "error": str(e), "payments_synced": 0}
+    finally:
+        if should_close_db:
+            db.close()
+
+
+def sync_palladium_pick_tickets(db_session: Optional[Session] = None) -> Dict[str, Any]:
+    """
+    Syncs Pick Tickets (tblPickTickets + tblPickTicketsDT) read-only from Palladium into Cloud SQL.
+    """
+    start_time = time.time()
+    db = db_session if db_session else SessionLocal()
+    should_close_db = db_session is None
+
+    try:
+        p_conn = pymssql.connect(
+            server=PALLADIUM_CONFIG['server'],
+            port=PALLADIUM_CONFIG['port'],
+            user=PALLADIUM_CONFIG['user'],
+            password=PALLADIUM_CONFIG['password'],
+            database=PALLADIUM_CONFIG['database']
+        )
+        p_cursor = p_conn.cursor(as_dict=True)
+        p_cursor.execute("""
+            SELECT
+                h.strPkTkDocID AS document_no,
+                h.strOrdDocID AS sales_order_no,
+                h.strCustName AS customer_code,
+                COALESCE(NULLIF(LTRIM(RTRIM(h.strField1)), ''), LTRIM(RTRIM(REPLACE(REPLACE(h.strSoldTo, CHAR(13), ' '), CHAR(10), ' ')))) AS customer_name,
+                h.strReference AS reference,
+                h.strSalesName AS sales_person,
+                h.dteJournalDate AS doc_date,
+                h.dteRequired AS required_date,
+                h.dtePicked AS picked_date,
+                h.bitPrinted AS bit_printed,
+                h.bitPicked AS bit_picked,
+                h.bitCleared AS bit_cleared,
+                h.bitDA AS bit_da,
+                d.strPartNumber AS item_code,
+                d.strPartDesc AS item_description,
+                CAST(ISNULL(d.decQty, 0) AS FLOAT) AS qty,
+                CAST(ISNULL(d.decQtyPicked, 0) AS FLOAT) AS qty_picked,
+                d.strLocation AS location,
+                d.strLineField4 AS line_eta
+            FROM tblPickTickets h
+            INNER JOIN tblPickTicketsDT d ON h.strPkTkDocID = d.strPkTkDocID
+        """)
+        rows = p_cursor.fetchall()
+        p_conn.close()
+
+        db.query(PalladiumPickTicketLine).delete()
+        now_dt = datetime.now(timezone.utc)
+        objs = []
+        for r in rows:
+            objs.append(PalladiumPickTicketLine(
+                document_no=str(r.get("document_no") or "").strip(),
+                sales_order_no=str(r.get("sales_order_no") or "").strip() or None,
+                customer_code=str(r.get("customer_code") or "").strip() or None,
+                customer_name=str(r.get("customer_name") or "").strip() or None,
+                reference=str(r.get("reference") or "").strip() or None,
+                sales_person=str(r.get("sales_person") or "").strip() or None,
+                doc_date=r.get("doc_date"),
+                required_date=r.get("required_date"),
+                picked_date=r.get("picked_date"),
+                bit_printed=bool(r.get("bit_printed")),
+                bit_picked=bool(r.get("bit_picked")),
+                bit_cleared=bool(r.get("bit_cleared")),
+                bit_da=bool(r.get("bit_da")),
+                item_code=str(r.get("item_code") or "").strip() or None,
+                item_description=str(r.get("item_description") or "").strip() or None,
+                qty=float(r.get("qty") or 0.0),
+                qty_picked=float(r.get("qty_picked") or 0.0),
+                location=str(r.get("location") or "").strip() or None,
+                line_eta=str(r.get("line_eta") or "").strip() or None,
+                last_synced_at=now_dt,
+            ))
+        db.bulk_save_objects(objs)
+        db.commit()
+        duration = round(time.time() - start_time, 2)
+        return {"status": "success", "pick_ticket_lines_synced": len(objs), "duration_seconds": duration}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Failed to sync Pick Tickets from Palladium: {e}")
+        return {"status": "error", "error": str(e), "pick_ticket_lines_synced": 0}
     finally:
         if should_close_db:
             db.close()

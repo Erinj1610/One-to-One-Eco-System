@@ -906,6 +906,32 @@ class PalladiumInvoiceLine(Base):
     last_synced_at = Column(DateTime, default=datetime.utcnow)
 
 
+class PalladiumPickTicketLine(Base):
+    __tablename__ = "palladium_pick_tickets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_no = Column(String, index=True, nullable=False)      # strPkTkDocID e.g. "TK-000000001"
+    sales_order_no = Column(String, index=True, nullable=True)    # strOrdDocID e.g. "SO-000000002"
+    customer_code = Column(String, index=True, nullable=True)     # strCustName
+    customer_name = Column(String, index=True, nullable=True)     # strSoldTo / strField1
+    reference = Column(String, index=True, nullable=True)         # strReference
+    sales_person = Column(String, nullable=True)                  # strSalesName
+    doc_date = Column(DateTime, nullable=True)                    # dteJournalDate
+    required_date = Column(DateTime, nullable=True)               # dteRequired
+    picked_date = Column(DateTime, nullable=True)                 # dtePicked
+    bit_printed = Column(Boolean, default=False)
+    bit_picked = Column(Boolean, default=False)
+    bit_cleared = Column(Boolean, default=False)
+    bit_da = Column(Boolean, default=False)                       # Delivery Advice created
+    item_code = Column(String, index=True, nullable=True)         # strPartNumber
+    item_description = Column(Text, nullable=True)                # strPartDesc
+    qty = Column(Float, default=0.0)                              # decQty
+    qty_picked = Column(Float, default=0.0)                       # decQtyPicked
+    location = Column(String, nullable=True)                      # strLocation
+    line_eta = Column(String, nullable=True)                      # strLineField4
+    last_synced_at = Column(DateTime, default=datetime.utcnow)
+
+
 class PalladiumPayment(Base):
     __tablename__ = "palladium_payments"
     
@@ -1128,6 +1154,44 @@ class LogisticsLabelTemplate(Base):
     elements_json = Column(JSON, default=list)
     updated_by = Column(String, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class UserActivityLog(Base):
+    __tablename__ = "user_activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    log_id = Column(String, unique=True, index=True, nullable=False)
+    timestamp = Column(String, index=True, nullable=False)
+    user_email = Column(String, index=True, nullable=False)
+    type = Column(String, index=True, nullable=False)
+    details = Column(Text, nullable=True)
+
+
+class AntigravityFeedbackEntry(Base):
+    __tablename__ = "antigravity_feedback_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_date = Column(String, index=True, nullable=False)
+    title = Column(String, nullable=False)
+    commit_sha = Column(String, nullable=True)
+    overall_score = Column(Integer, default=30)
+    wasted_pct = Column(Integer, default=70)
+    prompt_clarity_score = Column(Integer, default=35)
+    architecture_score = Column(Integer, default=20)
+    verification_score = Column(Integer, default=15)
+    design_first_score = Column(Integer, default=50)
+    what_worked = Column(Text, nullable=True)
+    where_user_limited_ai = Column(Text, nullable=True)
+    where_ai_failed = Column(Text, nullable=True)
+    next_recommendation = Column(Text, nullable=True)
+    user_reply = Column(Text, nullable=True)
+    user_rating = Column(Integer, nullable=True)
+    standing_rules = Column(Text, nullable=True)
+    author_name = Column(String, default="Antigravity AI")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 
 
 

@@ -1,0 +1,145 @@
+import React from 'react';
+import { AlertTriangle, Check, RefreshCw, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { formatNum2 } from '../../utils/currency';
+
+export default function PaymentIssueModal({
+  handleResolveIssue, handleSubmitIssue, isSavingIssue, issueNotes, issueReason, issueTargetItem, setIssueModalOpen, setIssueNotes, setIssueReason,
+}) {
+  return createPortal(
+        <div style={{
+          position: 'fixed',
+          top: 0, left: 0, right: 0, bottom: 0,
+          width: '100vw',
+          height: '100vh',
+          background: 'rgba(0,0,0,0.7)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          padding: '20px'
+        }}>
+          <div className="card" style={{
+            width: '100%',
+            maxWidth: '480px',
+            padding: '24px',
+            borderRadius: '12px',
+            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.45)',
+            border: '1px solid rgba(245, 158, 11, 0.4)',
+            background: 'var(--bg-card, #ffffff)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span style={{ padding: '6px', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', display: 'flex' }}>
+                  <AlertTriangle size={20} />
+                </span>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Flag Issue / Not Found
+                  </h3>
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                    Receipt: <strong style={{ color: 'var(--text-primary)' }}>{issueTargetItem.receipt_no}</strong> (R {formatNum2(Number(issueTargetItem.amount || 0))})
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIssueModalOpen(false)}
+                className="btn btn-xs btn-ghost"
+                style={{ color: 'var(--text-tertiary)' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitIssue} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                  Reason Category
+                </label>
+                <select
+                  value={issueReason}
+                  onChange={(e) => setIssueReason(e.target.value)}
+                  className="input input-sm"
+                  style={{ width: '100%', fontSize: '12.5px' }}
+                >
+                  <option value="Order Not Found">Order Not Found in System</option>
+                  <option value="Price / Amount Mismatch">Price / Amount Mismatch</option>
+                  <option value="Client Name Mismatch">Client Name / Code Mismatch</option>
+                  <option value="Requires PM Review">Requires PM / Sales Rep Review</option>
+                  <option value="Duplicate Payment">Duplicate Payment</option>
+                  <option value="Other">Other / Investigation Needed</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                  Issue Notes & Explanation
+                </label>
+                <textarea
+                  rows={3}
+                  value={issueNotes}
+                  onChange={(e) => setIssueNotes(e.target.value)}
+                  placeholder="Describe why this payment cannot be matched or what information is needed..."
+                  className="textarea input-sm"
+                  style={{ width: '100%', fontSize: '12px', resize: 'vertical' }}
+                />
+              </div>
+
+              <div style={{
+                borderTop: '1px solid var(--border)',
+                paddingTop: '14px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}>
+                {issueTargetItem.is_flagged_issue ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIssueModalOpen(false);
+                      handleResolveIssue(issueTargetItem);
+                    }}
+                    className="btn btn-sm btn-ghost"
+                    style={{ color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)', fontSize: '11.5px' }}
+                  >
+                    <Check size={13} /> Mark Resolved
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIssueModalOpen(false)}
+                    className="btn btn-sm btn-ghost"
+                    style={{ border: '1px solid var(--border)' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingIssue}
+                    className="btn btn-sm"
+                    style={{
+                      background: '#f59e0b',
+                      color: '#000',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    {isSavingIssue && <RefreshCw size={13} className="animate-spin" />}
+                    {isSavingIssue ? 'Saving...' : 'Save Issue Flag'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+  );
+}

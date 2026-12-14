@@ -398,9 +398,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   transform: scale(1.15) !important;
 }
 
-/* 8. Button Loading State & Micro-Spinning Indicator */
+/* 8. Button Disabled vs Loading State */
 button:disabled,
-.btn:disabled,
+.btn:disabled {
+  cursor: not-allowed !important;
+  opacity: 0.65 !important;
+  position: relative !important;
+}
+
 button[aria-busy="true"],
 .btn-loading {
   cursor: wait !important;

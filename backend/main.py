@@ -35,6 +35,7 @@ from routes.logistics import router as logistics_router, public_router as logist
 from routes.reports import router as reports_router, public_router as reports_public_router
 from routes.leads import router as leads_router
 from routes.workspace import router as workspace_router
+from routes.antigravity_feedback import router as antigravity_feedback_router
 import services.firebase_auth
 
 app = FastAPI(title="One to One Eco System API")
@@ -122,6 +123,7 @@ app.include_router(reports_public_router, prefix="/api/reports", tags=["reports"
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"], dependencies=[Depends(verify_firebase_token)])
 app.include_router(leads_router, prefix="/api/leads", tags=["leads"])
 app.include_router(workspace_router, prefix="/api/workspace", tags=["workspace"])
+app.include_router(antigravity_feedback_router, prefix="/api/antigravity-feedback", tags=["antigravity-feedback"])
 
 # Mount uploads static directory
 from fastapi.staticfiles import StaticFiles
@@ -131,7 +133,7 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 def init_db():
     from database.cloud_sql import engine, Base, SessionLocal
-    from models.orm_models import Project, ProjectFolder, Product, ProductFile, Supplier, LookupValue, PalladiumPOLine, PalladiumGRNLine, ProcurementAllocation
+    from models.orm_models import Project, ProjectFolder, Product, ProductFile, Supplier, LookupValue, PalladiumPOLine, PalladiumGRNLine, ProcurementAllocation, UserActivityLog, PortalSetting
     from sqlalchemy import text, inspect
     try:
         # 1. Fast synchronous check for critical columns so requests never crash with UndefinedColumn
@@ -237,6 +239,40 @@ def init_db():
             print(f"Quick migration notice: {quick_err}")
 
         Base.metadata.create_all(bind=engine)
+
+        # Backfill UserActivityLog from legacy PortalSetting('activity_logs') idempotently
+        try:
+            db_act = SessionLocal()
+            legacy_setting = db_act.query(PortalSetting).filter(PortalSetting.key == "activity_logs").first()
+            if legacy_setting and isinstance(legacy_setting.value, list) and len(legacy_setting.value) > 0:
+                existing_ids = {r[0] for r in db_act.query(UserActivityLog.log_id).all()}
+                seen_ids = set(existing_ids)
+                batch = []
+                for item in legacy_setting.value:
+                    if not isinstance(item, dict):
+                        continue
+                    lid = str(item.get("id") or "").strip()
+                    ts = str(item.get("timestamp") or "").strip()
+                    email = str(item.get("userEmail") or item.get("user_email") or "").strip()
+                    ev_type = str(item.get("type") or "page_view").strip()
+                    details = str(item.get("details") or "")
+                    if not lid or not ts or not email or email == "anonymous@1-to-1.world" or lid in seen_ids:
+                        continue
+                    seen_ids.add(lid)
+                    batch.append(UserActivityLog(
+                        log_id=lid,
+                        timestamp=ts,
+                        user_email=email,
+                        type=ev_type,
+                        details=details
+                    ))
+                if batch:
+                    db_act.bulk_save_objects(batch)
+                    db_act.commit()
+                    print(f"Database migration: backfilled {len(batch)} legacy activity logs into user_activity_logs.")
+            db_act.close()
+        except Exception as act_err:
+            print(f"Activity log backfill notice: {act_err}")
         
         # Run migration to add disabled column if it doesn't exist
         try:
