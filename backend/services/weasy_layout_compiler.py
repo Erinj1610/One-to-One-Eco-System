@@ -254,6 +254,7 @@ def _cell_expr_for_col(col: Dict[str, Any], grouping: str) -> str:
         "dimming": "{{ it.dimming }}",
         "material": "{{ it.material or '-' }}",
         "eta": "{{ it.eta or '-' }}",
+        "itemClass": "{{ it.itemClass or 'Standard' }}",
         "cutOut": "{{ it.cutOut }}",
         "wattage": "{{ it.wattage }}",
         "brand": "{{ it.brand or '-' }}",

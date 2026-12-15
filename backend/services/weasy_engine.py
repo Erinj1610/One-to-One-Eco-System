@@ -189,6 +189,7 @@ def build_template_context(
             "isByOthers": is_by_others,
             "material": str(it.get("material") or it.get("colour") or ""),
             "eta": str(it.get("eta") or it.get("lead_time") or ""),
+            "itemClass": str(it.get("class") or it.get("itemClass") or it.get("item_class") or "Standard"),
             "cutOut": str(it.get("cut_out") or it.get("cutOut") or "-"),
             "dimming": str(it.get("dimming") or "-"),
             "lightSource": str(it.get("light_source") or it.get("lightSource") or "-"),
