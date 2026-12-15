@@ -1098,6 +1098,19 @@ export default function LayoutBuilderPane({
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                                       <div>
+                                        <span style={{ display: 'block', color: '#64748b', fontSize: '10.5px' }}>Data Source</span>
+                                        <select
+                                          value={blk.dataSource || 'all'}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { dataSource: e.target.value })}
+                                          style={{ width: '100%', height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
+                                        >
+                                          <option value="all">All Items</option>
+                                          <option value="regular">Standard Items (Excl. Credits)</option>
+                                          <option value="credits">Credits Only (Auto-Hide)</option>
+                                          <option value="payments">Payments Received</option>
+                                        </select>
+                                      </div>
+                                      <div>
                                         <span style={{ display: 'block', color: '#64748b', fontSize: '10.5px' }}>Grouping</span>
                                         <select
                                           value={blk.grouping || 'floor_area'}
@@ -1106,43 +1119,86 @@ export default function LayoutBuilderPane({
                                         >
                                           <option value="floor_area">Floor → Area Summary</option>
                                           <option value="floor_items">Floor → Line Items</option>
+                                          <option value="boq_grouped">BOQ (By Plan Code)</option>
                                           <option value="flat">Flat Line Items</option>
-                                        </select>
-                                      </div>
-                                      <div>
-                                        <span style={{ display: 'block', color: '#64748b', fontSize: '10.5px' }}>Borders</span>
-                                        <select
-                                          value={blk.borderStyle || 'grid'}
-                                          onChange={(e) => updateBlock(secIdx, blk.id, { borderStyle: e.target.value })}
-                                          style={{ width: '100%', height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
-                                        >
-                                          <option value="grid">Full Grid</option>
-                                          <option value="horizontal">Horizontal Lines</option>
-                                          <option value="minimal">Minimal</option>
                                         </select>
                                       </div>
                                     </div>
 
-                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.7fr', gap: '6px', alignItems: 'end' }}>
+                                      <input
+                                        className="input"
+                                        placeholder="Optional Table Heading (e.g. Credits / Deductions)"
+                                        value={blk.tableTitle || ''}
+                                        onFocus={registerFocus((v) => updateBlock(secIdx, blk.id, { tableTitle: v }))}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { tableTitle: e.target.value })}
+                                        style={{ height: '26px', fontSize: '11px' }}
+                                      />
+                                      <select
+                                        value={blk.borderStyle || 'grid'}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { borderStyle: e.target.value })}
+                                        style={{ width: '100%', height: '26px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '11px' }}
+                                      >
+                                        <option value="grid">Full Grid</option>
+                                        <option value="horizontal">Horizontal</option>
+                                        <option value="minimal">Minimal</option>
+                                      </select>
+                                    </div>
+
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                         Header Bg:
                                         <input type="color" value={blk.headerBg || '#0f172a'} onChange={(e) => updateBlock(secIdx, blk.id, { headerBg: e.target.value })} />
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                        Header Text:
+                                        Text:
                                         <input type="color" value={blk.headerText || '#ffffff'} onChange={(e) => updateBlock(secIdx, blk.id, { headerText: e.target.value })} />
+                                      </label>
+                                      <label>
+                                        Pt:{' '}
+                                        <input
+                                          type="number"
+                                          step="0.5"
+                                          min="6"
+                                          max="12"
+                                          value={blk.fontSizePt ?? 8.5}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { fontSizePt: Number(e.target.value) })}
+                                          style={{ width: '44px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                        />
+                                      </label>
+                                      <label>
+                                        Pad:{' '}
+                                        <input
+                                          type="number"
+                                          step="0.5"
+                                          min="2"
+                                          max="10"
+                                          value={blk.cellPaddingPt ?? 5}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { cellPaddingPt: Number(e.target.value) })}
+                                          style={{ width: '40px', height: '24px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px' }}
+                                        />
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                         <input type="checkbox" checked={!!blk.zebra} onChange={(e) => updateBlock(secIdx, blk.id, { zebra: e.target.checked })} />
                                         Zebra
                                       </label>
                                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                        <input type="checkbox" checked={blk.showSubtotalRow !== false} onChange={(e) => updateBlock(secIdx, blk.id, { showSubtotalRow: e.target.checked })} />
-                                        Subtotal Row
+                                        <input
+                                          type="checkbox"
+                                          checked={blk.hideIfEmpty !== false && (blk.hideIfEmpty || blk.dataSource === 'credits' || blk.dataSource === 'payments')}
+                                          onChange={(e) => updateBlock(secIdx, blk.id, { hideIfEmpty: e.target.checked })}
+                                        />
+                                        Hide if empty
                                       </label>
+                                      {(blk.grouping === 'floor_area' || blk.grouping === 'floor_items') && (
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                          <input type="checkbox" checked={blk.showSubtotalRow !== false} onChange={(e) => updateBlock(secIdx, blk.id, { showSubtotalRow: e.target.checked })} />
+                                          Subtotal
+                                        </label>
+                                      )}
                                     </div>
 
-                                    {blk.grouping !== 'flat' && (
+                                    {(blk.grouping === 'floor_area' || blk.grouping === 'floor_items') && (
                                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
                                         <input
                                           className="input"

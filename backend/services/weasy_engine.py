@@ -153,7 +153,11 @@ def build_template_context(
 
     raw_items = data.get("items") or []
     items: List[Dict[str, Any]] = []
+    regular_items: List[Dict[str, Any]] = []
+    credit_items: List[Dict[str, Any]] = []
     floors_map: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+    reg_floors_map: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+    boq_map: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()
 
     for idx, it in enumerate(raw_items, start=1):
         fl = str(it.get("floor") or "General").strip() or "General"
@@ -198,6 +202,14 @@ def build_template_context(
             "wireInfo": str(it.get("wire_information") or it.get("wireInfo") or "-"),
         }
         items.append(normalized_item)
+        if is_credit:
+            credit_items.append(normalized_item)
+        else:
+            regular_items.append(normalized_item)
+            pcode = normalized_item["planCode"] or "OTHER"
+            if pcode not in boq_map:
+                boq_map[pcode] = []
+            boq_map[pcode].append(normalized_item)
 
         if fl not in floors_map:
             floors_map[fl] = {"name": fl, "areas_map": OrderedDict(), "subtotal_num": 0.0}
@@ -208,23 +220,38 @@ def build_template_context(
         floors_map[fl]["areas_map"][ar]["total_num"] += total_num
         floors_map[fl]["subtotal_num"] += total_num
 
-    floors: List[Dict[str, Any]] = []
-    for fl_obj in floors_map.values():
-        areas = []
-        for ar_obj in fl_obj["areas_map"].values():
-            areas.append({
-                "name": ar_obj["name"],
-                "line_items": ar_obj["items"],
-                "items": ar_obj["items"],
-                "total_num": ar_obj["total_num"],
-                "total": _fmt_zar(ar_obj["total_num"]),
+        if not is_credit:
+            if fl not in reg_floors_map:
+                reg_floors_map[fl] = {"name": fl, "areas_map": OrderedDict(), "subtotal_num": 0.0}
+            if ar not in reg_floors_map[fl]["areas_map"]:
+                reg_floors_map[fl]["areas_map"][ar] = {"name": ar, "items": [], "total_num": 0.0}
+            reg_floors_map[fl]["areas_map"][ar]["items"].append(normalized_item)
+            reg_floors_map[fl]["areas_map"][ar]["total_num"] += total_num
+            reg_floors_map[fl]["subtotal_num"] += total_num
+
+    def _finalize_floors(fmap):
+        out: List[Dict[str, Any]] = []
+        for fl_obj in fmap.values():
+            areas = []
+            for ar_obj in fl_obj["areas_map"].values():
+                areas.append({
+                    "name": ar_obj["name"],
+                    "line_items": ar_obj["items"],
+                    "items": ar_obj["items"],
+                    "total_num": ar_obj["total_num"],
+                    "total": _fmt_zar(ar_obj["total_num"]),
+                })
+            out.append({
+                "name": fl_obj["name"],
+                "areas": areas,
+                "subtotal_num": fl_obj["subtotal_num"],
+                "subtotal": _fmt_zar(fl_obj["subtotal_num"]),
             })
-        floors.append({
-            "name": fl_obj["name"],
-            "areas": areas,
-            "subtotal_num": fl_obj["subtotal_num"],
-            "subtotal": _fmt_zar(fl_obj["subtotal_num"]),
-        })
+        return out
+
+    floors = _finalize_floors(floors_map)
+    regular_floors = _finalize_floors(reg_floors_map)
+    boq_groups = [{"planCode": pc, "line_items": grp_items} for pc, grp_items in boq_map.items()]
 
     raw_payments = data.get("payments") or []
     payments: List[Dict[str, Any]] = []
@@ -268,7 +295,11 @@ def build_template_context(
         "BalanceOutstanding": str(data.get("BALANCE_OUTSTANDING") or "R 0.00"),
         "TotalWattage": str(data.get("TOTAL_WATTAGE") or "0W"),
         "items": items,
+        "regular_items": regular_items,
+        "credit_items": credit_items,
         "floors": floors,
+        "regular_floors": regular_floors,
+        "boq_groups": boq_groups,
         "payments": payments,
         "s": settings,
         "logo_data_uri": _resolve_logo_data_uri(),

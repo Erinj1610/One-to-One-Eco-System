@@ -61,6 +61,7 @@ def _build_order_payload(db: Session, order_id: Optional[int] = None) -> Dict[st
             qty = float(it.qty or 0)
             retail = float(it.unit_retail or 0)
             line_tot = qty * retail
+            is_cred = bool(getattr(it, "is_credit", False) or qty < 0 or retail < 0 or line_tot < 0)
             subtotal += line_tot
             items_payload.append({
                 "qty": qty,
@@ -74,6 +75,7 @@ def _build_order_payload(db: Session, order_id: Optional[int] = None) -> Dict[st
                 "brand": it.brand or "",
                 "retail": retail,
                 "totalRetail": line_tot,
+                "isCredit": is_cred,
                 "stockStatus": it.stock_status or "",
                 "eta": it.eta or "",
             })

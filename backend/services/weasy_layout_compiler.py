@@ -200,10 +200,69 @@ DEFAULT_LAYOUT_SPEC: Dict[str, Any] = {
 def get_default_layout_for_doc(doc_type: str) -> Dict[str, Any]:
     spec = copy.deepcopy(DEFAULT_LAYOUT_SPEC)
     norm = (doc_type or "QUOTATION").upper().strip()
-    if norm != "QUOTATION":
+    if norm == "BOQ":
+        spec["page"]["orientation"] = "landscape"
         for row in spec["rows"]:
             for blk in row["blocks"]:
                 if blk.get("type") == "items_table":
+                    blk["dataSource"] = "regular"
+                    blk["grouping"] = "boq_grouped"
+                    blk["fontSizePt"] = 7.5
+                    blk["cellPaddingPt"] = 3.5
+                    blk["columns"] = [
+                        {"key": "qty", "label": "Qty", "cellTemplate": "{{ it.qty }}", "widthPct": 4, "align": "center"},
+                        {"key": "oneOneCode", "label": "Made Code", "cellTemplate": "{{ it.oneOneCode or '-' }}", "widthPct": 10, "align": "left"},
+                        {"key": "planCode", "label": "Plan Code", "cellTemplate": "{{ it.planCode or '-' }}", "widthPct": 6, "align": "center"},
+                        {"key": "description", "label": "Description", "cellTemplate": "{{ it.description }}", "widthPct": 25, "align": "left"},
+                        {"key": "floor", "label": "Floor", "cellTemplate": "{{ it.floor }}", "widthPct": 8, "align": "center"},
+                        {"key": "area", "label": "Area", "cellTemplate": "{{ it.area }}", "widthPct": 10, "align": "center"},
+                        {"key": "material", "label": "Material/Colour", "cellTemplate": "{{ it.material or '' }}", "widthPct": 8, "align": "center"},
+                        {"key": "eta", "label": "Lead Times", "cellTemplate": "{{ it.eta or '' }}", "widthPct": 7, "align": "center"},
+                        {"key": "itemClass", "label": "Class", "cellTemplate": "{{ it.itemClass or '' }}", "widthPct": 6, "align": "center"},
+                        {"key": "retail", "label": "Unit Price", "cellTemplate": "{{ it.retail }}", "widthPct": 8, "align": "right"},
+                        {"key": "totalRetail", "label": "Total", "cellTemplate": "{{ it.totalRetail }}", "widthPct": 8, "align": "right"},
+                    ]
+        # Add auto-hiding Credits table right after main BOQ table
+        table_idx = next((i for i, r in enumerate(spec["rows"]) if r["id"] == "sec-table"), 3)
+        spec["rows"].insert(
+            table_idx + 1,
+            {
+                "id": "sec-credits",
+                "cols": 1,
+                "colWidths": [100],
+                "marginBottomPt": 10,
+                "breakInsideAvoid": False,
+                "blocks": [
+                    {
+                        "id": "blk-credits",
+                        "col": 0,
+                        "type": "items_table",
+                        "dataSource": "credits",
+                        "hideIfEmpty": True,
+                        "tableTitle": "Credits / Deductions",
+                        "grouping": "flat",
+                        "fontSizePt": 8.0,
+                        "cellPaddingPt": 4,
+                        "headerBg": "#991b1b",
+                        "headerText": "#ffffff",
+                        "borderStyle": "grid",
+                        "zebra": False,
+                        "columns": [
+                            {"key": "qty", "label": "Qty", "cellTemplate": "{{ it.qty }}", "widthPct": 8, "align": "center"},
+                            {"key": "planCode", "label": "Plan Code", "cellTemplate": "{{ it.planCode or '-' }}", "widthPct": 10, "align": "center"},
+                            {"key": "description", "label": "Credit Description", "cellTemplate": "{{ it.description }}", "widthPct": 54, "align": "left"},
+                            {"key": "retail", "label": "Unit", "cellTemplate": "{{ it.retail }}", "widthPct": 14, "align": "right"},
+                            {"key": "totalRetail", "label": "Credit Total", "cellTemplate": "{{ it.totalRetail }}", "widthPct": 14, "align": "right"},
+                        ],
+                    }
+                ],
+            },
+        )
+    elif norm != "QUOTATION":
+        for row in spec["rows"]:
+            for blk in row["blocks"]:
+                if blk.get("type") == "items_table":
+                    blk["dataSource"] = "regular"
                     blk["grouping"] = "floor_items"
                     blk["columns"] = [
                         {"key": "planCode", "label": "Type", "cellTemplate": "<strong>{{ it.planCode or '-' }}</strong>", "widthPct": 10, "align": "left"},
@@ -344,6 +403,9 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         """
 
     if btype == "items_table":
+        data_source = blk.get("dataSource") or "all"
+        hide_if_empty = blk.get("hideIfEmpty", data_source in ("credits", "payments"))
+        table_title = _safe_tpl(blk.get("tableTitle"), "")
         grouping = blk.get("grouping") or "floor_area"
         cols = blk.get("columns") or [
             {"key": "area", "label": "Area", "cellTemplate": "{{ area.name }}", "widthPct": 76, "align": "left"},
@@ -352,6 +414,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         h_bg = blk.get("headerBg") or "{{ s.accent_color }}"
         h_tx = blk.get("headerText") or "#ffffff"
         pad = float(blk.get("cellPaddingPt") or 5)
+        fsize = float(blk.get("fontSizePt") or 8.5)
         bstyle = blk.get("borderStyle") or "grid"
         zebra = bool(blk.get("zebra", False))
         show_sub = blk.get("showSubtotalRow", True)
@@ -376,11 +439,11 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             calign = c.get("align", "left")
             label_tpl = _safe_tpl(c.get("label") or c.get("key") or "", "")
             ths.append(
-                f'<th style="background: {h_bg}; color: {h_tx}; text-align: {calign}; padding: {pad}pt 7pt; {w_css} border: 0.6pt solid {h_bg}; font-size: 8.5pt;">{label_tpl}</th>'
+                f'<th style="background: {h_bg}; color: {h_tx}; text-align: {calign}; padding: {pad}pt 5pt; {w_css} border: 0.6pt solid {h_bg}; font-size: {fsize}pt; white-space: nowrap;">{label_tpl}</th>'
             )
             expr = _cell_expr_for_col(c, grouping)
             tds.append(
-                f'<td style="text-align: {calign}; padding: {pad}pt 7pt; {td_border} vertical-align: top;">{expr}</td>'
+                f'<td style="text-align: {calign}; padding: {pad}pt 5pt; {td_border} font-size: {fsize}pt; vertical-align: top;">{expr}</td>'
             )
         th_row = "".join(ths)
         td_row = "".join(tds)
@@ -389,17 +452,67 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         subtotal_row_html = (
             f"""
             <tr class="subtotal-row">
-              <td colspan="{colspan}" style="padding: {pad}pt 7pt;">{sub_lbl_tpl}</td>
-              <td style="text-align: {last_align}; padding: {pad}pt 7pt;">{sub_val_tpl}</td>
+              <td colspan="{colspan}" style="padding: {pad}pt 5pt; font-size: {fsize}pt;">{sub_lbl_tpl}</td>
+              <td style="text-align: {last_align}; padding: {pad}pt 5pt; font-size: {fsize}pt;">{sub_val_tpl}</td>
             </tr>
             """
             if show_sub
             else ""
         )
 
+        title_html = f'<div class="floor-heading" style="margin-bottom: 3pt;">{table_title}</div>' if table_title else ""
+
+        if data_source == "payments":
+            inner_html = f"""
+            {title_html}
+            <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
+              <thead><tr>{th_row}</tr></thead>
+              <tbody>
+                {{% for p in payments %}}
+                <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
+                {{% endfor %}}
+              </tbody>
+            </table>
+            """
+            return f"{{% if payments %}}{inner_html}{{% endif %}}" if hide_if_empty else inner_html
+
+        if data_source == "credits":
+            inner_html = f"""
+            {title_html}
+            <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
+              <thead><tr>{th_row}</tr></thead>
+              <tbody>
+                {{% for it in credit_items %}}
+                <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
+                {{% endfor %}}
+              </tbody>
+            </table>
+            """
+            return f"{{% if credit_items %}}{inner_html}{{% endif %}}" if hide_if_empty else inner_html
+
+        floors_var = "regular_floors" if data_source == "regular" else "floors"
+        items_var = "regular_items" if data_source == "regular" else "items"
+
+        if grouping == "boq_grouped":
+            inner_html = f"""
+            {title_html}
+            <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
+              <thead><tr>{th_row}</tr></thead>
+              <tbody>
+                {{% for grp in boq_groups %}}
+                  {{% for it in grp.line_items %}}
+                  <tr style="{{% if loop.last %}}border-bottom: 1.1pt solid #94a3b8;{{% endif %}} {{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
+                  {{% endfor %}}
+                {{% endfor %}}
+              </tbody>
+            </table>
+            """
+            return f"{{% if {items_var} %}}{inner_html}{{% endif %}}" if hide_if_empty else inner_html
+
         if grouping == "floor_area":
-            return f"""
-            {{% for floor in floors %}}
+            inner_html = f"""
+            {title_html}
+            {{% for floor in {floors_var} %}}
             <div class="floor-block">
               <div class="floor-heading">{floor_heading_tpl}</div>
               <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
@@ -414,9 +527,12 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             </div>
             {{% endfor %}}
             """
+            return f"{{% if {floors_var} %}}{inner_html}{{% endif %}}" if hide_if_empty else inner_html
+
         if grouping == "floor_items":
-            return f"""
-            {{% for floor in floors %}}
+            inner_html = f"""
+            {title_html}
+            {{% for floor in {floors_var} %}}
             <div class="floor-block">
               <div class="floor-heading">{floor_heading_tpl}</div>
               <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
@@ -433,16 +549,20 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             </div>
             {{% endfor %}}
             """
-        return f"""
+            return f"{{% if {floors_var} %}}{inner_html}{{% endif %}}" if hide_if_empty else inner_html
+
+        inner_html = f"""
+        {title_html}
         <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
           <thead><tr>{th_row}</tr></thead>
           <tbody>
-            {{% for it in items %}}
+            {{% for it in {items_var} %}}
             <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
             {{% endfor %}}
           </tbody>
         </table>
         """
+        return f"{{% if {items_var} %}}{inner_html}{{% endif %}}" if hide_if_empty else inner_html
 
     if btype == "totals_box":
         wpct = float(blk.get("widthPct") or 100)
