@@ -98,3 +98,13 @@ def test_template_studio_lifecycle_and_html_preview():
         )
         assert prev2.status_code == 200
         assert "Sign here" in prev2.json()["html"]
+
+        # 7. Non-quotation template (BOQ with floor_items) must render without dict.items collision
+        boq_res = client.get("/admin/studio/BOQ")
+        assert boq_res.status_code == 200
+        boq_prev = client.post(
+            "/admin/studio/BOQ/preview",
+            json={"engine": "html_preview", "layout_spec": boq_res.json()["layout_spec"]},
+        )
+        assert boq_prev.status_code == 200
+        assert "Deep Recessed Architectural Downlight" in boq_prev.json()["html"]

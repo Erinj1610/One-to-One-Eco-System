@@ -213,6 +213,7 @@ def build_template_context(
         for ar_obj in fl_obj["areas_map"].values():
             areas.append({
                 "name": ar_obj["name"],
+                "line_items": ar_obj["items"],
                 "items": ar_obj["items"],
                 "total_num": ar_obj["total_num"],
                 "total": _fmt_zar(ar_obj["total_num"]),
@@ -749,7 +750,7 @@ DETAILED_LINE_ITEMS_STARTER_HTML = """<!DOCTYPE html>
       </thead>
       <tbody>
         {% for area in floor.areas %}
-          {% for it in area.items %}
+          {% for it in area.line_items %}
           <tr>
             <td><strong>{{ it.planCode or '-' }}</strong></td>
             <td style="font-family: monospace; font-size: 8pt;">{{ it.oneOneCode or '-' }}</td>

@@ -234,7 +234,7 @@ def _cell_expr_for_col(col: Dict[str, Any], grouping: str) -> str:
         if key == "total":
             return "{{ area.total }}"
         if key == "qty":
-            return "{{ area.items | length }}"
+            return "{{ area.line_items | length }}"
         return "{{ area.name }}"
 
     mapping = {
@@ -422,7 +422,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
                 <thead><tr>{th_row}</tr></thead>
                 <tbody>
                   {{% for area in floor.areas %}}
-                    {{% for it in area.items %}}
+                    {{% for it in area.line_items %}}
                     <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
                     {{% endfor %}}
                   {{% endfor %}}
