@@ -8,6 +8,7 @@ import { auth } from '../../firebase';
 import LayoutBuilderPane from './LayoutBuilderPane';
 
 const STUDIO_DOC_TYPES = [
+  { id: 'DESIGN_FEE_PROPOSAL', label: 'Design Fee Proposal' },
   { id: 'QUOTATION', label: 'Summarized Quotation' },
   { id: 'BOQ', label: 'Bill of Quantity (BOQ)' },
   { id: 'DEPOSIT_INVOICE', label: 'Deposit Invoice' },
@@ -491,50 +492,21 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
           </select>
         </div>
 
-        {/* Live Engine Toggle + Save / Publish */}
+        {/* Live Engine Badge + Save / Publish */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <div
+          <span
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: '#f1f5f9',
-              padding: '3px',
-              borderRadius: '8px',
-              border: '1px solid #e2e8f0',
+              padding: '4px 10px',
+              borderRadius: '6px',
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              color: '#1d4ed8',
               fontSize: '11.5px',
+              fontWeight: 700,
             }}
           >
-            <button
-              type="button"
-              onClick={() => handleEngineToggle('jasper')}
-              style={{
-                padding: '5px 10px',
-                borderRadius: '6px',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: engine === 'jasper' ? 700 : 500,
-                background: engine === 'jasper' ? '#0f172a' : 'transparent',
-                color: engine === 'jasper' ? '#ffffff' : '#475569',
-              }}
-            >
-              Jasper (Default)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleEngineToggle('weasyprint')}
-              style={{
-                padding: '5px 10px',
-                borderRadius: '6px',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: engine === 'weasyprint' ? 700 : 500,
-                background: engine === 'weasyprint' ? '#2563eb' : 'transparent',
-                color: engine === 'weasyprint' ? '#ffffff' : '#475569',
-              }}
-            >
-              HTML Studio Live
-            </button>
-          </div>
+            Active Portal Engine: Template Studio PDF
+          </span>
 
           <button
             type="button"
@@ -815,8 +787,7 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
           >
             <div style={{ display: 'flex', gap: '6px' }}>
               {[
-                { id: 'weasy', label: 'WeasyPrint PDF', icon: FileText },
-                { id: 'compare', label: 'Side-by-Side vs Jasper', icon: Columns2 },
+                { id: 'weasy', label: 'PDF Preview', icon: FileText },
                 { id: 'html', label: 'HTML View', icon: Eye },
               ].map((m) => {
                 const Icon = m.icon;

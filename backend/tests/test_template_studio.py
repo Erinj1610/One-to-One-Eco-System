@@ -21,12 +21,12 @@ app.include_router(admin_router, prefix="/admin")
 
 def test_template_studio_lifecycle_and_html_preview():
     with TestClient(app) as client:
-        # 1. Default studio state keeps Jasper active until opted in
+        # 1. Default studio state uses weasyprint across the portal
         res = client.get("/admin/studio/QUOTATION")
         assert res.status_code == 200
         body = res.json()
         assert body["doc_type"] == "QUOTATION"
-        assert body["engine"] == "jasper"
+        assert body["engine"] == "weasyprint"
         assert "floors" in body["starter_html"]
 
         # 2. Preview HTML with multi-floor sample data + custom studio settings
@@ -138,3 +138,21 @@ def test_template_studio_lifecycle_and_html_preview():
         tpl_get = client.get(f"/admin/studio/{new_id}")
         assert tpl_get.status_code == 200
         assert tpl_get.json()["layout_spec"]["page"]["orientation"] == "landscape"
+
+        # 9. Design Fee Proposal renders with Design Fee variables
+        df_res = client.get("/admin/studio/DESIGN_FEE_PROPOSAL")
+        assert df_res.status_code == 200
+        df_prev = client.post(
+            "/admin/studio/DESIGN_FEE_PROPOSAL/preview",
+            json={"engine": "html_preview", "layout_spec": df_res.json()["layout_spec"]},
+        )
+        assert df_prev.status_code == 200
+        assert "Concept Design Fee" in df_prev.json()["html"]
+
+        # 10. Clean XLSX export via /admin/generate/BOQ?format=xlsx
+        xlsx_res = client.post(
+            "/admin/generate/BOQ?format=xlsx",
+            json={"ORDER_NAME": "Test Order", "items": [{"qty": 2, "description": "Downlight", "retail": 100, "totalRetail": 200}]},
+        )
+        assert xlsx_res.status_code == 200
+        assert xlsx_res.headers.get("X-Engine") == "Studio-XLSX"

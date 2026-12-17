@@ -14,106 +14,62 @@ from routes.admin import (
 
 router = APIRouter()
 
+def _render_studio_pdf_for_doc(doc_type: str, data: dict, db: Session) -> str:
+    """Renders a document PDF via Template Studio (WeasyPrint + Jinja2)."""
+    from services.weasy_engine import render_weasy_pdf
+    from services.weasy_layout_compiler import compile_layout_to_jinja, get_default_layout_for_doc
+
+    norm = (doc_type or "QUOTATION").upper().strip()
+    studio_cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == norm).first()
+    studio_json = (studio_cfg.config_json or {}) if studio_cfg else {}
+
+    html_tpl = studio_cfg.html_content if studio_cfg and studio_cfg.html_content else None
+    if not html_tpl:
+        layout_spec = studio_json.get("layout_spec") or get_default_layout_for_doc(norm)
+        html_tpl = compile_layout_to_jinja(layout_spec, norm)
+
+    return render_weasy_pdf(
+        html_tpl,
+        norm,
+        data,
+        studio_settings=studio_json.get("studio_settings"),
+    )
+
+
 @router.post("/generate/{doc_type}")
 def generate_document(doc_type: str, page: int = None, format: str = 'pdf', is_save_action: bool = False, data: dict = Body(...), db: Session = Depends(get_db)):
     """
-    Dual-engine Document Generator:
-    1. First tries authentic Jaspersoft Reports engine (.jrxml) for high-performance pixel-perfect PDFs.
-    2. Falls back cleanly to Google Sheets engine if no Jasper template exists or on failure.
+    Unified Template Studio Document Generator (WeasyPrint PDF + openpyxl XLSX).
     """
-    print(f"DEBUG: Generating {doc_type} (tokens={list(data.keys())}, is_save={is_save_action})")
+    norm = (doc_type or "QUOTATION").upper().strip()
+    print(f"DEBUG: Generating {norm} (format={format}, is_save={is_save_action})")
 
-    # Opt-in WeasyPrint HTML Studio engine (only when explicitly enabled per document type)
-    if format == 'pdf':
-        studio_cfg = db.query(TemplateConfig).filter(
-            TemplateConfig.template_key == doc_type.upper().strip()
-        ).first()
-        studio_json = (studio_cfg.config_json or {}) if studio_cfg else {}
-        if studio_json.get("engine") == "weasyprint":
-            try:
-                from services.weasy_engine import get_starter_template, render_weasy_pdf
-                html_tpl = studio_cfg.html_content or get_starter_template(doc_type)
-                weasy_pdf = render_weasy_pdf(
-                    html_tpl,
-                    doc_type,
-                    data,
-                    studio_settings=studio_json.get("studio_settings"),
-                )
-                if weasy_pdf and os.path.exists(weasy_pdf):
-                    print(f"SUCCESS: Rendered {doc_type} via WeasyPrint Studio Engine!")
-                    return FileResponse(
-                        weasy_pdf,
-                        media_type='application/pdf',
-                        filename=f"Proposal_{doc_type.lower()}.pdf",
-                        headers={"X-Engine": "WeasyPrint-Studio"}
-                    )
-            except Exception as weasy_err:
-                print(f"WARN: WeasyPrint Studio failed for {doc_type}, falling back to Jasper: {weasy_err}")
-
-    # Try Jasper Engine First (Default)
-    jasper_pdf = render_jasper_document_for_order(doc_type, data)
-    if jasper_pdf and os.path.exists(jasper_pdf):
-        print(f"SUCCESS: Rendered {doc_type} via JasperReports Engine!")
-        return FileResponse(
-            jasper_pdf,
-            media_type='application/pdf',
-            filename=f"Proposal_{doc_type.lower()}.pdf",
-            headers={"X-Engine": "JasperReports-7"}
-        )
-    
-    # 1. Determine specific template key based on document type
-    target_key = "MASTER_DESIGN_FEE_SHEET" if doc_type == "DESIGN_FEE_PROPOSAL" else "MASTER_ORDERS_SHEET"
-    
-    specific_config = db.query(TemplateConfig).filter(TemplateConfig.template_key == target_key).first()
-    master_gsheet_url = (specific_config.config_json or {}).get("url", "").strip() if specific_config else ""
-    
-    # Fallback to general MASTER_GOOGLE_SHEET if specific key is empty
-    if not master_gsheet_url:
-        fallback_config = db.query(TemplateConfig).filter(TemplateConfig.template_key == "MASTER_GOOGLE_SHEET").first()
-        master_gsheet_url = (fallback_config.config_json or {}).get("url", "").strip() if fallback_config else ""
-
-    if not master_gsheet_url:
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Master Google Sheet URL for {target_key} is missing. Please set your live Google Sheet links under Settings > Templates."
-        )
-
-    # Resolve custom configured Google Sheet tab name for this specific document type
-    doc_config = db.query(TemplateConfig).filter(
-        or_(
-            TemplateConfig.template_key == doc_type,
-            TemplateConfig.template_key == doc_type.upper(),
-            TemplateConfig.template_key == doc_type.lower()
-        )
-    ).first()
-    configured_tab_name = ""
-    if doc_config and doc_config.config_json:
-        configured_tab_name = str(doc_config.config_json.get("excel_tab_name") or doc_config.config_json.get("tab_name") or "").strip()
-    
-    effective_sheet_name = configured_tab_name or doc_type
-
-    service_account_config = db.query(TemplateConfig).filter(TemplateConfig.template_key == "GOOGLE_SERVICE_ACCOUNT_JSON").first()
-    credentials_json = (service_account_config.config_json or {}) if service_account_config else None
+    if format == 'xlsx':
+        try:
+            from services.weasy_engine import render_studio_xlsx
+            studio_cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == norm).first()
+            studio_json = (studio_cfg.config_json or {}) if studio_cfg else {}
+            xlsx_path = render_studio_xlsx(norm, data, studio_settings=studio_json.get("studio_settings"))
+            return FileResponse(
+                xlsx_path,
+                media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                filename=f"{norm.lower()}.xlsx",
+                headers={"X-Engine": "Studio-XLSX"}
+            )
+        except Exception as xlsx_err:
+            raise HTTPException(status_code=500, detail=f"Excel export error: {xlsx_err}")
 
     try:
-        from services.google_doc_engine import merge_google_sheet
-        pdf_path, sheet_id, sheet_url = merge_google_sheet(
-            template_source=master_gsheet_url,
-            tokens=data,
-            sheet_name=effective_sheet_name,
-            output_pdf_name=f"{doc_type.lower()}.pdf",
-            credentials_json=credentials_json,
-            is_save_action=is_save_action
-        )
+        weasy_pdf = _render_studio_pdf_for_doc(norm, data, db)
         return FileResponse(
-            pdf_path,
+            weasy_pdf,
             media_type='application/pdf',
-            filename=f"Proposal_{doc_type.lower()}.pdf",
-            headers={"X-Google-Sheet-Url": sheet_url or ""}
+            filename=f"Proposal_{norm.lower()}.pdf",
+            headers={"X-Engine": "WeasyPrint-Studio"}
         )
-    except Exception as gsheet_err:
-        print(f"Master Google Sheet Merge Error: {gsheet_err}")
-        raise HTTPException(status_code=500, detail=f"Google Sheets PDF Generation Error: {gsheet_err}")
+    except Exception as weasy_err:
+        print(f"ERROR: WeasyPrint Studio failed for {norm}: {weasy_err}")
+        raise HTTPException(status_code=500, detail=f"Template Studio PDF Error: {weasy_err}")
 
 
 @router.post("/generate-batch")
@@ -179,43 +135,12 @@ def generate_batch_documents(request_body: dict = Body(...), db: Session = Depen
             print(f"Notice during batch folder pre-resolution: {pre_err}")
 
     for dt in doc_types:
-        target_key = "MASTER_DESIGN_FEE_SHEET" if dt == "DESIGN_FEE_PROPOSAL" else "MASTER_ORDERS_SHEET"
-        specific_config = db.query(TemplateConfig).filter(TemplateConfig.template_key == target_key).first()
-        master_gsheet_url = (specific_config.config_json or {}).get("url", "").strip() if specific_config else ""
-        if not master_gsheet_url:
-            fallback_config = db.query(TemplateConfig).filter(TemplateConfig.template_key == "MASTER_GOOGLE_SHEET").first()
-            master_gsheet_url = (fallback_config.config_json or {}).get("url", "").strip() if fallback_config else ""
-
-        if not master_gsheet_url:
-            continue
-
-        doc_config = db.query(TemplateConfig).filter(
-            or_(
-                TemplateConfig.template_key == dt,
-                TemplateConfig.template_key == dt.upper(),
-                TemplateConfig.template_key == dt.lower()
-            )
-        ).first()
-        configured_tab_name = ""
-        if doc_config and doc_config.config_json:
-            configured_tab_name = str(doc_config.config_json.get("excel_tab_name") or doc_config.config_json.get("tab_name") or "").strip()
-        effective_sheet_name = configured_tab_name or dt
-
         try:
-            pdf_p, _, _ = merge_google_sheet(
-                template_source=master_gsheet_url,
-                tokens=data,
-                sheet_name=effective_sheet_name,
-                output_pdf_name=f"{dt.lower()}.pdf",
-                credentials_json=credentials_json,
-                is_save_action=is_save_action,
-                target_folder_id=pre_resolved_order_folder_id,
-                folder_cache=batch_folder_cache
-            )
+            pdf_p = _render_studio_pdf_for_doc(dt, data, db)
             if pdf_p and os.path.exists(pdf_p):
                 generated_pdf_paths.append(pdf_p)
         except Exception as err:
-            print(f"Error generating {dt} for batch PDF: {err}")
+            print(f"Error generating {dt} for batch PDF via Template Studio: {err}")
 
     if not generated_pdf_paths:
         raise HTTPException(status_code=500, detail="Failed to generate any of the selected document PDFs.")

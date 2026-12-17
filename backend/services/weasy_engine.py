@@ -150,6 +150,8 @@ def build_template_context(
         inv_title = "Delivery Note"
     elif norm_doc == "PROGRESS_STATEMENT":
         inv_title = "Progress Statement"
+    elif norm_doc == "DESIGN_FEE_PROPOSAL":
+        inv_title = "Design Fee Proposal"
 
     raw_items = data.get("items") or []
     items: List[Dict[str, Any]] = []
@@ -302,6 +304,21 @@ def build_template_context(
         "TotalPaid": str(data.get("TOTAL_PAID") or "R 0.00"),
         "BalanceOutstanding": str(data.get("BALANCE_OUTSTANDING") or "R 0.00"),
         "TotalWattage": str(data.get("TOTAL_WATTAGE") or "0W"),
+        # Design Fee Proposal variables
+        "ProposalNumber": str(data.get("PROPOSAL_NUMBER") or data.get("DOCUMENT_NUMBER") or ""),
+        "LivingArea": str(data.get("LIVING_AREA") or "0"),
+        "LandscapeArea": str(data.get("LANDSCAPE_AREA") or "0"),
+        "ConceptCost": str(data.get("CONCEPT_COST") or "R 0.00"),
+        "SchematicCost": str(data.get("SCHEMATIC_COST") or "R 0.00"),
+        "FinalCost": str(data.get("FINAL_COST") or "R 0.00"),
+        "DepositRequired": str(data.get("DEPOSIT_REQUIRED") or data.get("DEPOSIT") or "R 0.00"),
+        "ArchCost": str(data.get("ARCH_COST") or "R 0.00"),
+        "SiteSupportCost": str(data.get("SITE_SUPPORT_COST") or "R 0.00"),
+        "CommissioningCost": str(data.get("COMMISSIONING_COST") or "R 0.00"),
+        "DesignNet": str(data.get("DESIGN_NET") or data.get("SUBTOTAL") or "R 0.00"),
+        "GrandTotal": str(data.get("GRAND_TOTAL") or data.get("TOTAL_RETAIL") or "R 0.00"),
+        "GrandTotalUsd": str(data.get("GRAND_TOTAL_USD") or "$0.00"),
+        "UsdRate": str(data.get("USD_RATE") or ""),
         "items": items,
         "regular_items": regular_items,
         "credit_items": credit_items,
@@ -355,6 +372,91 @@ def render_weasy_pdf(
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     HTML(string=rendered_html, base_url=base_dir).write_pdf(output_pdf_path)
     return output_pdf_path
+
+
+def render_studio_xlsx(
+    doc_type: str,
+    data: Dict[str, Any],
+    studio_settings: Optional[Dict[str, Any]] = None,
+    output_xlsx_path: Optional[str] = None,
+) -> str:
+    """Exports any document payload cleanly to an openpyxl .xlsx workbook."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    ctx = build_template_context(doc_type, data, studio_settings)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = (ctx["InvoiceTitle"] or doc_type)[:31]
+
+    header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True, size=10)
+    bold_font = Font(bold=True, size=10)
+
+    ws.append([ctx["InvoiceTitle"], "", f"Project: {ctx['OrderName']}", "", f"Date: {ctx['ReportDate']}"])
+    ws.append([f"Rep: {ctx['OneOneRep']}", f"Mobile: {ctx['PmPhone']}", f"Email: {ctx['PmEmail']}", f"Client: {ctx['ClientCompany'] or ctx['ClientContact']}"])
+    ws.append([])
+
+    norm = (doc_type or "").upper().strip()
+    if norm == "QUOTATION":
+        headers = ["Floor", "Area", "Area Total"]
+        ws.append(headers)
+        for cell in ws[ws.max_row]:
+            cell.fill = header_fill
+            cell.font = header_font
+        for fl in ctx["floors"]:
+            for ar in fl["areas"]:
+                ws.append([fl["name"], ar["name"], ar["total"]])
+            ws.append([f"{fl['name']} Subtotal", "", fl["subtotal"]])
+            for cell in ws[ws.max_row]:
+                cell.font = bold_font
+    else:
+        headers = ["Qty", "Made Code", "Plan Code", "Description", "Floor", "Area", "Material/Colour", "Lead Time", "Class", "Unit Price", "Total"]
+        ws.append(headers)
+        for cell in ws[ws.max_row]:
+            cell.fill = header_fill
+            cell.font = header_font
+        for it in ctx["regular_items"]:
+            if it.get("isSpacer"):
+                continue
+            ws.append([
+                it["qty"], it["oneOneCode"], it["planCode"], it["description"],
+                it["floor"], it["area"], it["material"], it["eta"],
+                it["itemClass"], it["retail"], it["totalRetail"],
+            ])
+        if ctx["credit_items"]:
+            ws.append([])
+            ws.append(["Credits / Deductions"])
+            for cell in ws[ws.max_row]:
+                cell.font = bold_font
+            for it in ctx["credit_items"]:
+                ws.append([
+                    it["qty"], it["oneOneCode"], it["planCode"], it["description"],
+                    it["floor"], it["area"], it["material"], it["eta"],
+                    it["itemClass"], it["retail"], it["totalRetail"],
+                ])
+
+    ws.append([])
+    ws.append(["Subtotal (Excl. VAT)", ctx["Subtotal"]])
+    if ctx["DiscountNum"] != 0:
+        ws.append([f"Discount ({ctx['DiscountPercent']})", ctx["DiscountAmount"]])
+    ws.append([f"VAT ({ctx['VatPercent']})", ctx["VatAmount"]])
+    ws.append(["TOTAL (Incl. VAT)", ctx["TotalRetail"]])
+    for cell in ws[ws.max_row]:
+        cell.font = bold_font
+    ws.append([f"Deposit ({ctx['DepositPercent']})", ctx["DepositAmount"]])
+
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=10)
+        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 3, 10), 48)
+        for c in col:
+            c.alignment = Alignment(vertical="top", wrap_text=True)
+
+    if not output_xlsx_path:
+        fd, output_xlsx_path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+    wb.save(output_xlsx_path)
+    return output_xlsx_path
 
 
 # ==============================================================================

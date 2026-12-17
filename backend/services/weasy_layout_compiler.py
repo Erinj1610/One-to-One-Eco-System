@@ -258,6 +258,64 @@ def get_default_layout_for_doc(doc_type: str) -> Dict[str, Any]:
                 ],
             },
         )
+    elif norm == "DESIGN_FEE_PROPOSAL":
+        # Replace items_table with Areas summary + Design Fee Breakdown totals
+        new_rows = []
+        for row in spec["rows"]:
+            if row["id"] == "sec-table":
+                new_rows.append({
+                    "id": "sec-df-areas",
+                    "cols": 1,
+                    "colWidths": [100],
+                    "marginBottomPt": 10,
+                    "breakInsideAvoid": True,
+                    "blocks": [
+                        {
+                            "id": "blk-df-areas",
+                            "col": 0,
+                            "type": "text_block",
+                            "title": "Project Areas & Scope",
+                            "body": "<strong>Living Area:</strong> {{ LivingArea }} m² &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Landscape Area:</strong> {{ LandscapeArea }} m²\n<strong>Proposal #:</strong> {{ ProposalNumber or DocumentNumber }}",
+                            "align": "left",
+                            "fontSizePt": 9,
+                            "textColor": "#0f172a",
+                            "bgColor": "#f8fafc",
+                            "bordered": True,
+                        }
+                    ],
+                })
+            elif row["id"] == "sec-totals":
+                new_rows.append({
+                    "id": "sec-df-totals",
+                    "cols": 1,
+                    "colWidths": [100],
+                    "marginBottomPt": 10,
+                    "breakInsideAvoid": True,
+                    "blocks": [
+                        {
+                            "id": "blk-df-totals",
+                            "col": 0,
+                            "type": "totals_box",
+                            "widthPct": 100,
+                            "align": "right",
+                            "fontSizePt": 9,
+                            "rows": [
+                                {"label": "Concept Design Fee :", "value": "{{ ConceptCost }}", "style": "normal"},
+                                {"label": "Schematic Design Fee :", "value": "{{ SchematicCost }}", "style": "normal"},
+                                {"label": "Final Documentation Fee :", "value": "{{ FinalCost }}", "style": "normal"},
+                                {"label": "Architectural Coordination :", "value": "{{ ArchCost }}", "style": "normal"},
+                                {"label": "Site Support :", "value": "{{ SiteSupportCost }}", "style": "normal"},
+                                {"label": "Commissioning :", "value": "{{ CommissioningCost }}", "style": "normal"},
+                                {"label": "Net Design Fee :", "value": "{{ DesignNet }}", "style": "normal"},
+                                {"label": "GRAND TOTAL (Incl. VAT) :", "value": "{{ GrandTotal }}", "style": "grand"},
+                                {"label": "DEPOSIT REQUIRED :", "value": "{{ DepositRequired }}", "style": "highlight"},
+                            ],
+                        }
+                    ],
+                })
+            else:
+                new_rows.append(row)
+        spec["rows"] = new_rows
     elif norm != "QUOTATION":
         for row in spec["rows"]:
             for blk in row["blocks"]:

@@ -303,7 +303,7 @@ def get_studio_template(doc_type: str, db: Session = Depends(get_db)):
 
     return {
         "doc_type": norm,
-        "engine": cjson.get("engine", "jasper"),
+        "engine": "weasyprint",
         "published_html": published_html,
         "draft_html": draft_html,
         "starter_html": starter,
