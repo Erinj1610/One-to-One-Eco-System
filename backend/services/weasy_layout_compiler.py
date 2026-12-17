@@ -712,9 +712,10 @@ body {{
 .doc-subtitle {{ font-size: 10.5pt; font-weight: 500; color: #334155; margin: 0 0 4pt 0; }}
 .doc-meta {{ font-size: 8.5pt; color: #475569; }}
 .floor-block {{ margin-bottom: 10pt; }}
-.floor-heading {{ font-size: 10pt; font-weight: 700; color: {{{{ s.accent_color }}}}; padding: 4pt 0 3pt 0; text-transform: uppercase; letter-spacing: 0.03em; }}
+.floor-heading {{ font-size: 10pt; font-weight: 700; color: {{{{ s.accent_color }}}}; padding: 4pt 0 3pt 0; text-transform: uppercase; letter-spacing: 0.03em; break-after: avoid; page-break-after: avoid; }}
 table.dyn-grid {{ width: 100%; table-layout: fixed; }}
 table.dyn-grid thead {{ display: table-header-group; }}
+table.dyn-grid tr, table.totals tr {{ break-inside: avoid; page-break-inside: avoid; }}
 table.dyn-grid tr.subtotal-row td {{ font-weight: 700; background: #f8fafc; border-top: 0.8pt solid #94a3b8; border-bottom: 0.8pt solid {{{{ s.accent_color }}}}; }}
 .badge-tbc {{ display: inline-block; font-size: 7pt; font-weight: 700; padding: 1pt 4pt; border-radius: 2pt; background: #fef3c7; color: #92400e; border: 0.5pt solid #f59e0b; margin-left: 4pt; }}
 .badge-others {{ display: inline-block; font-size: 7pt; font-weight: 700; padding: 1pt 4pt; border-radius: 2pt; background: #e0f2fe; color: #075985; border: 0.5pt solid #38bdf8; margin-left: 4pt; }}

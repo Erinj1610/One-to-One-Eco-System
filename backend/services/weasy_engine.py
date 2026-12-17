@@ -480,6 +480,11 @@ table.grid thead {
   display: table-header-group;
 }
 
+table.grid tr, table.totals tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 table.grid th {
   background: {{ s.accent_color }};
   color: #ffffff;
