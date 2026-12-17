@@ -1350,9 +1350,44 @@ export default function LayoutBuilderPane({
 
                                     {/* Table Columns Designer with explicit Cell Variable */}
                                     <div style={{ background: '#f8fafc', padding: '6px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                                      <div style={{ fontWeight: 700, fontSize: '10.5px', marginBottom: '5px', color: '#0f172a' }}>
-                                        Columns (Header Label | Cell Variable/Text | Width % | Align)
-                                      </div>
+                                      {(() => {
+                                        const colsList = blk.columns || [];
+                                        const sumPct = Math.round(colsList.reduce((acc, c) => acc + Number(c.widthPct || 0), 0));
+                                        const isExact = sumPct === 100;
+                                        return (
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px', gap: '6px', flexWrap: 'wrap' }}>
+                                            <span style={{ fontWeight: 700, fontSize: '10.5px', color: '#0f172a' }}>
+                                              Columns (Header | Cell Variable | Width % | Align)
+                                            </span>
+                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                              <span style={{ fontSize: '10.5px', fontWeight: 700, color: isExact ? '#16a34a' : '#dc2626' }}>
+                                                Total: {sumPct}%
+                                              </span>
+                                              {!isExact && colsList.length > 0 && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const denom = sumPct || 100;
+                                                    let running = 0;
+                                                    const normalized = colsList.map((c, idx) => {
+                                                      if (idx === colsList.length - 1) {
+                                                        return { ...c, widthPct: Math.max(1, 100 - running) };
+                                                      }
+                                                      const w = Math.max(1, Math.round((Number(c.widthPct || 0) / denom) * 100));
+                                                      running += w;
+                                                      return { ...c, widthPct: w };
+                                                    });
+                                                    updateBlock(secIdx, blk.id, { columns: normalized });
+                                                  }}
+                                                  style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '4px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
+                                                >
+                                                  Fit 100%
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+                                        );
+                                      })()}
                                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                         {(blk.columns || []).map((col, ci) => {
                                           const defaultExpr =

@@ -433,17 +433,21 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
 
         ths = []
         tds = []
-        for c in cols:
-            w = c.get("widthPct")
-            w_css = f"width: {w}%;" if w else ""
+        raw_widths = [float(c.get("widthPct") or 10) for c in cols]
+        total_w = sum(raw_widths) or 100.0
+        h_pad = 3 if len(cols) >= 7 else 5
+
+        for idx_c, c in enumerate(cols):
+            w_norm = round((raw_widths[idx_c] / total_w) * 100.0, 2)
+            w_css = f"width: {w_norm}%;"
             calign = c.get("align", "left")
             label_tpl = _safe_tpl(c.get("label") or c.get("key") or "", "")
             ths.append(
-                f'<th style="background: {h_bg}; color: {h_tx}; text-align: {calign}; padding: {pad}pt 5pt; {w_css} border: 0.6pt solid {h_bg}; font-size: {fsize}pt; white-space: nowrap;">{label_tpl}</th>'
+                f'<th style="background: {h_bg}; color: {h_tx}; text-align: {calign}; padding: {pad}pt {h_pad}pt; {w_css} border: 0.6pt solid {h_bg}; font-size: {fsize}pt; overflow-wrap: break-word; word-wrap: break-word;">{label_tpl}</th>'
             )
             expr = _cell_expr_for_col(c, grouping)
             tds.append(
-                f'<td style="text-align: {calign}; padding: {pad}pt 5pt; {td_border} font-size: {fsize}pt; vertical-align: top;">{expr}</td>'
+                f'<td style="text-align: {calign}; padding: {pad}pt {h_pad}pt; {td_border} font-size: {fsize}pt; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word;">{expr}</td>'
             )
         th_row = "".join(ths)
         td_row = "".join(tds)
@@ -494,18 +498,13 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         items_var = "regular_items" if data_source == "regular" else "items"
 
         if grouping == "boq_grouped":
-            col_count = max(1, len(cols))
             inner_html = f"""
             {title_html}
-            <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
+            <table class="dyn-grid" style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 6pt;">
               <thead><tr>{th_row}</tr></thead>
               <tbody>
-                {{% for it in {items_var} %}}
-                  {{% if it.isSpacer %}}
-                  <tr style="background: #e2e8f0; height: 6pt;"><td colspan="{col_count}" style="padding: 2pt;"></td></tr>
-                  {{% else %}}
-                  <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
-                  {{% endif %}}
+                {{% for it in {items_var} | rejectattr('isSpacer') %}}
+                  <tr style="{{% if loop.nextitem is defined and loop.nextitem.planCode != it.planCode %}}border-bottom: 1.2pt solid #64748b;{{% endif %}} {{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
                 {{% endfor %}}
               </tbody>
             </table>
@@ -714,6 +713,7 @@ body {{
 .doc-meta {{ font-size: 8.5pt; color: #475569; }}
 .floor-block {{ margin-bottom: 10pt; }}
 .floor-heading {{ font-size: 10pt; font-weight: 700; color: {{{{ s.accent_color }}}}; padding: 4pt 0 3pt 0; text-transform: uppercase; letter-spacing: 0.03em; }}
+table.dyn-grid {{ width: 100%; table-layout: fixed; }}
 table.dyn-grid thead {{ display: table-header-group; }}
 table.dyn-grid tr.subtotal-row td {{ font-weight: 700; background: #f8fafc; border-top: 0.8pt solid #94a3b8; border-bottom: 0.8pt solid {{{{ s.accent_color }}}}; }}
 .badge-tbc {{ display: inline-block; font-size: 7pt; font-weight: 700; padding: 1pt 4pt; border-radius: 2pt; background: #fef3c7; color: #92400e; border: 0.5pt solid #f59e0b; margin-left: 4pt; }}
