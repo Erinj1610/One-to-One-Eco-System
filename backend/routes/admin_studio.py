@@ -52,6 +52,7 @@ def _build_order_payload(db: Session, order_id: Optional[int] = None) -> Dict[st
         raw_items = (
             db.query(OrderItem)
             .filter(or_(OrderItem.order_id == str(order.id), OrderItem.order_id == (order.po_number or "")))
+            .order_by(OrderItem.sort_order.asc(), OrderItem.id.asc())
             .all()
         )
 
@@ -61,23 +62,31 @@ def _build_order_payload(db: Session, order_id: Optional[int] = None) -> Dict[st
             qty = float(it.qty or 0)
             retail = float(it.unit_retail or 0)
             line_tot = qty * retail
-            is_cred = bool(getattr(it, "is_credit", False) or qty < 0 or retail < 0 or line_tot < 0)
-            subtotal += line_tot
+            is_spacer = bool(
+                (it.type or "").upper().strip() == "SPACER"
+                or (not (it.description or "").strip() and not (it.one_one_code or it.code or "").strip() and qty == 0)
+            )
+            is_cred = bool(not is_spacer and (getattr(it, "is_credit", False) or qty < 0 or retail < 0 or line_tot < 0))
+            if not is_spacer:
+                subtotal += line_tot
             items_payload.append({
                 "qty": qty,
                 "planCode": it.type or "",
                 "oneOneCode": it.one_one_code or it.code or "",
                 "code": it.code or it.one_one_code or "",
                 "description": it.description or "",
-                "floor": it.floor or "General",
-                "area": it.area or "All Areas",
+                "floor": it.floor or "",
+                "area": it.area or "",
                 "dimming": it.dimming or "-",
                 "brand": it.brand or "",
+                "material": getattr(it, "material_colour", None) or "",
+                "itemClass": getattr(it, "item_class", None) or "Standard",
                 "retail": retail,
                 "totalRetail": line_tot,
                 "isCredit": is_cred,
+                "isSpacer": is_spacer,
                 "stockStatus": it.stock_status or "",
-                "eta": it.eta or "",
+                "eta": it.eta or getattr(it, "lead_time", None) or "",
             })
 
         discount_pct = float(order.discount or 0.0)
@@ -180,6 +189,103 @@ def list_sample_orders_for_studio(limit: int = 30, db: Session = Depends(get_db)
         }
         for o in orders
     ]
+
+
+@router.get("/studio/snippets/list")
+def list_studio_snippets(db: Session = Depends(get_db)):
+    cfg = _get_or_init_config(db, "STUDIO_SNIPPETS")
+    cjson = dict(cfg.config_json or {})
+    return {"snippets": cjson.get("snippets") or []}
+
+
+@router.post("/studio/snippets/save")
+def save_studio_snippet(payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    name = str(payload.get("name") or "").strip()
+    kind = (payload.get("kind") or "section").lower().strip()
+    item = payload.get("item")
+    if not name or not isinstance(item, dict):
+        raise HTTPException(status_code=400, detail="name and item are required")
+
+    cfg = _get_or_init_config(db, "STUDIO_SNIPPETS")
+    cjson = dict(cfg.config_json or {})
+    snippets = list(cjson.get("snippets") or [])
+    snippets.insert(0, {
+        "id": uuid.uuid4().hex[:8],
+        "name": name,
+        "kind": kind,
+        "item": copy.deepcopy(item),
+        "created_at": datetime.datetime.utcnow().isoformat() + "Z",
+    })
+    cjson["snippets"] = snippets[:50]
+    cfg.config_json = cjson
+    flag_modified(cfg, "config_json")
+    db.commit()
+    return {"status": "ok", "snippets": cjson["snippets"]}
+
+
+@router.delete("/studio/snippets/{snippet_id}")
+def delete_studio_snippet(snippet_id: str, db: Session = Depends(get_db)):
+    cfg = _get_or_init_config(db, "STUDIO_SNIPPETS")
+    cjson = dict(cfg.config_json or {})
+    snippets = [s for s in (cjson.get("snippets") or []) if s.get("id") != snippet_id]
+    cjson["snippets"] = snippets
+    cfg.config_json = cjson
+    flag_modified(cfg, "config_json")
+    db.commit()
+    return {"status": "ok", "snippets": snippets}
+
+
+@router.get("/studio/templates/list")
+def list_studio_templates(db: Session = Depends(get_db)):
+    cfg = _get_or_init_config(db, "STUDIO_CUSTOM_TEMPLATES")
+    cjson = dict(cfg.config_json or {})
+    return {"templates": cjson.get("templates") or []}
+
+
+@router.post("/studio/templates/create")
+def create_studio_template(payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    name = str(payload.get("name") or "").strip()
+    clone_from = str(payload.get("clone_from") or "").upper().strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Template name is required")
+
+    slug = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
+    if not slug:
+        slug = uuid.uuid4().hex[:6].upper()
+    doc_id = f"CUSTOM_{slug}"
+
+    cfg_list = _get_or_init_config(db, "STUDIO_CUSTOM_TEMPLATES")
+    cjson_list = dict(cfg_list.config_json or {})
+    templates = list(cjson_list.get("templates") or [])
+    if any(t.get("id") == doc_id for t in templates):
+        doc_id = f"{doc_id}_{uuid.uuid4().hex[:4].upper()}"
+
+    templates.append({"id": doc_id, "label": name})
+    cjson_list["templates"] = templates
+    cfg_list.config_json = cjson_list
+    flag_modified(cfg_list, "config_json")
+
+    # Initialize the new template's layout_spec (cloned if requested)
+    new_cfg = _get_or_init_config(db, doc_id)
+    new_json = dict(new_cfg.config_json or {})
+    if clone_from:
+        src_cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == clone_from).first()
+        src_json = (src_cfg.config_json or {}) if src_cfg else {}
+        src_layout = src_json.get("layout_spec") or get_default_layout_for_doc(clone_from)
+        new_json["layout_spec"] = copy.deepcopy(src_layout)
+        if isinstance(src_json.get("studio_settings"), dict):
+            new_json["studio_settings"] = copy.deepcopy(src_json["studio_settings"])
+    else:
+        new_json["layout_spec"] = get_default_layout_for_doc(doc_id)
+
+    compiled = compile_layout_to_jinja(new_json["layout_spec"], doc_id)
+    new_json["draft_html"] = compiled
+    new_cfg.html_content = compiled
+    new_cfg.config_json = new_json
+    flag_modified(new_cfg, "config_json")
+    db.commit()
+
+    return {"status": "ok", "template": {"id": doc_id, "label": name}, "templates": templates}
 
 
 @router.get("/studio/{doc_type}")

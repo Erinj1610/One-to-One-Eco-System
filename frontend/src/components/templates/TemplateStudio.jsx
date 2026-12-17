@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Sparkles, Eye, Code2, History, RefreshCw, Save, CheckCircle2,
-  RotateCcw, Columns2, FileText, AlertTriangle, Copy, LayoutGrid, Wand2, Image as ImageIcon
+  RotateCcw, Columns2, FileText, AlertTriangle, Copy, LayoutGrid, Wand2, Image as ImageIcon, Plus, X
 } from 'lucide-react';
 import { API_BASE } from '../../api_config';
 import { auth } from '../../firebase';
@@ -58,6 +58,11 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
 
   const [sampleOrders, setSampleOrders] = useState([]);
   const [selectedOrderId, setSelectedOrderId] = useState('');
+  const [customTemplates, setCustomTemplates] = useState([]);
+  const [snippets, setSnippets] = useState([]);
+  const [showNewTplModal, setShowNewTplModal] = useState(false);
+  const [newTplName, setNewTplName] = useState('');
+  const [newTplCloneFrom, setNewTplCloneFrom] = useState('QUOTATION');
 
   const [editorTab, setEditorTab] = useState('layout'); // 'layout' | 'visual' | 'code' | 'history'
   const [previewMode, setPreviewMode] = useState('weasy'); // 'weasy' | 'compare' | 'html'
@@ -99,6 +104,14 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
       .then((r) => (r.ok ? r.json() : []))
       .then((rows) => setSampleOrders(Array.isArray(rows) ? rows : []))
       .catch(() => setSampleOrders([]));
+    authFetch(`${API_BASE}/admin/studio/templates/list`)
+      .then((r) => (r.ok ? r.json() : { templates: [] }))
+      .then((d) => setCustomTemplates(Array.isArray(d?.templates) ? d.templates : []))
+      .catch(() => setCustomTemplates([]));
+    authFetch(`${API_BASE}/admin/studio/snippets/list`)
+      .then((r) => (r.ok ? r.json() : { snippets: [] }))
+      .then((d) => setSnippets(Array.isArray(d?.snippets) ? d.snippets : []))
+      .catch(() => setSnippets([]));
   }, []);
 
   const loadTemplate = useCallback(async (targetDoc) => {
@@ -367,6 +380,58 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
     setHtmlCode(next);
   };
 
+  const handleSaveSnippet = async (name, kind, item) => {
+    try {
+      const res = await authFetch(`${API_BASE}/admin/studio/snippets/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, kind, item }),
+      });
+      if (!res.ok) throw new Error('Failed to save snippet');
+      const json = await res.json();
+      setSnippets(Array.isArray(json.snippets) ? json.snippets : []);
+      if (window.otoToast) window.otoToast(`Saved "${name}" to Reusable Library!`, 'success');
+    } catch (err) {
+      if (window.otoToast) window.otoToast(err.message, 'error');
+    }
+  };
+
+  const handleDeleteSnippet = async (snippetId) => {
+    try {
+      const res = await authFetch(`${API_BASE}/admin/studio/snippets/${encodeURIComponent(snippetId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error('Failed to delete snippet');
+      const json = await res.json();
+      setSnippets(Array.isArray(json.snippets) ? json.snippets : []);
+    } catch (err) {
+      if (window.otoToast) window.otoToast(err.message, 'error');
+    }
+  };
+
+  const handleCreateTemplate = async (e) => {
+    e?.preventDefault();
+    if (!newTplName.trim()) return;
+    try {
+      const res = await authFetch(`${API_BASE}/admin/studio/templates/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newTplName.trim(), clone_from: newTplCloneFrom || '' }),
+      });
+      if (!res.ok) throw new Error('Failed to create template');
+      const json = await res.json();
+      setCustomTemplates(Array.isArray(json.templates) ? json.templates : []);
+      setShowNewTplModal(false);
+      setNewTplName('');
+      if (json.template?.id) setDocType(json.template.id);
+      if (window.otoToast) window.otoToast(`Created template "${json.template?.label}"!`, 'success');
+    } catch (err) {
+      if (window.otoToast) window.otoToast(err.message, 'error');
+    }
+  };
+
+  const allDocTypes = [...STUDIO_DOC_TYPES, ...customTemplates];
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* Top Studio Control Bar */}
@@ -396,10 +461,20 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
             onChange={(e) => setDocType(e.target.value)}
             style={{ width: '210px', height: '34px', fontSize: '12.5px', fontWeight: 600 }}
           >
-            {STUDIO_DOC_TYPES.map((d) => (
+            {allDocTypes.map((d) => (
               <option key={d.id} value={d.id}>{d.label}</option>
             ))}
           </select>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setShowNewTplModal(true)}
+            style={{ height: '34px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+            title="Create a new custom document template"
+          >
+            <Plus size={13} /> New Template
+          </button>
 
           <select
             className="input"
@@ -597,8 +672,11 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
               <LayoutBuilderPane
                 layoutSpec={layoutSpec}
                 studioSettings={settings}
+                snippets={snippets}
                 onChange={handleLayoutChange}
                 onSettingsChange={setSettings}
+                onSaveSnippet={handleSaveSnippet}
+                onDeleteSnippet={handleDeleteSnippet}
                 onResetLayout={() => {
                   if (defaultLayoutSpec) {
                     setLayoutSpec(defaultLayoutSpec);
@@ -840,6 +918,85 @@ export default function TemplateStudio({ initialDocType = 'QUOTATION' }) {
           </div>
         </div>
       </div>
+
+      {showNewTplModal && (
+        <div
+          onClick={() => setShowNewTplModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1400,
+          }}
+        >
+          <form
+            onSubmit={handleCreateTemplate}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '400px',
+              maxWidth: '94vw',
+              background: '#ffffff',
+              borderRadius: '12px',
+              padding: '20px',
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.15)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>Create New Template</h3>
+              <button type="button" onClick={() => setShowNewTplModal(false)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b' }}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                Template Name
+              </label>
+              <input
+                className="input"
+                autoFocus
+                placeholder="e.g. Sub-Order Schedule or Site Handover"
+                value={newTplName}
+                onChange={(e) => setNewTplName(e.target.value)}
+                style={{ width: '100%', height: '34px', fontSize: '13px' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                Start From (Clone Layout)
+              </label>
+              <select
+                className="input"
+                value={newTplCloneFrom}
+                onChange={(e) => setNewTplCloneFrom(e.target.value)}
+                style={{ width: '100%', height: '34px', fontSize: '12.5px' }}
+              >
+                <option value="">Blank Starter</option>
+                {allDocTypes.map((d) => (
+                  <option key={d.id} value={d.id}>{d.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowNewTplModal(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={!newTplName.trim()}>
+                <Plus size={13} /> Create Template
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

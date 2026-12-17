@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   GripVertical, ArrowUp, ArrowDown, Trash2, Plus, Columns2, Columns3,
-  Square, ChevronDown, ChevronRight, RotateCcw, Copy
+  Square, ChevronDown, ChevronRight, RotateCcw, Copy, BookmarkPlus
 } from 'lucide-react';
 
 const TEMPLATE_VARS = [
@@ -248,8 +248,11 @@ function createDefaultBlock(type, col = 0) {
 export default function LayoutBuilderPane({
   layoutSpec,
   studioSettings = {},
+  snippets = [],
   onChange,
   onSettingsChange,
+  onSaveSnippet,
+  onDeleteSnippet,
   onResetLayout,
 }) {
   const [expandedBlockId, setExpandedBlockId] = useState(null);
@@ -258,6 +261,7 @@ export default function LayoutBuilderPane({
   const [addBlockTypeBySec, setAddBlockTypeBySec] = useState({});
   const [addColKeyByBlk, setAddColKeyByBlk] = useState({});
   const [selectedPreset, setSelectedPreset] = useState('client_preset');
+  const [selectedSnippetId, setSelectedSnippetId] = useState('');
   const [showVars, setShowVars] = useState(false);
   const lastFocusedRef = useRef(null);
 
@@ -408,6 +412,68 @@ export default function LayoutBuilderPane({
       )
     );
     setDragBlock(null);
+  };
+
+  const duplicateSection = (secIdx) => {
+    const src = sections[secIdx];
+    if (!src) return;
+    const cloned = {
+      ...JSON.parse(JSON.stringify(src)),
+      id: makeId('sec'),
+      blocks: (src.blocks || []).map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: makeId('blk') })),
+    };
+    const next = [...sections];
+    next.splice(secIdx + 1, 0, cloned);
+    setSections(next);
+  };
+
+  const duplicateBlock = (secIdx, blkId) => {
+    const sec = sections[secIdx];
+    const src = (sec?.blocks || []).find((b) => b.id === blkId);
+    if (!src) return;
+    const cloned = { ...JSON.parse(JSON.stringify(src)), id: makeId('blk') };
+    setSections(
+      sections.map((s, i) =>
+        i === secIdx ? { ...s, blocks: [...(s.blocks || []), cloned] } : s
+      )
+    );
+    setExpandedBlockId(cloned.id);
+  };
+
+  const moveBlockToSection = (srcSecIdx, blkId, targetSecIdx, targetColIdx = 0) => {
+    if (srcSecIdx === targetSecIdx) {
+      updateBlock(srcSecIdx, blkId, { col: targetColIdx });
+      return;
+    }
+    let movedBlk = null;
+    const stripped = sections.map((s, i) => {
+      if (i !== srcSecIdx) return s;
+      const found = (s.blocks || []).find((b) => b.id === blkId);
+      if (found) movedBlk = { ...found, col: targetColIdx };
+      return { ...s, blocks: (s.blocks || []).filter((b) => b.id !== blkId) };
+    });
+    if (!movedBlk) return;
+    setSections(
+      stripped.map((s, i) =>
+        i === targetSecIdx ? { ...s, blocks: [...(s.blocks || []), movedBlk] } : s
+      )
+    );
+  };
+
+  const insertSavedSnippet = (snippetId) => {
+    const snip = snippets.find((s) => s.id === snippetId);
+    if (!snip || !snip.item) return;
+    if (snip.kind === 'section') {
+      const cloned = {
+        ...JSON.parse(JSON.stringify(snip.item)),
+        id: makeId('sec'),
+        blocks: (snip.item.blocks || []).map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: makeId('blk') })),
+      };
+      setSections([...sections, cloned]);
+    } else {
+      const clonedBlk = { ...JSON.parse(JSON.stringify(snip.item)), id: makeId('blk'), col: 0 };
+      addNewSection(1, clonedBlk);
+    }
   };
 
   const getTotalsRows = (blk) => {
@@ -664,6 +730,23 @@ export default function LayoutBuilderPane({
                     style={{ width: '42px', height: '24px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
                     title="Bottom spacing (pt)"
                   />
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px' }} title="Duplicate Section" onClick={() => duplicateSection(secIdx)}>
+                    <Copy size={12} />
+                  </button>
+                  {onSaveSnippet && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: '2px 4px' }}
+                      title="Save Section to Reusable Library"
+                      onClick={() => {
+                        const name = window.prompt('Name this reusable Section (available in all templates):', summaryName);
+                        if (name && name.trim()) onSaveSnippet(name.trim(), 'section', sec);
+                      }}
+                    >
+                      <BookmarkPlus size={12} />
+                    </button>
+                  )}
                   <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 4px' }} onClick={() => moveSection(secIdx, -1)} disabled={secIdx === 0}>
                     <ArrowUp size={12} />
                   </button>
@@ -743,18 +826,64 @@ export default function LayoutBuilderPane({
                                 {BLOCK_LABELS[blk.type] || blk.type}
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => removeBlock(secIdx, blk.id)}
-                                style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px' }}
-                                title="Remove block"
-                              >
-                                <Trash2 size={11} />
-                              </button>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => duplicateBlock(secIdx, blk.id)}
+                                  style={{ border: 'none', background: 'none', color: '#64748b', cursor: 'pointer', padding: '2px' }}
+                                  title="Duplicate block"
+                                >
+                                  <Copy size={11} />
+                                </button>
+                                {onSaveSnippet && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const name = window.prompt('Name this reusable Block (available in all templates):', BLOCK_LABELS[blk.type] || blk.type);
+                                      if (name && name.trim()) onSaveSnippet(name.trim(), 'block', blk);
+                                    }}
+                                    style={{ border: 'none', background: 'none', color: '#64748b', cursor: 'pointer', padding: '2px' }}
+                                    title="Save block to Reusable Library"
+                                  >
+                                    <BookmarkPlus size={11} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => removeBlock(secIdx, blk.id)}
+                                  style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px' }}
+                                  title="Remove block"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
                             </div>
 
                             {isOpen && (
                               <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '11.5px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingBottom: '4px', borderBottom: '1px dashed #e2e8f0' }}>
+                                  <span style={{ color: '#64748b', fontSize: '10.5px' }}>Move to:</span>
+                                  <select
+                                    value={secIdx}
+                                    onChange={(e) => moveBlockToSection(secIdx, blk.id, Number(e.target.value), 0)}
+                                    style={{ height: '22px', fontSize: '10.5px', border: '1px solid #cbd5e1', borderRadius: '4px', background: '#f8fafc' }}
+                                  >
+                                    {sections.map((sOpt, sOptIdx) => (
+                                      <option key={sOpt.id} value={sOptIdx}>Section {sOptIdx + 1}</option>
+                                    ))}
+                                  </select>
+                                  {cols > 1 && (
+                                    <select
+                                      value={Number(blk.col || 0)}
+                                      onChange={(e) => updateBlock(secIdx, blk.id, { col: Number(e.target.value) })}
+                                      style={{ height: '22px', fontSize: '10.5px', border: '1px solid #cbd5e1', borderRadius: '4px', background: '#f8fafc' }}
+                                    >
+                                      {Array.from({ length: cols }).map((_, cOpt) => (
+                                        <option key={cOpt} value={cOpt}>Col {cOpt + 1}</option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
                                 {(blk.type === 'header_title' || blk.type === 'logo' || blk.type === 'client_box' || blk.type === 'totals_box' || blk.type === 'text_block' || blk.type === 'custom_text') && (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                     <span style={{ color: '#475569', minWidth: '42px' }}>Align:</span>
@@ -1426,6 +1555,58 @@ export default function LayoutBuilderPane({
           </button>
         </div>
       </div>
+
+      {snippets.length > 0 && (
+        <div
+          style={{
+            padding: '8px 10px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '8px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '6px',
+          }}
+        >
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#1e40af' }}>
+            Saved Library ({snippets.length}):
+          </span>
+          <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flex: 1, minWidth: '180px' }}>
+            <select
+              value={selectedSnippetId || snippets[0]?.id || ''}
+              onChange={(e) => setSelectedSnippetId(e.target.value)}
+              style={{ flex: 1, height: '26px', fontSize: '11px', border: '1px solid #93c5fd', borderRadius: '5px', background: '#ffffff' }}
+            >
+              {snippets.map((sn) => (
+                <option key={sn.id} value={sn.id}>
+                  [{sn.kind === 'section' ? 'Section' : 'Block'}] {sn.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ padding: '3px 9px', fontSize: '11px' }}
+              onClick={() => insertSavedSnippet(selectedSnippetId || snippets[0]?.id)}
+            >
+              <Plus size={11} /> Insert
+            </button>
+            {onDeleteSnippet && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: '3px 6px', color: '#dc2626' }}
+                title="Delete saved snippet"
+                onClick={() => onDeleteSnippet(selectedSnippetId || snippets[0]?.id)}
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -160,13 +160,16 @@ def build_template_context(
     boq_map: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()
 
     for idx, it in enumerate(raw_items, start=1):
-        fl = str(it.get("floor") or "General").strip() or "General"
-        ar = str(it.get("area") or "All Areas").strip() or "All Areas"
+        is_spacer = bool(it.get("isSpacer") or str(it.get("type") or "").upper().strip() == "SPACER")
+        raw_fl = str(it.get("floor") or "").strip()
+        raw_ar = str(it.get("area") or "").strip()
+        fl = raw_fl or "General"
+        ar = raw_ar or "All Areas"
         qty_raw = it.get("quantity") if it.get("quantity") is not None else (it.get("qty") if it.get("qty") is not None else 1)
         qty_num = _to_float(qty_raw, 1.0)
         retail_num = _to_float(it.get("retail") or it.get("unit_price"), 0.0)
         total_num = _to_float(it.get("totalRetail") or it.get("total_price") or it.get("total"), 0.0)
-        is_credit = bool(it.get("isCredit") or retail_num < 0 or total_num < 0)
+        is_credit = bool(not is_spacer and (it.get("isCredit") or retail_num < 0 or total_num < 0))
 
         supply_status = str(it.get("supplyStatus") or it.get("supply_status") or "SUPPLIED").upper().strip()
         is_tbc = supply_status == "TBC"
@@ -180,20 +183,21 @@ def build_template_context(
             "description": str(it.get("description") or ""),
             "clientDescription": str(it.get("clientDescription") or it.get("description") or ""),
             "brand": str(it.get("brand") or ""),
-            "floor": fl,
-            "area": ar,
-            "qty": int(qty_num) if qty_num == int(qty_num) else round(qty_num, 2),
+            "floor": raw_fl,
+            "area": raw_ar,
+            "qty": "" if is_spacer else (int(qty_num) if qty_num == int(qty_num) else round(qty_num, 2)),
             "retail_num": retail_num,
             "total_num": total_num,
-            "retail": _fmt_zar(abs(retail_num)) if is_credit else _fmt_zar(retail_num),
-            "totalRetail": _fmt_zar(total_num),
+            "retail": "" if is_spacer else (_fmt_zar(abs(retail_num)) if is_credit else _fmt_zar(retail_num)),
+            "totalRetail": "" if is_spacer else _fmt_zar(total_num),
             "isCredit": is_credit,
+            "isSpacer": is_spacer,
             "supplyStatus": supply_status,
             "isTbc": is_tbc,
             "isByOthers": is_by_others,
             "material": str(it.get("material") or it.get("colour") or ""),
             "eta": str(it.get("eta") or it.get("lead_time") or ""),
-            "itemClass": str(it.get("class") or it.get("itemClass") or it.get("item_class") or "Standard"),
+            "itemClass": str(it.get("class") or it.get("itemClass") or it.get("item_class") or ("" if is_spacer else "Standard")),
             "cutOut": str(it.get("cut_out") or it.get("cutOut") or "-"),
             "dimming": str(it.get("dimming") or "-"),
             "lightSource": str(it.get("light_source") or it.get("lightSource") or "-"),
@@ -202,6 +206,10 @@ def build_template_context(
             "wireInfo": str(it.get("wire_information") or it.get("wireInfo") or "-"),
         }
         items.append(normalized_item)
+        if is_spacer:
+            regular_items.append(normalized_item)
+            continue
+
         if is_credit:
             credit_items.append(normalized_item)
         else:

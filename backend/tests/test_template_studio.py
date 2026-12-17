@@ -113,3 +113,28 @@ def test_template_studio_lifecycle_and_html_preview():
         assert "Deep Recessed Architectural Downlight" in boq_html
         # Sample order has 0 credit items, so auto-hiding Credits table must not render
         assert "Credits / Deductions" not in boq_html
+
+        # 8. Reusable Snippet Library & Create New Template
+        snip_save = client.post(
+            "/admin/studio/snippets/save",
+            json={"name": "Standard Terms", "kind": "section", "item": body["layout_spec"]["rows"][0]},
+        )
+        assert snip_save.status_code == 200
+        assert len(snip_save.json()["snippets"]) >= 1
+        snip_id = snip_save.json()["snippets"][0]["id"]
+
+        snip_list = client.get("/admin/studio/snippets/list")
+        assert snip_list.status_code == 200
+        assert any(s["id"] == snip_id for s in snip_list.json()["snippets"])
+
+        tpl_create = client.post(
+            "/admin/studio/templates/create",
+            json={"name": "Site Handover", "clone_from": "BOQ"},
+        )
+        assert tpl_create.status_code == 200
+        new_id = tpl_create.json()["template"]["id"]
+        assert new_id.startswith("CUSTOM_SITE_HANDOVER")
+
+        tpl_get = client.get(f"/admin/studio/{new_id}")
+        assert tpl_get.status_code == 200
+        assert tpl_get.json()["layout_spec"]["page"]["orientation"] == "landscape"

@@ -494,15 +494,18 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         items_var = "regular_items" if data_source == "regular" else "items"
 
         if grouping == "boq_grouped":
+            col_count = max(1, len(cols))
             inner_html = f"""
             {title_html}
             <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
               <thead><tr>{th_row}</tr></thead>
               <tbody>
-                {{% for grp in boq_groups %}}
-                  {{% for it in grp.line_items %}}
-                  <tr style="{{% if loop.last %}}border-bottom: 1.1pt solid #94a3b8;{{% endif %}} {{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
-                  {{% endfor %}}
+                {{% for it in {items_var} %}}
+                  {{% if it.isSpacer %}}
+                  <tr style="background: #e2e8f0; height: 6pt;"><td colspan="{col_count}" style="padding: 2pt;"></td></tr>
+                  {{% else %}}
+                  <tr style="{{% if loop.index is even %}}{zebra_css}{{% endif %}}">{td_row}</tr>
+                  {{% endif %}}
                 {{% endfor %}}
               </tbody>
             </table>
