@@ -16,7 +16,6 @@ import DesignFeeBuilder from './projects/DesignFeeBuilder';
 import DesignBoardView from '../components/design/DesignBoardView';
 import DesignStagesPanel from '../components/design/DesignStagesPanel';
 import DesignLinkedOrdersPanel from '../components/design/DesignLinkedOrdersPanel';
-import DesignDocsPreviewPanel from '../components/design/DesignDocsPreviewPanel';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
 
 const PHI_ADVISORIES = {
@@ -1192,12 +1191,11 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
             );
           })()}
 
-          {/* 5-TAB DESIGN WORKSPACE BAR */}
+          {/* 4-TAB DESIGN WORKSPACE BAR */}
           <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', background: '#f8fafc', padding: '4px', borderRadius: '8px', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
             {[
               { id: 'fee', label: 'Fee & Milestones' },
               { id: 'stages', label: 'Design Stages & Deliverables' },
-              { id: 'docs', label: 'Docs & Preview' },
               { id: 'drive', label: 'Drive & Drawings' },
               { id: 'orders', label: 'Linked Orders' },
             ].map(tab => (
@@ -1236,14 +1234,6 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
               feeRef={activeFeeObject?.fee_ref || activeFeeObject?.id}
               projectKey={selectedProjectKey}
               onStatusUpdated={refreshProjects}
-            />
-          )}
-
-          {designSubTab === 'docs' && (
-            <DesignDocsPreviewPanel
-              fee={activeFeeObject}
-              project={projects[selectedProjectKey]}
-              clientName={projects[selectedProjectKey]?.client || ''}
             />
           )}
 
