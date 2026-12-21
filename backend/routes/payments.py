@@ -182,7 +182,8 @@ def get_payments_summary(db: Session = Depends(get_db)):
             is_flagged = p.receipt_no in issue_doc_nos
 
             if alc >= amt - 0.01:
-                fully_allocated_cnt += 1
+                if not is_flagged:
+                    fully_allocated_cnt += 1
             elif alc > 0.01:
                 partially_allocated_cnt += 1
                 if not is_flagged:
@@ -413,7 +414,7 @@ def get_payments_list(
                 continue
             elif status == "unallocated" and (is_fully_allocated or is_issue):
                 continue
-            elif status == "allocated" and allocated_amt <= 0.01:
+            elif status == "allocated" and (not is_fully_allocated or is_issue):
                 continue
 
             # Format allocations list

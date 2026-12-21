@@ -13,6 +13,7 @@ import MobileOrdersViewer from '../components/mobile/MobileOrdersViewer';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
 import TechnicalPackModal from '../components/orders/TechnicalPackModal';
 import SplitOrderModal from '../components/orders/SplitOrderModal';
+import OrderProcessStepper from '../components/workflow/OrderProcessStepper';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import TableViewOptions from '../components/common/TableViewOptions';
 import ItemSwapModal from '../components/orders/ItemSwapModal';
@@ -570,6 +571,13 @@ export default function OrdersPage() {
   const [orderPayments, setOrderPayments] = useState([]);
   const [takeoffData, setTakeoffData] = useState({ countUpRows: [], specifications: {} });
   const takeoffDataRef = useRef({ countUpRows: [], specifications: {} });
+  const [workflowAlertByPo, setWorkflowAlertByPo] = useState({});
+  useEffect(() => {
+    fetch(`${API_BASE}/api/order-workflow/summary`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.by_po) setWorkflowAlertByPo(d.by_po); })
+      .catch(() => {});
+  }, []);
   const [showAreaBreakdown, setShowAreaBreakdown] = useState(true);
   
   // In-Order Ad-Hoc Product Creation Modal State (for BOQ Spreadsheet)
@@ -955,7 +963,7 @@ export default function OrdersPage() {
   });
   const [selectedDocType, setSelectedDocType] = useState('quote'); // 'quote' | 'boq_doc' | 'invoice' | 'schedule' | 'statement'
   const [checkedDocTypes, setCheckedDocTypes] = useState(['quote']);
-  const [docViewMode, setDocViewMode] = useState('sheet'); // 'sheet' | 'pdf'
+  const [docViewMode, setDocViewMode] = useState('html'); // 'html' | 'pdf'
   const [operationsSubSection, setOperationsSubSection] = useState('all'); // 'all' | 'payments' | 'purchasing' | 'invoices' | 'logistics' | 'credits'
   const [showRegForm, setShowRegForm] = useState(true);
   
@@ -1159,11 +1167,15 @@ export default function OrdersPage() {
       return {
         index: (idx + 1).toString(),
         isSpacer,
+        isCredit: !!(item.isCredit || item.is_credit),
         supplyStatus,
         supplyNote,
         code: displayCode,
         oneOneCode: displayCode,
         type: item.type || '',
+        planCode: item.type || item.planCode || '',
+        material: item.material || item.material_colour || item.colour || '',
+        itemClass: item.itemClass || item.item_class || item.class || 'Standard',
         description: displayDesc,
         clientDescription: displayDesc,
         client_description: displayDesc,
@@ -1432,6 +1444,7 @@ export default function OrdersPage() {
   };
 
   const [livePreviewUrl, setLivePreviewUrl] = useState(null);
+  const [liveHtmlPreview, setLiveHtmlPreview] = useState('');
   const [loadingLivePreview, setLoadingLivePreview] = useState(false);
   const [previewPage, setPreviewPage] = useState(1);
   const showIframe = !!livePreviewUrl;
@@ -1474,9 +1487,11 @@ export default function OrdersPage() {
     }));
   };
 
-  const triggerLivePreviewCompile = async (targetTab, pageNum = 1) => {
+  const triggerLivePreviewCompile = async (targetTab, pageNum = 1, modeOverride = null) => {
+    const mode = modeOverride || docViewMode || 'html';
     if (!selectedOrderId) {
       setLivePreviewUrl(null);
+      setLiveHtmlPreview('');
       return;
     }
     let docType = '';
@@ -1498,33 +1513,45 @@ export default function OrdersPage() {
       docType = targetTab.toUpperCase();
     } else {
       setLivePreviewUrl(null);
+      setLiveHtmlPreview('');
       return;
     }
 
     setLoadingLivePreview(true);
-    if (logActivity) {
-      logActivity('document_generation', `Initiated preview compile of ${docType} for order ${selectedOrderId}`);
-    }
     try {
       const tokens = buildOrderDocumentTokens();
 
-      const res = await fetch(`${API_BASE}/admin/generate/${docType}?page=${pageNum}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tokens)
-      });
+      if (mode === 'html') {
+        const res = await fetch(`${API_BASE}/admin/generate/${docType}?format=html`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tokens)
+        });
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          throw new Error(`Preview failed: ${errorData.detail || 'Status ' + res.status}`);
+        }
+        const json = await res.json();
+        setLiveHtmlPreview(json.html || '');
+      } else {
+        const res = await fetch(`${API_BASE}/admin/generate/${docType}?page=${pageNum}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tokens)
+        });
 
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(`Preview compilation failed: ${errorData.detail || 'Status ' + res.status} ${errorData.trace || ''}`);
-      }
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          throw new Error(`Preview compilation failed: ${errorData.detail || 'Status ' + res.status} ${errorData.trace || ''}`);
+        }
 
-      const blob = await res.blob();
-      if (livePreviewUrl) {
-        window.URL.revokeObjectURL(livePreviewUrl);
+        const blob = await res.blob();
+        if (livePreviewUrl) {
+          window.URL.revokeObjectURL(livePreviewUrl);
+        }
+        const url = window.URL.createObjectURL(blob);
+        setLivePreviewUrl(url);
       }
-      const url = window.URL.createObjectURL(blob);
-      setLivePreviewUrl(url);
     } catch (err) {
       console.error("Failed to compile preview:", err);
       alert(`Preview compile error: ${err.message}`);
@@ -1538,10 +1565,11 @@ export default function OrdersPage() {
   }, [workspaceSubTab, selectedDocType, selectedOrderId, activeOrderItems.length]);
 
   useEffect(() => {
-    if (workspaceSubTab === 'doc_gen' && docViewMode === 'pdf' && selectedDocType) {
-      triggerLivePreviewCompile(selectedDocType, previewPage);
+    if (workspaceSubTab === 'doc_gen' && selectedDocType && selectedDocType !== 'revision_audit' && selectedDocType !== 'technical_pack') {
+      triggerLivePreviewCompile(selectedDocType, previewPage, docViewMode);
     } else if (workspaceSubTab !== 'doc_gen') {
       setLivePreviewUrl(null);
+      setLiveHtmlPreview('');
     }
   }, [workspaceSubTab, docViewMode, selectedDocType, selectedOrderId, activeOrderItems.length, previewPage]);
 
@@ -3024,6 +3052,12 @@ export default function OrdersPage() {
 
   // Compiler callback: receives generated items from Takeoff engine and performs Smart Sync / Diff
   const handleGenerateBOQFromTakeoff = async (generatedItems, mode = 'sync') => {
+    const computedEntry = allOrders.find(o => String(o.id) === String(selectedOrderId) || String(o.po_number || o.poNumber) === String(selectedOrderId));
+    const effStatus = String(computedEntry?.status || currentOrderObj?.status || orderStatus || 'Draft').trim().toLowerCase();
+    if (['ongoing', 'complete', 'completed'].includes(effStatus)) {
+      alert('This order is Ongoing/Complete. Use Item Swap on the BOQ spreadsheet (and Send Back if needed) instead of regenerating from Takeoff.');
+      return;
+    }
     // Composite key generator: [floor]__[area]__[tag/code]__[revBucket]
     const makeKey = (item) => {
       const f = (item.floor || 'Ground').trim().toLowerCase();
@@ -3770,6 +3804,7 @@ export default function OrdersPage() {
               setSearchQuery={setSearchQuery}
               setFilterStatus={setFilterStatus}
               blendedMarginCompany={blendedMarginCompany}
+              workflowAlertByPo={workflowAlertByPo}
             />
 
             {/* TIER 3: INTEGRATED CARD FOOTER (High-Performance Paged Pagination Toolbar) */}
@@ -4335,6 +4370,11 @@ export default function OrdersPage() {
               </button>
             </div>
 
+            <OrderProcessStepper
+              poNumber={selectedOrderId}
+              refreshTrigger={`${activeOrderItems.length}_${orderStatus}_${orderPaidAmount}`}
+            />
+
             {/* SUB-TAB: PROJECT REGISTRATION (PR) */}
             {workspaceSubTab === 'pr' && (
               <OrderPrTab
@@ -4536,6 +4576,7 @@ export default function OrdersPage() {
                 interiorDesigner={interiorDesigner}
                 interiorDesignerPhone={interiorDesignerPhone}
                 livePreviewUrl={livePreviewUrl}
+                liveHtmlPreview={liveHtmlPreview}
                 loadingLivePreview={loadingLivePreview}
                 oneOneRep={oneOneRep}
                 orderDate={orderDate}

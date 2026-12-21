@@ -576,4 +576,6 @@ def debug_jasper(doc_type: str):
 
 # Include split document generation, Drive config & DB clone routes
 from routes.admin_generate import router as generate_router
+from routes.admin_studio import router as studio_router
 router.include_router(generate_router)
+router.include_router(studio_router)

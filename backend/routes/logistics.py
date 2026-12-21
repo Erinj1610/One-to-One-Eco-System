@@ -849,6 +849,27 @@ def list_logistics_documents(
     return {"documents": documents, "count": len(documents)}
 
 
+@public_router.get("/logistics/delivery-notes")
+@router.get("/logistics/delivery-notes")
+def list_delivery_notes(db: Session = Depends(get_db)):
+    """Returns serialized delivery notes for Reports KPI 5 and logistics consumers."""
+    ensure_legacy_logistics_migrated(db)
+    orders_map = {o.id: o for o in db.query(Order).all()}
+    notes = []
+    for dn in db.query(LogisticsDeliveryNote).order_by(LogisticsDeliveryNote.dispatched_at.desc()).all():
+        ord_obj = orders_map.get(dn.order_id)
+        serialized = _serialize_dn_for_order_json(dn)
+        serialized.update({
+            "order_id": dn.order_po_number or (ord_obj.po_number if ord_obj else str(dn.order_id)),
+            "orderId": dn.order_po_number or (ord_obj.po_number if ord_obj else str(dn.order_id)),
+            "orderDbId": dn.order_id,
+            "created_at": dn.dispatched_at.isoformat() if dn.dispatched_at else (dn.created_at.isoformat() if getattr(dn, "created_at", None) else None),
+            "delivery_date": dn.dispatched_at.isoformat() if dn.dispatched_at else None,
+        })
+        notes.append(serialized)
+    return notes
+
+
 @router.post("/logistics/packing-list")
 def create_packing_list(payload: PackingListCreateInput, db: Session = Depends(get_db)):
     ensure_legacy_logistics_migrated(db)

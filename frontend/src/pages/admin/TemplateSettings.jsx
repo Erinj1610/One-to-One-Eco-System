@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE } from '../../api_config';
+import TemplateStudio from '../../components/templates/TemplateStudio';
 import { 
   Folder, Plus, Trash2, Edit3, Check, RefreshCw, 
   Layers, Sparkles, Save, X, Tag, FileText, ChevronRight, Compass, ShoppingBag, PlusCircle, CheckCircle2,
@@ -88,6 +89,7 @@ export default function TemplateSettings({ onBack }) {
   const [savingGsheet, setSavingGsheet] = useState(false);
   const [newCustomDocName, setNewCustomDocName] = useState('');
   const [showAddDocModal, setShowAddDocModal] = useState(false);
+  const [viewMode, setViewMode] = useState('studio'); // 'studio' | 'legacy'
 
   // Fetch Master Order / Doc Types
   useEffect(() => {
@@ -247,12 +249,54 @@ export default function TemplateSettings({ onBack }) {
             </span>
           </div>
           <h1 style={{ fontSize: '20px', fontWeight: 700, margin: '0 0 4px 0', color: '#0f172a' }}>
-            Document Templates & Google Sheet Engine
+            Document Templates &amp; Studio
           </h1>
           <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
-            Connect your live Master Google Sheet workbook. Map document types dynamically to worksheet tabs.
+            Design and live-preview HTML/CSS PDF templates (WeasyPrint) or manage Google Sheet &amp; Jasper settings.
           </p>
         </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <button
+              type="button"
+              onClick={() => setViewMode('studio')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: viewMode === 'studio' ? 700 : 500,
+                background: viewMode === 'studio' ? '#2563eb' : 'transparent',
+                color: viewMode === 'studio' ? '#ffffff' : '#475569',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <Sparkles size={13} /> Template Studio (WeasyPrint)
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('legacy')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: viewMode === 'legacy' ? 700 : 500,
+                background: viewMode === 'legacy' ? '#0f172a' : 'transparent',
+                color: viewMode === 'legacy' ? '#ffffff' : '#475569',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <FileSpreadsheet size={13} /> Google Sheets &amp; Legacy
+            </button>
+          </div>
 
         {gsheetUrl && (
           <a
@@ -277,7 +321,13 @@ export default function TemplateSettings({ onBack }) {
             <FileSpreadsheet size={14} color="#059669" /> Open Live Master Sheet <ExternalLink size={12} color="#64748b" />
           </a>
         )}
+        </div>
       </div>
+
+      {viewMode === 'studio' ? (
+        <TemplateStudio initialDocType={selectedDoc} />
+      ) : (
+        <>
 
       {/* KPI Metric Summary Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
@@ -713,6 +763,8 @@ export default function TemplateSettings({ onBack }) {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

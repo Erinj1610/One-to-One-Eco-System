@@ -1192,6 +1192,28 @@ class AntigravityFeedbackEntry(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class OrderWorkflowEvent(Base):
+    __tablename__ = "order_workflow_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    order_po = Column(String, index=True, nullable=False)
+    project_key = Column(String, index=True, nullable=True)
+    event_type = Column(String, index=True, nullable=False)  # SEND_BACK | SPEC_CHANGE_ALERT | RESOLVED | STAGE_NOTE
+    from_stage = Column(String, nullable=True)
+    to_stage = Column(String, nullable=True)
+    target_department = Column(String, index=True, nullable=True)  # Design / Takeoff | PM | Stock Check | Purchasing | Warehouse / Receiving | Invoicing | Packing / Logistics | Finance
+    reason = Column(String, nullable=True)
+    note = Column(Text, nullable=True)
+    status = Column(String, index=True, default="OPEN")  # OPEN | RESOLVED | INFO
+    created_by = Column(String, default="User")
+    resolved_by = Column(String, nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
+    resolution_note = Column(Text, nullable=True)
+    metadata_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+
 
 
 

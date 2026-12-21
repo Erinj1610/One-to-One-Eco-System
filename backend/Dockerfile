@@ -9,12 +9,18 @@ FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1
 
-# Install Java JRE (for JasperReports engine), LibreOffice and fonts for PDF rendering
+# Install Java JRE (for JasperReports engine), LibreOffice, WeasyPrint libs and fonts for PDF rendering
 RUN apt-get update && apt-get install -y --no-install-recommends \
     default-jre-headless \
     libreoffice \
     fonts-dejavu \
     fonts-liberation \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libpangocairo-1.0-0 \
+    libgdk-pixbuf-2.0-0 \
+    libffi-dev \
+    shared-mime-info \
     && rm -rf /var/lib/apt/lists/*
 
 ENV JAVA_HOME=/usr/lib/jvm/default-java
