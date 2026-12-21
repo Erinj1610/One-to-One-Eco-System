@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { formatZAR } from '../../utils/currency';
-import { Calendar, CheckCircle2, User } from 'lucide-react';
+import { Calendar, CheckCircle2, GripVertical, User } from 'lucide-react';
 
 export default function DesignBoardView({
   fees = [],
   stages = [],
   onOpenFee,
+  onMoveStage,
 }) {
+  const [draggingFeeId, setDraggingFeeId] = useState(null);
+  const [dragOverStageId, setDragOverStageId] = useState(null);
   const defaultStageId = stages[0]?.id || 'brief_concept';
 
   const getFeeStageId = (fee) => {
@@ -34,15 +37,33 @@ export default function DesignBoardView({
         return (
           <div
             key={st.id}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (dragOverStageId !== st.id) setDragOverStageId(st.id);
+            }}
+            onDragLeave={() => {
+              if (dragOverStageId === st.id) setDragOverStageId(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverStageId(null);
+              const feeKey = e.dataTransfer.getData('text/plain');
+              const draggedFee = fees.find((f) => String(f.id || f.fee_ref) === String(feeKey));
+              setDraggingFeeId(null);
+              if (draggedFee && getFeeStageId(draggedFee) !== st.id && onMoveStage) {
+                onMoveStage(draggedFee, st.id);
+              }
+            }}
             style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: dragOverStageId === st.id ? '#eff6ff' : '#f8fafc',
+              border: dragOverStageId === st.id ? '2px dashed #3b82f6' : '1px solid #e2e8f0',
               borderRadius: '10px',
               padding: '10px',
               minHeight: '360px',
               display: 'flex',
               flexDirection: 'column',
               gap: '8px',
+              transition: 'background 0.15s, border-color 0.15s',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '6px', borderBottom: '1px solid #e2e8f0' }}>
@@ -75,13 +96,25 @@ export default function DesignBoardView({
                 return (
                   <div
                     key={f.id || f.fee_ref}
+                    draggable
+                    onDragStart={(e) => {
+                      const key = String(f.id || f.fee_ref);
+                      setDraggingFeeId(key);
+                      e.dataTransfer.setData('text/plain', key);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragEnd={() => {
+                      setDraggingFeeId(null);
+                      setDragOverStageId(null);
+                    }}
                     onClick={() => onOpenFee && onOpenFee(f)}
                     style={{
                       background: '#ffffff',
                       border: '1px solid #e2e8f0',
                       borderRadius: '8px',
                       padding: '10px 12px',
-                      cursor: 'pointer',
+                      cursor: 'grab',
+                      opacity: draggingFeeId === String(f.id || f.fee_ref) ? 0.5 : 1,
                       boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
                       display: 'flex',
                       flexDirection: 'column',
@@ -89,7 +122,8 @@ export default function DesignBoardView({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#2563eb' }}>
+                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#2563eb', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        <GripVertical size={11} color="#94a3b8" />
                         {f.fee_ref || f.feeRef || f.id}
                       </span>
                       <span className={`badge ${f.status === 'Complete' ? 'b-success' : f.status === 'Ongoing' ? 'b-info' : f.status === 'Pending' ? 'b-warning' : 'b-default'}`} style={{ fontSize: '10px' }}>

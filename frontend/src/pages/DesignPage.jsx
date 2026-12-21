@@ -56,6 +56,38 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
       .then(d => { if (Array.isArray(d?.stages)) setDesignStages(d.stages); })
       .catch(() => {});
   }, []);
+
+  const handleMoveDesignStage = async (fee, targetStageId) => {
+    const feeIdentifier = fee?.fee_ref || fee?.feeRef || fee?.id;
+    if (!feeIdentifier || !targetStageId) return;
+    // Optimistically update in-memory project designFees
+    if (fee.projectKey && projects[fee.projectKey]) {
+      const updatedFees = (projects[fee.projectKey].designFees || []).map(df => {
+        if (String(df.id) === String(fee.id) || String(df.fee_ref) === String(feeIdentifier)) {
+          const prevJson = df.fee_json || df.feeJson || {};
+          return {
+            ...df,
+            fee_json: {
+              ...prevJson,
+              design_progress: { ...(prevJson.design_progress || {}), current_stage: targetStageId },
+            },
+          };
+        }
+        return df;
+      });
+      updateProject(fee.projectKey, 'designFees', updatedFees);
+    }
+    try {
+      await fetch(`${API_BASE}/api/design-workflow/fee/${encodeURIComponent(feeIdentifier)}/progress`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_stage: targetStageId }),
+      });
+      if (refreshProjects) refreshProjects();
+    } catch (err) {
+      console.error('Drag-drop stage update failed:', err);
+    }
+  };
   const navigate = useNavigate();
 
   // Attrition/Cancellation modal state
@@ -854,6 +886,7 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
               fees={filteredFees}
               stages={designStages}
               onOpenFee={handleOpenWorkspace}
+              onMoveStage={handleMoveDesignStage}
             />
           ) : (
             <>
