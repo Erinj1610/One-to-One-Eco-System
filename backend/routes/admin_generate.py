@@ -43,7 +43,7 @@ def _upload_generated_pdf_to_drive(pdf_path: str, doc_type: str, data: dict, db:
         from services.google_drive_service import (
             ensure_order_drive_tree,
             get_effective_drive_folder_config,
-            upload_file_to_drive,
+            vault_upload_with_history,
         )
 
         o_num = str(data.get("ORDER_NUMBER") or data.get("PO_NUMBER") or data.get("DOCUMENT_NUMBER") or "").strip()
@@ -99,8 +99,8 @@ def _upload_generated_pdf_to_drive(pdf_path: str, doc_type: str, data: dict, db:
         filename = f"{safe_o}_{dt_upper}.pdf"
         with open(pdf_path, "rb") as f:
             pdf_bytes = f.read()
-        upload_file_to_drive(folder_id, pdf_bytes, filename, "application/pdf")
-        print(f"DEBUG: Uploaded {filename} to Google Drive folder {target_folder.get('name')} ({folder_id})")
+        vault_upload_with_history(folder_id, pdf_bytes, filename, "application/pdf")
+        print(f"DEBUG: Vaulted {filename} into Latest/ (with History) under {target_folder.get('name')} ({folder_id})")
     except Exception as drive_err:
         print(f"Warning: Failed to upload generated {doc_type} PDF to Google Drive: {drive_err}")
 

@@ -214,6 +214,8 @@ def get_order_drive_checklist(order_id: str, db: Session = Depends(get_db)):
     Returns document completeness flags across an Order's Google Drive subfolders.
     """
     try:
+        from services.google_drive_service import get_drive_service, get_subfolders
+        drive_svc = get_drive_service()
         folders = get_order_folders(order_id=order_id, db=db) or []
         all_names = []
         for f in folders:
@@ -224,6 +226,13 @@ def get_order_drive_checklist(order_id: str, db: Session = Depends(get_db)):
                 files = list_folder_files(fid) or []
                 for fl in files:
                     all_names.append((fl.get("name") or "").lower())
+                if f.get("type") != "order_root":
+                    subs = get_subfolders(drive_svc, fid, include_shortcuts=False) or []
+                    latest_sub = next((s for s in subs if (s.get("name") or "").strip().lower() == "latest"), None)
+                    if latest_sub:
+                        l_files = list_folder_files(latest_sub["id"]) or []
+                        for lf in l_files:
+                            all_names.append((lf.get("name") or "").lower())
             except Exception:
                 pass
         joined = " | ".join(all_names)

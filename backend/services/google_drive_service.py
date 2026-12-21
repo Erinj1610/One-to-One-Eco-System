@@ -1772,3 +1772,66 @@ def move_lead_folder_to_project(lead: Any, project: Any, db: Optional[Any] = Non
     except Exception as e:
         logger.warning(f"Could not move lead {getattr(lead, 'id', '')} Drive folder to project: {e}")
         return None
+
+
+def vault_upload_with_history(
+    destination_folder_id: str,
+    file_bytes: bytes,
+    base_name: str,
+    content_type: str = "application/pdf",
+) -> Dict[str, Any]:
+    """
+    Option A Vaulting inside destination_folder_id:
+      - Ensures `Latest` and `History` subfolders exist.
+      - Any existing file in `Latest` matching `base_name` (case-insensitive) is moved
+        to `History` as `{stem} (Rev N - YYYY-MM-DD HH-MM){ext}`.
+      - Uploads the new file into `Latest` as `{base_name}`.
+    """
+    from datetime import datetime, timezone
+
+    drive_service = get_drive_service()
+    latest_folder = get_or_create_drive_folder(drive_service, "Latest", destination_folder_id)
+    history_folder = get_or_create_drive_folder(drive_service, "History", destination_folder_id)
+    latest_id = latest_folder["id"]
+    history_id = history_folder["id"]
+
+    if "." in base_name:
+        stem, ext = base_name.rsplit(".", 1)
+        ext = f".{ext}"
+    else:
+        stem, ext = base_name, ""
+
+    stem_lower = stem.lower().strip()
+    existing_latest = list_folder_files(latest_id) or []
+    matching_latest = [
+        f for f in existing_latest
+        if (f.get("name") or "").lower().startswith(stem_lower)
+    ]
+
+    if matching_latest:
+        existing_history = list_folder_files(history_id) or []
+        rev_num = sum(
+            1 for hf in existing_history
+            if (hf.get("name") or "").lower().startswith(stem_lower)
+        )
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H-%M")
+        for old_f in matching_latest:
+            rev_num += 1
+            hist_name = f"{stem} (Rev {rev_num} - {stamp}){ext}"
+            try:
+                drive_service.files().update(
+                    fileId=old_f["id"],
+                    body={"name": hist_name},
+                    addParents=history_id,
+                    removeParents=latest_id,
+                    supportsAllDrives=True,
+                ).execute()
+            except Exception as arch_err:
+                logger.warning(f"Failed archiving {old_f.get('name')} to History: {arch_err}")
+
+    uploaded = upload_file_to_drive(latest_id, file_bytes, base_name, content_type)
+    return {
+        "uploaded": uploaded,
+        "latest_folder_id": latest_id,
+        "history_folder_id": history_id,
+    }
