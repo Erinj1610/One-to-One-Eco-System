@@ -106,35 +106,172 @@ function buildTokens({
 }
 
 // ─── MODAL COMPONENT ──────────────────────────────────────────────────────────
-function PreviewModal({ html, onDownloadPdf, onClose }) {
-  if (!html) return null;
+const PREVIEW_TEMPLATES = [
+  { id: 'DESIGN_FEE_PROPOSAL', label: 'Design Fee Proposal' },
+  { id: 'DEPOSIT_INVOICE', label: 'Deposit Invoice' },
+  { id: 'TAX_INVOICE', label: 'Tax Invoice' },
+  { id: 'STATEMENT', label: 'Account Statement' },
+];
+
+function PreviewModal({
+  isOpen,
+  docType,
+  onChangeDocType,
+  viewMode,
+  onChangeViewMode,
+  html,
+  pdfUrl,
+  page,
+  onChangePage,
+  loading,
+  onRefresh,
+  onDownloadPdf,
+  onSaveToDrive,
+  savingDrive,
+  feeRef,
+  reviewNote,
+  onChangeReviewNote,
+  onSubmitReview,
+  reviewSaving,
+  reviewMsg,
+  onClose,
+}) {
+  if (!isOpen) return null;
 
   return (
     <div style={{
       position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-      background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
+      background: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(4px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      zIndex: 10000, padding: '2rem', animation: 'fadeIn 0.3s ease'
+      zIndex: 10000, padding: '1.25rem'
     }}>
       <div style={{
-        width: '100%', maxWidth: '1000px', height: '90vh',
-        background: 'var(--panel-bg, #fff)', borderRadius: '16px',
-        border: '1px solid var(--panel-border, #e2e8f0)', display: 'flex', flexDirection: 'column',
-        overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)'
+        width: '100%', maxWidth: '1120px', height: '92vh',
+        background: '#ffffff', borderRadius: '12px',
+        border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column',
+        overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)'
       }}>
-        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--panel-border, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)' }}>
-          <h3 style={{ margin: 0, fontSize: '1.1rem' }}>📄 Proposal Preview (Template Studio)</h3>
-          <div style={{ display: 'flex', gap: '1rem' }}>
-            <button onClick={onDownloadPdf} className="glow-btn" style={{ margin: 0, padding: '0.4rem 1rem', background: '#10b981', border: 'none', fontSize: '0.85rem' }}>
-              📥 Download PDF
+        {/* Top Publishing & Template Bar */}
+        <div style={{ padding: '12px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', background: '#f8fafc' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginRight: '4px' }}>Template Preview</span>
+            {PREVIEW_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => onChangeDocType(tpl.id)}
+                style={{
+                  padding: '5px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
+                  border: '1px solid #cbd5e1',
+                  background: docType === tpl.id ? '#0f172a' : '#ffffff',
+                  color: docType === tpl.id ? '#ffffff' : '#475569',
+                }}
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {/* Instant Preview vs Paginated PDF Toggle (Matches Order Module) */}
+            <div style={{ display: 'inline-flex', background: '#e2e8f0', padding: '2px', borderRadius: '6px' }}>
+              <button
+                type="button"
+                onClick={() => onChangeViewMode('html')}
+                style={{
+                  padding: '4px 10px', borderRadius: '5px', border: 'none', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer',
+                  background: viewMode !== 'pdf' ? '#ffffff' : 'transparent',
+                  color: viewMode !== 'pdf' ? '#0f172a' : '#475569',
+                }}
+              >
+                ⚡ Instant Preview
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeViewMode('pdf')}
+                style={{
+                  padding: '4px 10px', borderRadius: '5px', border: 'none', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer',
+                  background: viewMode === 'pdf' ? '#ffffff' : 'transparent',
+                  color: viewMode === 'pdf' ? '#0f172a' : '#475569',
+                }}
+              >
+                🖨️ Paginated PDF
+              </button>
+            </div>
+
+            {viewMode === 'pdf' && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px' }}>
+                <button type="button" onClick={() => onChangePage(Math.max(1, page - 1))} disabled={page <= 1} className="btn btn-sm btn-ghost" style={{ padding: '3px 8px', border: '1px solid #cbd5e1' }}>Prev</button>
+                <span style={{ fontWeight: 600, color: '#334155', padding: '0 4px' }}>Page {page}</span>
+                <button type="button" onClick={() => onChangePage(page + 1)} className="btn btn-sm btn-ghost" style={{ padding: '3px 8px', border: '1px solid #cbd5e1' }}>Next</button>
+              </div>
+            )}
+
+            <button type="button" onClick={onRefresh} disabled={loading} className="btn btn-sm btn-ghost" style={{ border: '1px solid #cbd5e1', fontSize: '12px' }}>
+              Refresh
             </button>
-            <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.42rem 1rem', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem' }}>
+            <button type="button" onClick={onDownloadPdf} className="btn btn-sm btn-primary" style={{ background: '#059669', border: 'none', fontSize: '12px' }}>
+              Download PDF
+            </button>
+            <button type="button" onClick={onSaveToDrive} disabled={savingDrive} className="btn btn-sm btn-primary" style={{ fontSize: '12px' }}>
+              {savingDrive ? 'Saving...' : 'Save to Drive'}
+            </button>
+            <button type="button" onClick={onClose} className="btn btn-sm btn-ghost" style={{ border: '1px solid #cbd5e1', fontSize: '12px' }}>
               Close
             </button>
           </div>
         </div>
-        <div style={{ flex: 1, position: 'relative', background: '#fff' }}>
-           <iframe srcDoc={html} style={{ width: '100%', height: '100%', border: 'none' }} title="Proposal Preview" />
+
+        {/* Review Option Bar */}
+        <div style={{ padding: '8px 18px', borderBottom: '1px solid #e2e8f0', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '260px' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Review</span>
+            <input
+              type="text"
+              value={reviewNote}
+              onChange={(e) => onChangeReviewNote(e.target.value)}
+              placeholder="Optional review / revision note for this proposal..."
+              style={{ flex: 1, maxWidth: '460px', height: '30px', padding: '4px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {reviewMsg && (
+              <span style={{ fontSize: '12px', fontWeight: 600, color: reviewMsg.startsWith('✓') ? '#059669' : '#dc2626' }}>
+                {reviewMsg}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={!feeRef || reviewSaving}
+              onClick={() => onSubmitReview('In Review')}
+              style={{ padding: '5px 12px', borderRadius: '6px', border: '1px solid #f59e0b', background: '#fffbeb', color: '#b45309', fontSize: '12px', fontWeight: 600, cursor: feeRef ? 'pointer' : 'not-allowed' }}
+              title={feeRef ? 'Mark proposal as In Review' : 'Save fee first to enable review'}
+            >
+              {reviewSaving ? 'Saving...' : 'Mark In Review'}
+            </button>
+            <button
+              type="button"
+              disabled={!feeRef || reviewSaving}
+              onClick={() => onSubmitReview('Approved')}
+              style={{ padding: '5px 12px', borderRadius: '6px', border: '1px solid #10b981', background: '#ecfdf5', color: '#047857', fontSize: '12px', fontWeight: 600, cursor: feeRef ? 'pointer' : 'not-allowed' }}
+              title={feeRef ? 'Approve this proposal' : 'Save fee first to enable approval'}
+            >
+              Approve Proposal
+            </button>
+          </div>
+        </div>
+
+        {/* Document Canvas */}
+        <div style={{ flex: 1, position: 'relative', background: '#f1f5f9', overflow: 'hidden' }}>
+          {loading ? (
+            <div style={{ padding: '48px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+              Rendering Template Studio preview...
+            </div>
+          ) : viewMode === 'pdf' ? (
+            <iframe src={pdfUrl} style={{ width: '100%', height: '100%', border: 'none' }} title="Paginated PDF Preview" />
+          ) : (
+            <iframe srcDoc={html} style={{ width: '100%', height: '100%', border: 'none', background: '#fff' }} title="Template Preview" />
+          )}
         </div>
       </div>
     </div>
@@ -230,7 +367,15 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
   const archDiscountRate = activeRates.default_discounts?.archDiscountRate || 0.04;
 
   const [loadingPreview, setLoadingPreview] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewDocType, setPreviewDocType] = useState('DESIGN_FEE_PROPOSAL');
+  const [previewViewMode, setPreviewViewMode] = useState('html');
+  const [previewPage, setPreviewPage] = useState(1);
+  const [previewHtml, setPreviewHtml] = useState('');
+  const [previewPdfUrl, setPreviewPdfUrl] = useState('');
+  const [reviewNote, setReviewNote] = useState('');
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState('');
 
   const [isSavingVault, setIsSavingVault] = useState(false);
 
@@ -323,20 +468,33 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
     absoluteProjectBudget, usdConv,
   });
 
-  const handlePreview = async () => {
+  const loadTemplatePreview = async (docType = previewDocType, mode = previewViewMode, page = previewPage) => {
     setLoadingPreview(true);
     try {
-      const res = await fetch(`${API_BASE}/admin/generate/DESIGN_FEE_PROPOSAL?format=html`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildCurrentProposalTokens()),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Server Error' }));
-        throw new Error(err.detail || 'Could not load Template Studio preview.');
+      const tokens = buildCurrentProposalTokens();
+      if (mode === 'pdf') {
+        const res = await fetch(`${API_BASE}/admin/generate/${docType}?page=${page}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tokens),
+        });
+        if (!res.ok) throw new Error('Could not load paginated PDF preview.');
+        const blob = await res.blob();
+        if (previewPdfUrl) URL.revokeObjectURL(previewPdfUrl);
+        setPreviewPdfUrl(URL.createObjectURL(blob));
+      } else {
+        const res = await fetch(`${API_BASE}/admin/generate/${docType}?format=html`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tokens),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: 'Server Error' }));
+          throw new Error(err.detail || 'Could not load Template Studio preview.');
+        }
+        const data = await res.json();
+        setPreviewHtml(data.html || '');
       }
-      const data = await res.json();
-      setPreviewUrl(data.html || '');
     } catch (e) {
       console.error(e);
       alert(`Error loading proposal preview: ${e.message}`);
@@ -344,9 +502,15 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
     setLoadingPreview(false);
   };
 
+  const handlePreview = async () => {
+    setPreviewOpen(true);
+    setReviewMsg('');
+    await loadTemplatePreview(previewDocType, previewViewMode, previewPage);
+  };
+
   const handleDownloadPreviewPdf = async () => {
     try {
-      const res = await fetch(`${API_BASE}/admin/generate/DESIGN_FEE_PROPOSAL`, {
+      const res = await fetch(`${API_BASE}/admin/generate/${previewDocType}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildCurrentProposalTokens()),
@@ -356,11 +520,48 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Proposal_${new Date().toISOString().split('T')[0]}.pdf`;
+      a.download = `${previewDocType}_${new Date().toISOString().split('T')[0]}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleSavePreviewToDrive = async () => {
+    setIsSavingVault(true);
+    try {
+      const res = await fetch(`${API_BASE}/admin/generate/${previewDocType}?is_save_action=true`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildCurrentProposalTokens()),
+      });
+      if (!res.ok) throw new Error('Drive save failed');
+      setReviewMsg('✓ Saved to Google Drive');
+    } catch (err) {
+      setReviewMsg(`Error: ${err.message}`);
+    } finally {
+      setIsSavingVault(false);
+    }
+  };
+
+  const handleSubmitReview = async (newStatus) => {
+    const feeRef = initialFeeSnapshot?.fee_ref || initialFeeSnapshot?.id;
+    if (!feeRef) return;
+    setReviewSaving(true);
+    setReviewMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/api/design-workflow/fee/${encodeURIComponent(feeRef)}/progress`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus, notes: reviewNote || undefined }),
+      });
+      if (!res.ok) throw new Error('Review update failed');
+      setReviewMsg(`✓ Status updated to ${newStatus}`);
+    } catch (err) {
+      setReviewMsg(`Error: ${err.message}`);
+    } finally {
+      setReviewSaving(false);
     }
   };
 
@@ -514,13 +715,13 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
   const [sigConsultExtra, setSigConsultExtra] = useState(0);
 
   const inputModernStyle = {
-    background: '#FAF9F6',
-    color: '#1a1a1a',
-    fontWeight: '600',
-    border: '1.5px solid #d1d5db',
-    borderRadius: '8px',
-    padding: '0.55rem 0.85rem',
-    fontSize: '0.85rem',
+    background: '#ffffff',
+    color: '#0f172a',
+    fontWeight: '500',
+    border: '1px solid #cbd5e1',
+    borderRadius: '6px',
+    padding: '0.45rem 0.75rem',
+    fontSize: '0.84rem',
     width: '100%',
     boxSizing: 'border-box',
     outline: 'none'
@@ -528,12 +729,12 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
 
   return (
     <>
-      <div style={{ background: '#FAF9F6', borderRadius: '16px', border: '1px solid #e0ddd5', padding: '1.5rem', marginBottom: '2rem', boxShadow: '0 10px 30px rgba(0,0,0,0.06)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem', borderBottom: '1px solid #e0ddd5', paddingBottom: '1rem' }}>
+      <div style={{ background: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', padding: '18px 20px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
           <div>
-            <h3 style={{ margin: 0, color: '#111827', fontSize: '1.1rem', fontWeight: 800 }}>Master Design Fee Calculator</h3>
-            <div style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ padding: '2px 8px', borderRadius: '4px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontWeight: 600 }}>
+            <h3 style={{ margin: 0, color: '#0f172a', fontSize: '15px', fontWeight: 700 }}>Fee Calculator & Milestones</h3>
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ padding: '2px 8px', borderRadius: '999px', background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#334155', fontWeight: 600, fontSize: '11px' }}>
                 Scope & Rates locked to project snapshot
               </span>
               {rateActionMessage && (
@@ -545,12 +746,12 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
           </div>
 
           {projectId && (
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', gap: '8px' }}>
               <button 
                 onClick={handleResyncRates} 
                 disabled={loadingRatesAction}
-                className="btn btn-ghost" 
-                style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', border: '1px solid #d1d5db', background: '#ffffff', color: '#374151' }}
+                className="btn btn-sm btn-ghost" 
+                style={{ fontSize: '12px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155' }}
                 title="Update this project's rates to match the latest global Settings rates"
               >
                 Re-apply Latest Rates
@@ -558,8 +759,8 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
               <button 
                 onClick={handleRevertRates} 
                 disabled={loadingRatesAction}
-                className="btn btn-ghost" 
-                style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', border: '1px solid #d1d5db', background: '#ffffff', color: '#374151' }}
+                className="btn btn-sm btn-ghost" 
+                style={{ fontSize: '12px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155' }}
                 title="Restore this project's rates back to its initial creation rates"
               >
                 Revert to Original Rates
@@ -568,22 +769,15 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
           )}
         </div>
         
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(350px, 1.2fr) minmax(350px, 1fr)', gap: '2rem', alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(380px, 1.25fr) minmax(340px, 0.95fr)', gap: '20px', alignItems: 'start' }}>
           
-          {/* LEFT COLUMN: 4 Step-by-Step Clean Light Input Cards */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          {/* LEFT COLUMN: Clean Portal Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             
             {/* STEP 1: Fee & Project Linkage Details */}
-            <div style={{ 
-              background: '#ffffff', 
-              padding: '1.5rem', 
-              borderRadius: '12px', 
-              border: '1px solid #e5e7eb',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' 
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.5rem' }}>
-                <span style={{ background: '#2563eb', color: 'white', fontWeight: 'bold', borderRadius: '50%', width: '22px', height: '22px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem' }}>1</span>
-                <h4 style={{ margin: 0, color: '#111827', fontSize: '0.95rem', fontWeight: 700 }}>Fee & Project Linkage Details</h4>
+            <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px' }}>
+                <h4 style={{ margin: 0, color: '#0f172a', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>1. Fee & Project Linkage</h4>
               </div>
               
               <div style={{ marginBottom: '0.8rem' }}>
@@ -643,16 +837,9 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
             </div>
 
             {/* STEP 2: Site Meterage (m²) & Area Splits */}
-            <div style={{ 
-              background: '#ffffff', 
-              padding: '1.5rem', 
-              borderRadius: '12px', 
-              border: '1px solid #e5e7eb',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' 
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.5rem' }}>
-                <span style={{ background: '#7c3aed', color: 'white', fontWeight: 'bold', borderRadius: '50%', width: '22px', height: '22px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem' }}>2</span>
-                <h4 style={{ margin: 0, color: '#111827', fontSize: '0.95rem', fontWeight: 700 }}>Site Meterage (m²) & Area Splits</h4>
+            <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px' }}>
+                <h4 style={{ margin: 0, color: '#0f172a', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>2. Site Meterage (m²) & Area Splits</h4>
               </div>
               
               <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
@@ -732,16 +919,9 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
             </div>
 
             {/* STEP 3: Design Options */}
-            <div style={{ 
-              background: '#ffffff', 
-              padding: '1.5rem', 
-              borderRadius: '12px', 
-              border: '1px solid #e5e7eb',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' 
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.5rem' }}>
-                <span style={{ background: '#0284c7', color: 'white', fontWeight: 'bold', borderRadius: '50%', width: '22px', height: '22px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem' }}>3</span>
-                <h4 style={{ margin: 0, color: '#111827', fontSize: '0.95rem', fontWeight: 700 }}>Design Options</h4>
+            <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px' }}>
+                <h4 style={{ margin: 0, color: '#0f172a', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>3. Design Phases & Supply</h4>
               </div>
 
               <div style={{ marginBottom: '1rem' }}>
@@ -786,16 +966,9 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
             </div>
 
             {/* STEP 4: Extras & Optional Services */}
-            <div style={{ 
-              background: '#ffffff', 
-              padding: '1.5rem', 
-              borderRadius: '12px', 
-              border: '1px solid #e5e7eb',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' 
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.5rem' }}>
-                <span style={{ background: '#059669', color: 'white', fontWeight: 'bold', borderRadius: '50%', width: '22px', height: '22px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem' }}>4</span>
-                <h4 style={{ margin: 0, color: '#111827', fontSize: '0.95rem', fontWeight: 700 }}>Extras & Optional Services</h4>
+            <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px' }}>
+                <h4 style={{ margin: 0, color: '#0f172a', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>4. On-Site Support & Commissioning</h4>
               </div>
 
               <div style={{ padding: '0.75rem', background: '#f9fafb', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
@@ -830,16 +1003,9 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
             </div>
 
             {/* STEP 5: Rate Modifiers (%) */}
-            <div style={{ 
-              background: '#ffffff', 
-              padding: '1.5rem', 
-              borderRadius: '12px', 
-              border: '1px solid #e5e7eb',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' 
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.5rem' }}>
-                <span style={{ background: '#d97706', color: 'white', fontWeight: 'bold', borderRadius: '50%', width: '22px', height: '22px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem' }}>5</span>
-                <h4 style={{ margin: 0, color: '#111827', fontSize: '0.95rem', fontWeight: 700 }}>Rate Modifiers (%)</h4>
+            <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px' }}>
+                <h4 style={{ margin: 0, color: '#0f172a', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>5. Rate Modifiers (%)</h4>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.8rem' }}>
@@ -860,20 +1026,19 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
           </div>
 
 
-          {/* RIGHT COLUMN: Official Output (Clean Paper Proposal Sheet) */}
+          {/* RIGHT COLUMN: Proposal Summary & Milestones */}
           <div style={{ 
             position: 'sticky', 
-            top: '2rem', 
+            top: '1.5rem', 
             background: '#ffffff', 
-            padding: '2rem', 
-            borderRadius: '16px', 
-            border: '1px solid #e0ddd5', 
-            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.08)',
+            padding: '20px 22px', 
+            borderRadius: '10px', 
+            border: '1px solid #e2e8f0', 
+            boxShadow: '0 4px 14px rgba(15, 23, 42, 0.06)',
             display: 'flex', 
-            flexDirection: 'column',
-            fontFamily: '"Outfit", "Inter", sans-serif'
+            flexDirection: 'column'
           }}>
-            <h4 style={{ marginBottom: '1.5rem', color: '#111827', borderBottom: '2px solid #111827', paddingBottom: '0.75rem', fontSize: '1.1rem', fontWeight: 800, letterSpacing: '0.5px' }}>Official Proposal Output</h4>
+            <h4 style={{ margin: '0 0 14px 0', color: '#0f172a', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Proposal Summary & Milestones</h4>
             
             {sigConsult
               ? <OutputRow label="Signature Consult (Concept Value)" value={ConceptCost} color="#111827" />
@@ -938,14 +1103,14 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
             </div>
 
             {/* Action Buttons */}
-            <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
                 className="btn btn-primary"
-                style={{ width: '100%', padding: '0.75rem', fontSize: '0.9rem', fontWeight: 700, borderRadius: '8px', background: '#2563eb', border: 'none', color: '#ffffff', cursor: 'pointer' }}
+                style={{ width: '100%', padding: '10px 14px', fontSize: '13px', fontWeight: 700, borderRadius: '8px', background: '#0f172a', border: 'none', color: '#ffffff', cursor: 'pointer' }}
                 onClick={handlePreview}
                 disabled={loadingPreview}
               >
-                {loadingPreview ? '⏳ Generating PDF...' : '📄 Preview & Print Proposal'}
+                {loadingPreview ? 'Loading Template Preview...' : '📄 Preview Template & Review'}
               </button>
               <button
                 style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', background: '#ecfdf5', border: '1.5px solid #059669', color: '#059669', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
@@ -1028,11 +1193,43 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
         </div>
       </div>
       
-      {/* Internal Preview Modal */}
+      {/* Internal Template Studio Preview & Review Modal */}
       <PreviewModal
-        html={previewUrl}
+        isOpen={previewOpen}
+        docType={previewDocType}
+        onChangeDocType={(dt) => {
+          setPreviewDocType(dt);
+          setPreviewPage(1);
+          loadTemplatePreview(dt, previewViewMode, 1);
+        }}
+        viewMode={previewViewMode}
+        onChangeViewMode={(m) => {
+          setPreviewViewMode(m);
+          loadTemplatePreview(previewDocType, m, previewPage);
+        }}
+        html={previewHtml}
+        pdfUrl={previewPdfUrl}
+        page={previewPage}
+        onChangePage={(p) => {
+          setPreviewPage(p);
+          loadTemplatePreview(previewDocType, previewViewMode, p);
+        }}
+        loading={loadingPreview}
+        onRefresh={() => loadTemplatePreview(previewDocType, previewViewMode, previewPage)}
         onDownloadPdf={handleDownloadPreviewPdf}
-        onClose={() => setPreviewUrl(null)}
+        onSaveToDrive={handleSavePreviewToDrive}
+        savingDrive={isSavingVault}
+        feeRef={initialFeeSnapshot?.fee_ref || initialFeeSnapshot?.id}
+        reviewNote={reviewNote}
+        onChangeReviewNote={setReviewNote}
+        onSubmitReview={handleSubmitReview}
+        reviewSaving={reviewSaving}
+        reviewMsg={reviewMsg}
+        onClose={() => {
+          if (previewPdfUrl) URL.revokeObjectURL(previewPdfUrl);
+          setPreviewPdfUrl('');
+          setPreviewOpen(false);
+        }}
       />
     </>
   );
