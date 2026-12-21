@@ -176,7 +176,7 @@ export default function PaymentsPage() {
         if (newTab === 'PARTIAL') {
           items = items.filter(p => p.status === 'Partially Allocated');
         } else if (newTab === 'FULLY_ALLOCATED') {
-          items = items.filter(p => p.status === 'Fully Allocated');
+          items = items.filter(p => p.status === 'Fully Allocated' && !p.is_flagged_issue);
         } else if (newTab === 'NEEDS_ALLOCATION') {
           items = items.filter(p => (p.status === 'Unallocated' || p.status === 'Partially Allocated') && !p.is_flagged_issue);
         } else if (newTab === 'ISSUES') {
