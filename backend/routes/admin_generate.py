@@ -36,6 +36,75 @@ def _render_studio_pdf_for_doc(doc_type: str, data: dict, db: Session) -> str:
     )
 
 
+def _upload_generated_pdf_to_drive(pdf_path: str, doc_type: str, data: dict, db: Session) -> None:
+    """Uploads a generated Studio PDF to the order's designated Google Drive subfolder."""
+    try:
+        import re as _re
+        from services.google_drive_service import (
+            ensure_order_drive_tree,
+            get_effective_drive_folder_config,
+            upload_file_to_drive,
+        )
+
+        o_num = str(data.get("ORDER_NUMBER") or data.get("PO_NUMBER") or data.get("DOCUMENT_NUMBER") or "").strip()
+        if not o_num:
+            return
+        p_name = str(data.get("PROJECT_NAME") or data.get("PROJECT_NAME_LOCATION") or "General Project").strip()
+        c_name = str(data.get("CLIENT_NAME") or data.get("COMPANY_NAME") or data.get("CONTACT_PERSON") or "General Clients").strip()
+        o_name = str(data.get("ORDER_NAME") or data.get("QUOTE_NAME") or data.get("ORDER_TITLE") or "").strip()
+        s_name = str(data.get("SUPPLIER_NAME") or data.get("SUPPLIER") or "").strip()
+
+        folders = ensure_order_drive_tree(
+            client_name=c_name,
+            project_name=p_name,
+            order_identifier=o_num,
+            supplier_name=s_name,
+            order_name=o_name,
+            db=db,
+        )
+        if not folders:
+            return
+
+        cfg = get_effective_drive_folder_config(db)
+        routing_matrix = cfg.get("routing_matrix", {})
+        dt_upper = (doc_type or "QUOTATION").upper().strip()
+
+        target_hint = routing_matrix.get(dt_upper) or routing_matrix.get(dt_upper.replace(" ", "_"))
+        if not target_hint:
+            if any(k in dt_upper for k in ("INVOICE", "CREDIT", "STATEMENT", "PROFORMA", "DEPOSIT", "BALANCE")):
+                target_hint = "04 - Invoices"
+            elif any(k in dt_upper for k in ("LOGISTICS", "DELIVERY", "PACKING", "GRN")):
+                target_hint = "03 - Logistics"
+            elif dt_upper == "PO" or "PURCHASE" in dt_upper:
+                target_hint = "02 - Supplier POs"
+            else:
+                target_hint = "01 - Quotations"
+
+        norm_hint = _re.sub(r"[^a-z0-9]+", "", target_hint.lower())
+        target_folder = None
+        for f in folders:
+            f_norm = _re.sub(r"[^a-z0-9]+", "", (f.get("name") or "").lower())
+            if norm_hint and (norm_hint in f_norm or f_norm in norm_hint):
+                target_folder = f
+                break
+        if not target_folder:
+            subfolders = [f for f in folders if f.get("type") != "order_root"]
+            target_folder = subfolders[0] if subfolders else folders[0]
+
+        folder_id = target_folder.get("gdrive_folder_id") or target_folder.get("id")
+        if not folder_id or not os.path.exists(pdf_path):
+            return
+
+        safe_o = _re.sub(r'[\\/*?:"<>|]+', "_", o_num)
+        filename = f"{safe_o}_{dt_upper}.pdf"
+        with open(pdf_path, "rb") as f:
+            pdf_bytes = f.read()
+        upload_file_to_drive(folder_id, pdf_bytes, filename, "application/pdf")
+        print(f"DEBUG: Uploaded {filename} to Google Drive folder {target_folder.get('name')} ({folder_id})")
+    except Exception as drive_err:
+        print(f"Warning: Failed to upload generated {doc_type} PDF to Google Drive: {drive_err}")
+
+
 @router.post("/generate/{doc_type}")
 def generate_document(doc_type: str, page: int = None, format: str = 'pdf', is_save_action: bool = False, data: dict = Body(...), db: Session = Depends(get_db)):
     """
@@ -83,6 +152,8 @@ def generate_document(doc_type: str, page: int = None, format: str = 'pdf', is_s
 
     try:
         weasy_pdf = _render_studio_pdf_for_doc(norm, data, db)
+        if is_save_action:
+            _upload_generated_pdf_to_drive(weasy_pdf, norm, data, db)
         return FileResponse(
             weasy_pdf,
             media_type='application/pdf',
@@ -160,6 +231,8 @@ def generate_batch_documents(request_body: dict = Body(...), db: Session = Depen
         try:
             pdf_p = _render_studio_pdf_for_doc(dt, data, db)
             if pdf_p and os.path.exists(pdf_p):
+                if is_save_action:
+                    _upload_generated_pdf_to_drive(pdf_p, dt, data, db)
                 generated_pdf_paths.append(pdf_p)
         except Exception as err:
             print(f"Error generating {dt} for batch PDF via Template Studio: {err}")
