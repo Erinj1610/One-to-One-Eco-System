@@ -1,11 +1,22 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { CheckCircle2, Circle, Edit3, Plus, Save, Trash2, Loader2, User, Calendar } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  CheckCircle2, Circle, ChevronDown, ChevronRight, ArrowRight,
+  Settings, Plus, Trash2, Save, User, Calendar, Check
+} from 'lucide-react';
 import { API_BASE } from '../../api_config';
+import { useStore } from '../../context/StoreContext';
 
-export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated }) {
+export default function DesignStagesPanel({ feeRef, onStatusUpdated }) {
+  const { projectManagers } = useStore();
+  const teamOptions = useMemo(() => {
+    if (!Array.isArray(projectManagers)) return [];
+    return projectManagers.map((pm) => (typeof pm === 'string' ? pm : pm?.name || pm?.email)).filter(Boolean);
+  }, [projectManagers]);
+
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saveState, setSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [expandedStageId, setExpandedStageId] = useState(null);
   const [editingStages, setEditingStages] = useState(false);
   const [draftStages, setDraftStages] = useState([]);
 
@@ -25,7 +36,9 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
         const json = await res.json();
         setData(json);
         const p = json.progress || {};
-        setCurrentStage(p.current_stage || json.stages?.[0]?.id || '');
+        const stId = p.current_stage || json.stages?.[0]?.id || '';
+        setCurrentStage(stId);
+        setExpandedStageId(stId);
         setDesignerName(p.designer_name || '');
         setTargetDate(p.target_date || '');
         setClientSignedOff(Boolean(p.client_signed_off));
@@ -44,36 +57,71 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
     loadData();
   }, [loadData]);
 
-  const handleSaveProgress = async (nextStageOverride = null, nextStatus = null) => {
+  const persistProgress = async (overrides = {}) => {
     if (!feeRef) return;
-    setSaving(true);
+    setSaveState('saving');
+    const payload = {
+      current_stage: overrides.current_stage !== undefined ? overrides.current_stage : currentStage,
+      designer_name: overrides.designer_name !== undefined ? overrides.designer_name : designerName,
+      target_date: overrides.target_date !== undefined ? overrides.target_date : targetDate,
+      client_signed_off: overrides.client_signed_off !== undefined ? overrides.client_signed_off : clientSignedOff,
+      completed_deliverables: overrides.completed_deliverables !== undefined ? overrides.completed_deliverables : completedDeliverables,
+      notes: overrides.notes !== undefined ? overrides.notes : notes,
+      ...(overrides.status ? { status: overrides.status } : {}),
+    };
     try {
       const res = await fetch(`${API_BASE}/api/design-workflow/fee/${encodeURIComponent(feeRef)}/progress`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          current_stage: nextStageOverride || currentStage,
-          designer_name: designerName,
-          target_date: targetDate,
-          client_signed_off: clientSignedOff,
-          completed_deliverables: completedDeliverables,
-          notes,
-          ...(nextStatus ? { status: nextStatus } : {}),
-        }),
+        body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        await loadData();
-        if (onStatusUpdated) onStatusUpdated();
-      }
+      if (!res.ok) throw new Error('Save failed');
+      setSaveState('saved');
+      setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000);
+      if (onStatusUpdated) onStatusUpdated();
     } catch (err) {
       console.error('Save design progress error:', err);
-    } finally {
-      setSaving(false);
+      setSaveState('error');
+    }
+  };
+
+  const handleToggleDeliverable = (label) => {
+    const next = completedDeliverables.includes(label)
+      ? completedDeliverables.filter((x) => x !== label)
+      : [...completedDeliverables, label];
+    setCompletedDeliverables(next);
+    persistProgress({ completed_deliverables: next });
+  };
+
+  const handleAdvanceStage = () => {
+    const stages = data?.stages || [];
+    const idx = stages.findIndex((s) => s.id === currentStage);
+    const curStageObj = stages[idx];
+    // Auto-check all deliverables of current stage when completing it
+    let nextDelivs = [...completedDeliverables];
+    if (curStageObj?.deliverables) {
+      curStageObj.deliverables.forEach((d) => {
+        if (!nextDelivs.includes(d)) nextDelivs.push(d);
+      });
+    }
+    setCompletedDeliverables(nextDelivs);
+
+    if (idx >= 0 && idx < stages.length - 1) {
+      const nextSt = stages[idx + 1];
+      setCurrentStage(nextSt.id);
+      setExpandedStageId(nextSt.id);
+      persistProgress({
+        current_stage: nextSt.id,
+        completed_deliverables: nextDelivs,
+        status: data?.status === 'Draft' ? 'Ongoing' : undefined,
+      });
+    } else {
+      persistProgress({ completed_deliverables: nextDelivs, status: 'Complete' });
     }
   };
 
   const handleSaveStagesConfig = async () => {
-    setSaving(true);
+    setSaveState('saving');
     try {
       const res = await fetch(`${API_BASE}/api/design-workflow/stages`, {
         method: 'POST',
@@ -83,82 +131,107 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
       if (res.ok) {
         setEditingStages(false);
         await loadData();
+        setSaveState('saved');
+      } else {
+        setSaveState('error');
       }
     } catch (err) {
       console.error('Save custom stages failed:', err);
-    } finally {
-      setSaving(false);
+      setSaveState('error');
     }
   };
 
-  const toggleDeliverable = (label) => {
-    setCompletedDeliverables((prev) =>
-      prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label]
-    );
-  };
-
   if (loading && !data) {
-    return <div style={{ padding: '24px', color: 'var(--text-secondary)', fontSize: '13px' }}>Loading design stages...</div>;
+    return <div style={{ padding: '24px', color: 'var(--text-secondary)', fontSize: '13px' }}>Loading design workflow...</div>;
   }
 
   const stages = data?.stages || [];
-  const activeStageObj = stages.find((s) => s.id === currentStage) || stages[0];
-  const currentIdx = stages.findIndex((s) => s.id === currentStage);
+  const currentIdx = Math.max(0, stages.findIndex((s) => s.id === currentStage));
+  const allDeliverables = stages.flatMap((s) => s.deliverables || []);
+  const doneCount = allDeliverables.filter((d) => completedDeliverables.includes(d)).length;
+  const pct = allDeliverables.length > 0 ? Math.round((doneCount / allDeliverables.length) * 100) : 0;
+  const isLastStage = currentIdx >= stages.length - 1;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* Stage Stepper Card */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* TOP SUMMARY & CONTROLS */}
       <div className="card" style={{ padding: '16px 20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
-          <div>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>Design Process Stages</div>
-            <div style={{ fontSize: '12px', color: '#64748b' }}>
-              Status: <strong>{data?.status || 'Draft'}</strong> · Paid: <strong>R {Number(data?.paid || 0).toLocaleString()}</strong>
-              {Number(data?.paid || 0) > 0 && ' (Auto-activated on deposit)'}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Overall Progress</div>
+              <div style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+                {doneCount} / {allDeliverables.length} tasks ({pct}%)
+              </div>
             </div>
+            <div style={{ width: '160px', height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+              <div style={{ width: `${pct}%`, height: '100%', background: pct === 100 ? '#059669' : '#0f172a', transition: 'width 0.2s ease' }} />
+            </div>
+            {saveState === 'saving' && <span style={{ fontSize: '11.5px', color: '#64748b' }}>Saving...</span>}
+            {saveState === 'saved' && <span style={{ fontSize: '11.5px', color: '#059669', fontWeight: 600 }}>✓ Saved</span>}
+            {saveState === 'error' && <span style={{ fontSize: '11.5px', color: '#dc2626', fontWeight: 600 }}>Save failed — retry</span>}
           </div>
-          <button
-            type="button"
-            className="btn btn-xs btn-ghost"
-            onClick={() => setEditingStages((v) => !v)}
-            style={{ border: '1px solid var(--border)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-          >
-            <Edit3 size={12} /> {editingStages ? 'Close Stage Editor' : 'Customize Stages'}
-          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <User size={13} color="#64748b" />
+              <select
+                className="form-control"
+                style={{ width: '175px', height: '32px', fontSize: '12px' }}
+                value={designerName}
+                onChange={(e) => {
+                  setDesignerName(e.target.value);
+                  persistProgress({ designer_name: e.target.value });
+                }}
+              >
+                <option value="">Assign Designer...</option>
+                {teamOptions.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+                {designerName && !teamOptions.includes(designerName) && (
+                  <option value={designerName}>{designerName}</option>
+                )}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Calendar size={13} color="#64748b" />
+              <input
+                type="date"
+                className="form-control"
+                style={{ width: '140px', height: '32px', fontSize: '12px' }}
+                value={targetDate}
+                onChange={(e) => {
+                  setTargetDate(e.target.value);
+                  persistProgress({ target_date: e.target.value });
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={handleAdvanceStage}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: isLastStage ? '#059669' : '#0f172a', border: 'none' }}
+            >
+              {isLastStage ? <Check size={14} /> : <ArrowRight size={14} />}
+              {isLastStage ? 'Mark Design Complete' : 'Complete Stage & Next'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              title="Customize Design Stages"
+              onClick={() => setEditingStages((v) => !v)}
+              style={{ border: '1px solid var(--border)' }}
+            >
+              <Settings size={14} />
+            </button>
+          </div>
         </div>
 
-        {/* Configurable Stage Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-          {stages.map((st, idx) => {
-            const isCurrent = st.id === currentStage;
-            const isDone = currentIdx > idx;
-            return (
-              <React.Fragment key={st.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentStage(st.id);
-                    handleSaveProgress(st.id);
-                  }}
-                  style={{
-                    padding: '6px 12px', borderRadius: '999px', fontSize: '12px',
-                    fontWeight: isCurrent ? 700 : 600, cursor: 'pointer',
-                    background: isCurrent ? '#0f172a' : isDone ? 'rgba(16, 185, 129, 0.12)' : '#f8fafc',
-                    color: isCurrent ? '#fff' : isDone ? '#047857' : '#475569',
-                    border: isCurrent ? '1px solid #0f172a' : isDone ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid #e2e8f0',
-                  }}
-                >
-                  {st.label}
-                </button>
-                {idx < stages.length - 1 && <span style={{ color: '#cbd5e1' }}>→</span>}
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        {/* Editable Stage Definitions */}
         {editingStages && (
-          <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ paddingTop: '12px', borderTop: '1px dashed var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>Customize Studio Design Stages</div>
             {draftStages.map((ds, i) => (
               <div key={ds.id || i} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -171,19 +244,18 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
                     next[i] = { ...next[i], label: e.target.value };
                     setDraftStages(next);
                   }}
-                  placeholder="Stage name..."
                 />
                 <input
                   type="text"
                   className="form-control"
-                  style={{ width: '150px' }}
+                  style={{ width: '140px' }}
                   value={ds.owner || ''}
                   onChange={(e) => {
                     const next = [...draftStages];
                     next[i] = { ...next[i], owner: e.target.value };
                     setDraftStages(next);
                   }}
-                  placeholder="Owner role..."
+                  placeholder="Role..."
                 />
                 <button
                   type="button"
@@ -195,7 +267,7 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
                 </button>
               </div>
             ))}
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <button
                 type="button"
                 className="btn btn-xs btn-ghost"
@@ -204,7 +276,7 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
               >
                 <Plus size={12} /> Add Stage
               </button>
-              <button type="button" className="btn btn-xs btn-primary" onClick={handleSaveStagesConfig} disabled={saving}>
+              <button type="button" className="btn btn-xs btn-primary" onClick={handleSaveStagesConfig}>
                 <Save size={12} /> Save Stage List
               </button>
             </div>
@@ -212,91 +284,129 @@ export default function DesignStagesPanel({ feeRef, projectKey, onStatusUpdated 
         )}
       </div>
 
-      {/* Active Stage Deliverables & Sign-Off */}
-      <div className="card" style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-        <div>
-          <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '8px', color: '#0f172a' }}>
-            Deliverables — {activeStageObj?.label}
-          </div>
-          {(activeStageObj?.deliverables || []).length === 0 ? (
-            <div style={{ fontSize: '12px', color: '#64748b' }}>No deliverables configured for this stage yet.</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {activeStageObj.deliverables.map((deliv) => {
-                const done = completedDeliverables.includes(deliv);
-                return (
-                  <button
-                    key={deliv}
-                    type="button"
-                    onClick={() => toggleDeliverable(deliv)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px',
-                      borderRadius: '6px', border: '1px solid var(--border)', cursor: 'pointer',
-                      background: done ? 'rgba(16, 185, 129, 0.08)' : '#fff', textAlign: 'left', fontSize: '12.5px'
-                    }}
-                  >
-                    {done ? <CheckCircle2 size={15} color="#059669" /> : <Circle size={15} color="#94a3b8" />}
-                    <span style={{ textDecoration: done ? 'line-through' : 'none', color: done ? '#047857' : '#0f172a' }}>{deliv}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+      {/* VERTICAL GUIDED STAGE CARDS */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {stages.map((st, idx) => {
+          const isCurrent = st.id === currentStage;
+          const isCompleted = data?.status === 'Complete' || idx < currentIdx;
+          const isExpanded = expandedStageId === st.id;
+          const stDelivs = st.deliverables || [];
+          const stDone = stDelivs.filter((d) => completedDeliverables.includes(d)).length;
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px', color: '#475569' }}>
-                <User size={12} /> Assigned Designer
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Designer name..."
-                value={designerName}
-                onChange={(e) => setDesignerName(e.target.value)}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px', color: '#475569' }}>
-                <Calendar size={12} /> Target Milestone Date
-              </label>
-              <input
-                type="date"
-                className="form-control"
-                value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', padding: '6px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid var(--border)' }}>
-            <input type="checkbox" checked={clientSignedOff} onChange={(e) => setClientSignedOff(e.target.checked)} />
-            Client Sign-Off Received for Current Stage
-          </label>
-
-          <textarea
-            className="form-control"
-            rows={2}
-            placeholder="Design revision notes, electrician queries, or site visit notes..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              disabled={saving}
-              onClick={() => handleSaveProgress()}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          return (
+            <div
+              key={st.id}
+              className="card"
+              style={{
+                padding: 0,
+                border: isCurrent ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                overflow: 'hidden',
+              }}
             >
-              {saving ? <Loader2 size={13} className="spin" /> : <Save size={13} />}
-              {saving ? 'Saving...' : 'Save Design Progress'}
-            </button>
-          </div>
-        </div>
+              <div
+                onClick={() => setExpandedStageId(isExpanded ? null : st.id)}
+                style={{
+                  padding: '12px 16px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  background: isCurrent ? '#f8fafc' : '#ffffff',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {isExpanded ? <ChevronDown size={15} color="#64748b" /> : <ChevronRight size={15} color="#64748b" />}
+                  {isCompleted ? (
+                    <CheckCircle2 size={16} color="#059669" />
+                  ) : (
+                    <Circle size={16} color={isCurrent ? '#0f172a' : '#cbd5e1'} />
+                  )}
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>{st.label}</span>
+                  <span style={{
+                    fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
+                    background: isCompleted ? 'rgba(16, 185, 129, 0.12)' : isCurrent ? '#0f172a' : '#f1f5f9',
+                    color: isCompleted ? '#047857' : isCurrent ? '#fff' : '#64748b',
+                  }}>
+                    {isCompleted ? 'Completed' : isCurrent ? 'In Progress' : 'Upcoming'}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#64748b' }}>
+                  <span>{stDone}/{stDelivs.length} done</span>
+                  {!isCurrent && (
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-ghost"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCurrentStage(st.id);
+                        setExpandedStageId(st.id);
+                        persistProgress({ current_stage: st.id });
+                      }}
+                      style={{ border: '1px solid var(--border)', fontSize: '11px' }}
+                    >
+                      Set Active
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isExpanded && (
+                <div style={{ padding: '14px 16px', borderTop: '1px solid #f1f5f9', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', background: '#fff' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '2px' }}>
+                      Checklist (click to auto-save)
+                    </div>
+                    {stDelivs.length === 0 ? (
+                      <div style={{ fontSize: '12px', color: '#94a3b8' }}>No tasks configured for this stage.</div>
+                    ) : (
+                      stDelivs.map((deliv) => {
+                        const done = completedDeliverables.includes(deliv);
+                        return (
+                          <button
+                            key={deliv}
+                            type="button"
+                            onClick={() => handleToggleDeliverable(deliv)}
+                            style={{
+                              display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px',
+                              borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer',
+                              background: done ? 'rgba(16, 185, 129, 0.08)' : '#f8fafc', textAlign: 'left', fontSize: '12.5px',
+                            }}
+                          >
+                            {done ? <CheckCircle2 size={15} color="#059669" /> : <Circle size={15} color="#94a3b8" />}
+                            <span style={{ textDecoration: done ? 'line-through' : 'none', color: done ? '#047857' : '#0f172a' }}>{deliv}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                      <input
+                        type="checkbox"
+                        checked={clientSignedOff}
+                        onChange={(e) => {
+                          setClientSignedOff(e.target.checked);
+                          persistProgress({ client_signed_off: e.target.checked });
+                        }}
+                      />
+                      Client Sign-Off Received
+                    </label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      placeholder="Stage notes, client feedback, or electrician queries (auto-saves when you click away)..."
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      onBlur={() => persistProgress({ notes })}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
