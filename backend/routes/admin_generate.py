@@ -56,7 +56,13 @@ def generate_document(doc_type: str, page: int = None, format: str = 'pdf', is_s
                 layout_spec = studio_json.get("layout_spec") or get_default_layout_for_doc(norm)
                 html_tpl = compile_layout_to_jinja(layout_spec, norm)
             rendered = render_weasy_html(html_tpl, norm, data, studio_settings=studio_json.get("studio_settings"))
-            return JSONResponse({"html": rendered}, headers={"X-Engine": "Studio-HTML"})
+            import re as _re
+            rendered_browser = _re.sub(
+                r"@font-face\s*\{[^}]*url\(['\"]?file://[^}]*\}\s*",
+                "",
+                rendered,
+            )
+            return JSONResponse({"html": rendered_browser}, headers={"X-Engine": "Studio-HTML"})
         except Exception as html_err:
             raise HTTPException(status_code=500, detail=f"Template Studio HTML Preview Error: {html_err}")
 

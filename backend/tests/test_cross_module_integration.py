@@ -184,6 +184,7 @@ def test_all_refactored_module_summary_endpoints_respond(db_and_client):
         "/api/procurement/summary",
         "/api/invoicing/summary",
         "/api/logistics/documents",
+        "/api/logistics/delivery-notes",
         "/api/products/summary",
         "/api/projects/all",
         "/api/workspace/process-hub?period=month",

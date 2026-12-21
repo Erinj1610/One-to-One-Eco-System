@@ -165,3 +165,4 @@ def test_template_studio_lifecycle_and_html_preview():
         assert html_res.status_code == 200
         assert html_res.headers.get("X-Engine") == "Studio-HTML"
         assert "Downlight" in html_res.json()["html"]
+        assert "file://" not in html_res.json()["html"]

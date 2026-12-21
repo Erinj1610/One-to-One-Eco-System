@@ -413,7 +413,7 @@ def get_payments_list(
                 continue
             elif status == "unallocated" and (is_fully_allocated or is_issue):
                 continue
-            elif status == "allocated" and allocated_amt <= 0.01:
+            elif status == "allocated" and not is_fully_allocated:
                 continue
 
             # Format allocations list
