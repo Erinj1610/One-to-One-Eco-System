@@ -30,6 +30,7 @@ from routes.payments import router as payments_router, public_router as payments
 from routes.cad import router as cad_router
 from routes.workflow import router as workflow_router
 from routes.order_workflow import router as order_workflow_router
+from routes.design_workflow import router as design_workflow_router
 from routes.technical_pack import router as technical_pack_router
 from routes.management_ai import router as management_ai_router, public_router as management_ai_public_router
 from routes.logistics import router as logistics_router, public_router as logistics_public_router
@@ -115,6 +116,7 @@ app.include_router(payments_router, prefix="/api", tags=["payments"])
 app.include_router(payments_public_router, prefix="/api", tags=["payments"])
 app.include_router(workflow_router, prefix="/api/workflow", tags=["workflow"])
 app.include_router(order_workflow_router, prefix="/api/order-workflow", tags=["order-workflow"])
+app.include_router(design_workflow_router, prefix="/api/design-workflow", tags=["design-workflow"])
 app.include_router(cad_router)
 app.include_router(technical_pack_router)
 app.include_router(management_ai_public_router, prefix="/api", tags=["management-ai"])

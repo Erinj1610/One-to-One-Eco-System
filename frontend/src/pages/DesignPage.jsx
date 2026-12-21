@@ -13,6 +13,10 @@ import {
 import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import DesignFeeBuilder from './projects/DesignFeeBuilder';
+import DesignTracker from './DesignTracker';
+import DesignStagesPanel from '../components/design/DesignStagesPanel';
+import DesignLinkedOrdersPanel from '../components/design/DesignLinkedOrdersPanel';
+import DriveFileExplorer from '../components/common/DriveFileExplorer';
 
 const PHI_ADVISORIES = {
   design: {
@@ -38,10 +42,12 @@ const RATE_CARD = {
   SecondaryLandscape: { concept: 55, schematic: 44, final: 35.75 }
 };
 
-export default function DesignPage() {
-  const { projects, updateProject, contacts, setContacts, logAttrition, addInvoice, invoices, moveDesignFee, getModuleName } = useStore();
+export default function DesignPage({ defaultMainTab = 'fees' }) {
+  const { projects, updateProject, refreshProjects, contacts, setContacts, logAttrition, addInvoice, invoices, moveDesignFee, getModuleName } = useStore();
   const { isAdmin } = useAuth();
   const location = useLocation();
+  const [mainViewTab, setMainViewTab] = useState(defaultMainTab);
+  const [designSubTab, setDesignSubTab] = useState('fee');
   const navigate = useNavigate();
 
   // Attrition/Cancellation modal state
@@ -765,6 +771,28 @@ export default function DesignPage() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '8px', padding: '3px', border: '1px solid #cbd5e1' }}>
+                {[
+                  { id: 'fees', label: 'Design Fees' },
+                  { id: 'tracker', label: 'Design Tracker' },
+                ].map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setMainViewTab(t.id)}
+                    style={{
+                      padding: '5px 12px', borderRadius: '6px', border: 'none', cursor: 'pointer',
+                      fontSize: '12px', fontWeight: 700,
+                      background: mainViewTab === t.id ? '#0f172a' : 'transparent',
+                      color: mainViewTab === t.id ? '#fff' : '#475569',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {mainViewTab === 'fees' && (
+              <>
               <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0' }}>
                 {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
                   <button
@@ -812,9 +840,15 @@ export default function DesignPage() {
               >
                 <Plus size={14} /> Create Design Fee
               </button>
+              </>
+              )}
             </div>
           </div>
 
+          {mainViewTab === 'tracker' ? (
+            <DesignTracker />
+          ) : (
+            <>
           {/* KPI STATS GRID (Matches ProjectList / LeadsPage exact white card style) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '18px' }}>
             {[
@@ -1016,11 +1050,13 @@ export default function DesignPage() {
             isCollapsed={isSidebarCollapsed}
             onToggle={() => setIsSidebarCollapsed(prev => !prev)}
           />
+            </>
+          )}
         </div>
       ) : (
-        /* DESIGN FEE CALCULATOR WORKSPACE */
+        /* UNIFIED DESIGN WORKSPACE */
         <div style={{ width: '100%', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <button 
                 className="btn btn-ghost btn-sm" 
@@ -1040,18 +1076,73 @@ export default function DesignPage() {
                 </button>
               )}
             </div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Design Fee Setup Workspace</h2>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
+              {activeFeeObject?.fee_ref || activeFeeObject?.id} — {activeFeeObject?.name || activeFeeName || 'Design Workspace'}
+            </h2>
           </div>
-          <DesignFeeBuilder 
-            isLocked={false} 
-            projectId={selectedProjectKey}
-            initialLivingArea={activeFeeSqm || 1000}
-            initialLandscapeArea={activeLandscapeSqm || 500}
-            initialFeeSnapshot={activeFeeObject}
-            updateFee={(feeData) => {
-              handleSaveFeeWorkspace(feeData);
-            }} 
-          />
+
+          {/* 4-TAB DESIGN WORKSPACE BAR */}
+          <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', background: '#f8fafc', padding: '4px', borderRadius: '8px', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
+            {[
+              { id: 'fee', label: 'Fee & Milestones' },
+              { id: 'stages', label: 'Design Stages & Deliverables' },
+              { id: 'drive', label: 'Drive & Drawings' },
+              { id: 'orders', label: 'Linked Orders' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setDesignSubTab(tab.id)}
+                style={{
+                  borderRadius: '6px', border: 'none', padding: '6px 14px', fontSize: '12px',
+                  background: designSubTab === tab.id ? '#0f172a' : 'transparent',
+                  color: designSubTab === tab.id ? '#ffffff' : '#64748b',
+                  fontWeight: designSubTab === tab.id ? 600 : 500,
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {designSubTab === 'fee' && (
+            <DesignFeeBuilder 
+              isLocked={false} 
+              projectId={selectedProjectKey}
+              initialLivingArea={activeFeeSqm || 1000}
+              initialLandscapeArea={activeLandscapeSqm || 500}
+              initialFeeSnapshot={activeFeeObject}
+              updateFee={(feeData) => {
+                handleSaveFeeWorkspace(feeData);
+              }} 
+            />
+          )}
+
+          {designSubTab === 'stages' && (
+            <DesignStagesPanel
+              feeRef={activeFeeObject?.fee_ref || activeFeeObject?.id}
+              projectKey={selectedProjectKey}
+              onStatusUpdated={refreshProjects}
+            />
+          )}
+
+          {designSubTab === 'drive' && (
+            <DriveFileExplorer
+              scope="design"
+              designId={activeFeeObject?.fee_ref || activeFeeObject?.id}
+              designRef={activeFeeObject?.fee_ref || activeFeeObject?.id}
+              projectName={projects[selectedProjectKey]?.name || ''}
+              clientName={projects[selectedProjectKey]?.client || ''}
+            />
+          )}
+
+          {designSubTab === 'orders' && (
+            <DesignLinkedOrdersPanel
+              projectKey={selectedProjectKey}
+              projectOrders={projects[selectedProjectKey]?.orders || []}
+            />
+          )}
         </div>
       )}
 

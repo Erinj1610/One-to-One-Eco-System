@@ -128,7 +128,7 @@ function AppInner({ devBypass, setDevBypass }) {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="workspace" element={<MyWorkspace />} />
             <Route path="dashboard" element={<PermissionRoute module="Dashboard"><Dashboard /></PermissionRoute>} />
-            <Route path="tracker" element={<PermissionRoute module="Design tracker"><DesignTracker /></PermissionRoute>} />
+            <Route path="tracker" element={<PermissionRoute module="Design tracker"><DesignPage defaultMainTab="tracker" /></PermissionRoute>} />
             <Route path="projects" element={<PermissionRoute module="Projects"><ProjectList /></PermissionRoute>} />
             <Route path="projects/:id" element={<PermissionRoute module="Projects"><ProjectManagement /></PermissionRoute>} />
             <Route path="projects/*" element={<PermissionRoute module="Projects"><ProjectManagement /></PermissionRoute>} />
