@@ -65,17 +65,6 @@ export default function DriveFileExplorer({
   const [newFolderName, setNewFolderName] = useState('');
   const [orderChecklist, setOrderChecklist] = useState(null);
 
-  useEffect(() => {
-    if (scope === 'order' && orderId) {
-      fetch(`${API_BASE}/api/documents/order/${encodeURIComponent(orderId)}/checklist`)
-        .then(r => (r.ok ? r.json() : null))
-        .then(d => { if (d) setOrderChecklist(d); })
-        .catch(() => {});
-    } else {
-      setOrderChecklist(null);
-    }
-  }, [scope, orderId]);
-
   // Folder renaming state
   const [renamingFolderId, setRenamingFolderId] = useState(null);
   const [renameInputVal, setRenameInputVal] = useState('');
@@ -141,6 +130,12 @@ export default function DriveFileExplorer({
               : safeData[0]) || safeData[0];
             handleSelectFolder(preferred, safeData);
           }
+        }
+        if (scope === 'order' && orderId) {
+          fetch(`${API_BASE}/api/documents/order/${encodeURIComponent(orderId)}/checklist`)
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => { if (d) setOrderChecklist(d); })
+            .catch(() => {});
         }
       } else {
         setFolders([]);

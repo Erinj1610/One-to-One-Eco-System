@@ -571,110 +571,105 @@ def save_drive_folder_config_endpoint(payload: dict = Body(...), db: Session = D
 
 
 @router.post("/drive-consolidate-duplicates")
-def consolidate_drive_duplicates_endpoint(payload: dict = Body(...), db: Session = Depends(get_db)):
+def consolidate_drive_duplicates_endpoint(payload: dict = Body(default={}), db: Session = Depends(get_db)):
     """
-    Scans Google Drive for duplicate folders under Orders or Projects, merges files into the primary folder,
-    and removes the duplicate empty folders.
+    Scans Google Drive for duplicate Project, Client, and Order folders,
+    merges files/subfolders into the primary folder, and trashes duplicates.
     """
     from services.google_drive_service import (
-        get_drive_service, get_or_create_root_containers, 
+        get_drive_service, get_or_create_root_containers,
         get_subfolders, normalize_name, ROOT_DRIVE_FOLDER_ID
     )
-    
-    project_id_or_name = str(payload.get("project_id_or_name") or "").strip()
-    order_identifier = str(payload.get("order_identifier") or "").strip()
-    
+
+    project_id_or_name = str((payload or {}).get("project_id_or_name") or "").strip()
+    order_identifier = str((payload or {}).get("order_identifier") or "").strip()
+
     drive_service = get_drive_service()
-    projects_root, _ = get_or_create_root_containers(drive_service)
-    
+    projects_root, clients_root = get_or_create_root_containers(drive_service)
+
     merged_count = 0
     cleaned_folders = []
 
+    def _dedupe_folder_list(folders_in_parent):
+        nonlocal merged_count
+        grouped = {}
+        for f in folders_in_parent:
+            nk = normalize_name(f.get("name", ""))
+            if nk:
+                grouped.setdefault(nk, []).append(f)
+
+        for _, group in grouped.items():
+            if len(group) <= 1:
+                continue
+            primary_id = group[0]["id"]
+            for dup in group[1:]:
+                dup_id = dup["id"]
+                q_children = f"'{dup_id}' in parents and trashed=false"
+                res_children = drive_service.files().list(
+                    q=q_children, corpora='drive', driveId=ROOT_DRIVE_FOLDER_ID,
+                    fields="files(id, name, mimeType)", supportsAllDrives=True,
+                    includeItemsFromAllDrives=True
+                ).execute()
+                for child in res_children.get("files", []):
+                    try:
+                        drive_service.files().update(
+                            fileId=child["id"],
+                            addParents=primary_id,
+                            removeParents=dup_id,
+                            supportsAllDrives=True
+                        ).execute()
+                        merged_count += 1
+                    except Exception as move_err:
+                        print(f"Notice moving item {child.get('name')}: {move_err}")
+                try:
+                    drive_service.files().update(
+                        fileId=dup_id,
+                        body={'trashed': True},
+                        supportsAllDrives=True
+                    ).execute()
+                    cleaned_folders.append(dup.get("name"))
+                except Exception as trash_err:
+                    print(f"Could not trash duplicate folder {dup_id}: {trash_err}")
+
     try:
-        # 1. List all projects in Drive
-        projects = get_subfolders(drive_service, projects_root['id'], include_shortcuts=False)
+        # 1. Deduplicate Client folders under 02 - CLIENTS
+        if not project_id_or_name and not order_identifier:
+            client_folders = get_subfolders(drive_service, clients_root["id"], include_shortcuts=False)
+            _dedupe_folder_list(client_folders)
+
+        # 2. Deduplicate Project folders under 01 - PROJECTS
+        projects = get_subfolders(drive_service, projects_root["id"], include_shortcuts=False)
+        if not order_identifier:
+            target_for_proj_dedupe = projects
+            if project_id_or_name:
+                norm_p = normalize_name(project_id_or_name)
+                target_for_proj_dedupe = [p for p in projects if norm_p in normalize_name(p["name"])]
+            _dedupe_folder_list(target_for_proj_dedupe)
+            # Re-fetch projects after deduplication
+            projects = get_subfolders(drive_service, projects_root["id"], include_shortcuts=False)
+
+        # 3. Deduplicate Order folders inside each Project
         target_projects = projects
         if project_id_or_name:
             norm_p = normalize_name(project_id_or_name)
-            target_projects = [p for p in projects if norm_p in normalize_name(p['name'])]
+            target_projects = [p for p in projects if norm_p in normalize_name(p["name"])]
 
         for proj in target_projects:
-            proj_subs = get_subfolders(drive_service, proj['id'], include_shortcuts=False)
-            orders_root = next((f for f in proj_subs if normalize_name(f['name']) == "orders"), None)
+            proj_subs = get_subfolders(drive_service, proj["id"], include_shortcuts=False)
+            orders_root = next((f for f in proj_subs if normalize_name(f["name"]) == "orders"), None)
             if not orders_root:
                 continue
-
-            order_folders = get_subfolders(drive_service, orders_root['id'], include_shortcuts=False)
-            
-            # Group folders by normalized name
-            grouped = {}
-            for of in order_folders:
-                norm_of = normalize_name(of['name'])
-                if not norm_of:
-                    continue
-                if order_identifier and normalize_name(order_identifier) not in norm_of:
-                    continue
-                grouped.setdefault(norm_of, []).append(of)
-
-            # For any group with > 1 folder, merge into the first/oldest folder
-            for norm_key, folders_list in grouped.items():
-                if len(folders_list) <= 1:
-                    continue
-
-                primary_folder = folders_list[0]
-                primary_id = primary_folder['id']
-
-                for dup in folders_list[1:]:
-                    dup_id = dup['id']
-                    # List all files and subfolders inside duplicate
-                    dup_children = get_subfolders(drive_service, dup_id, include_shortcuts=False)
-                    # Also list actual files inside dup
-                    q_files = f"'{dup_id}' in parents and trashed=false"
-                    res_files = drive_service.files().list(
-                        q=q_files, corpora='drive', driveId=ROOT_DRIVE_FOLDER_ID,
-                        fields="files(id, name, mimeType)", supportsAllDrives=True,
-                        includeItemsFromAllDrives=True
-                    ).execute()
-                    files_in_dup = res_files.get('files', [])
-
-                    # Move items to primary
-                    for item in files_in_dup:
-                        try:
-                            drive_service.files().update(
-                                fileId=item['id'],
-                                addParents=primary_id,
-                                removeParents=dup_id,
-                                supportsAllDrives=True
-                            ).execute()
-                            merged_count += 1
-                        except Exception as move_err:
-                            print(f"Notice moving file {item['name']}: {move_err}")
-
-                    # Move subfolders
-                    for sub in dup_children:
-                        try:
-                            drive_service.files().update(
-                                fileId=sub['id'],
-                                addParents=primary_id,
-                                removeParents=dup_id,
-                                supportsAllDrives=True
-                            ).execute()
-                        except Exception:
-                            pass
-
-                    # Trash the empty duplicate folder
-                    try:
-                        drive_service.files().update(
-                            fileId=dup_id,
-                            body={'trashed': True},
-                            supportsAllDrives=True
-                        ).execute()
-                        cleaned_folders.append(dup.get('name'))
-                    except Exception as trash_err:
-                        print(f"Could not trash duplicate folder {dup_id}: {trash_err}")
+            order_folders = get_subfolders(drive_service, orders_root["id"], include_shortcuts=False)
+            if order_identifier:
+                norm_o = normalize_name(order_identifier)
+                order_folders = [o for o in order_folders if norm_o in normalize_name(o["name"])]
+            _dedupe_folder_list(order_folders)
 
         return {
+            "status": "success",
             "message": f"Consolidation complete! Merged {merged_count} item(s) and removed {len(cleaned_folders)} duplicate folder(s).",
+            "merged_orders_count": len(cleaned_folders),
+            "files_moved": merged_count,
             "merged_count": merged_count,
             "cleaned_folders": cleaned_folders
         }
