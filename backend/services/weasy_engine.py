@@ -1,6 +1,8 @@
 import base64
+import hashlib
 import logging
 import os
+import shutil
 import tempfile
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional
@@ -54,7 +56,14 @@ def _fmt_zar(val: Any) -> str:
     return f"R {num:,.2f}"
 
 
+_CACHED_LOGO_URI: Optional[str] = None
+_CACHED_FONT_FACE_CSS: Optional[str] = None
+
+
 def _resolve_logo_data_uri() -> str:
+    global _CACHED_LOGO_URI
+    if _CACHED_LOGO_URI is not None:
+        return _CACHED_LOGO_URI
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     candidates = [
         os.path.join(base_dir, "assets", "onetoone_logo.jpg"),
@@ -69,14 +78,19 @@ def _resolve_logo_data_uri() -> str:
                 mime = "image/png" if ext == "png" else "image/jpeg"
                 with open(path, "rb") as f:
                     b64 = base64.b64encode(f.read()).decode("ascii")
-                return f"data:{mime};base64,{b64}"
+                _CACHED_LOGO_URI = f"data:{mime};base64,{b64}"
+                return _CACHED_LOGO_URI
             except Exception as e:
                 logger.warning(f"Failed to encode logo {path}: {e}")
+    _CACHED_LOGO_URI = ""
     return ""
 
 
 def _build_font_face_css() -> str:
-    """Builds @font-face declarations pointing to installed TT Norms TTF files."""
+    """Builds @font-face declarations pointing to installed TT Norms TTF files (cached)."""
+    global _CACHED_FONT_FACE_CSS
+    if _CACHED_FONT_FACE_CSS is not None:
+        return _CACHED_FONT_FACE_CSS
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     font_dirs = [
         "/usr/share/fonts/truetype/ttnorms",
@@ -90,6 +104,7 @@ def _build_font_face_css() -> str:
             break
 
     if not chosen_dir:
+        _CACHED_FONT_FACE_CSS = ""
         return ""
 
     rules: List[str] = []
@@ -115,7 +130,8 @@ def _build_font_face_css() -> str:
             f"@font-face {{ font-family: 'TT Norms'; src: url('file://{fpath}') format('truetype'); "
             f"font-weight: {weight}; font-style: {style}; }}"
         )
-    return "\n".join(rules)
+    _CACHED_FONT_FACE_CSS = "\n".join(rules)
+    return _CACHED_FONT_FACE_CSS
 
 
 def build_template_context(
@@ -365,12 +381,25 @@ def render_weasy_pdf(
         ) from exc
 
     rendered_html = render_weasy_html(html_template, doc_type, data, studio_settings)
-    if not output_pdf_path:
-        fd, output_pdf_path = tempfile.mkstemp(suffix=".pdf")
-        os.close(fd)
+
+    # Content-addressed PDF cache so identical BOQs/quotes return instantaneously
+    cache_dir = os.path.join(tempfile.gettempdir(), "studio_pdf_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    digest = hashlib.sha256(f"{doc_type}:{rendered_html}".encode("utf-8")).hexdigest()[:24]
+    cached_pdf = os.path.join(cache_dir, f"{digest}.pdf")
+
+    if os.path.exists(cached_pdf) and os.path.getsize(cached_pdf) > 0:
+        if not output_pdf_path:
+            return cached_pdf
+        shutil.copyfile(cached_pdf, output_pdf_path)
+        return output_pdf_path
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    HTML(string=rendered_html, base_url=base_dir).write_pdf(output_pdf_path)
+    HTML(string=rendered_html, base_url=base_dir).write_pdf(cached_pdf)
+
+    if not output_pdf_path:
+        return cached_pdf
+    shutil.copyfile(cached_pdf, output_pdf_path)
     return output_pdf_path
 
 

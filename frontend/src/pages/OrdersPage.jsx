@@ -955,7 +955,7 @@ export default function OrdersPage() {
   });
   const [selectedDocType, setSelectedDocType] = useState('quote'); // 'quote' | 'boq_doc' | 'invoice' | 'schedule' | 'statement'
   const [checkedDocTypes, setCheckedDocTypes] = useState(['quote']);
-  const [docViewMode, setDocViewMode] = useState('sheet'); // 'sheet' | 'pdf'
+  const [docViewMode, setDocViewMode] = useState('html'); // 'html' | 'pdf'
   const [operationsSubSection, setOperationsSubSection] = useState('all'); // 'all' | 'payments' | 'purchasing' | 'invoices' | 'logistics' | 'credits'
   const [showRegForm, setShowRegForm] = useState(true);
   
@@ -1436,6 +1436,7 @@ export default function OrdersPage() {
   };
 
   const [livePreviewUrl, setLivePreviewUrl] = useState(null);
+  const [liveHtmlPreview, setLiveHtmlPreview] = useState('');
   const [loadingLivePreview, setLoadingLivePreview] = useState(false);
   const [previewPage, setPreviewPage] = useState(1);
   const showIframe = !!livePreviewUrl;
@@ -1478,9 +1479,11 @@ export default function OrdersPage() {
     }));
   };
 
-  const triggerLivePreviewCompile = async (targetTab, pageNum = 1) => {
+  const triggerLivePreviewCompile = async (targetTab, pageNum = 1, modeOverride = null) => {
+    const mode = modeOverride || docViewMode || 'html';
     if (!selectedOrderId) {
       setLivePreviewUrl(null);
+      setLiveHtmlPreview('');
       return;
     }
     let docType = '';
@@ -1502,33 +1505,45 @@ export default function OrdersPage() {
       docType = targetTab.toUpperCase();
     } else {
       setLivePreviewUrl(null);
+      setLiveHtmlPreview('');
       return;
     }
 
     setLoadingLivePreview(true);
-    if (logActivity) {
-      logActivity('document_generation', `Initiated preview compile of ${docType} for order ${selectedOrderId}`);
-    }
     try {
       const tokens = buildOrderDocumentTokens();
 
-      const res = await fetch(`${API_BASE}/admin/generate/${docType}?page=${pageNum}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tokens)
-      });
+      if (mode === 'html') {
+        const res = await fetch(`${API_BASE}/admin/generate/${docType}?format=html`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tokens)
+        });
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          throw new Error(`Preview failed: ${errorData.detail || 'Status ' + res.status}`);
+        }
+        const json = await res.json();
+        setLiveHtmlPreview(json.html || '');
+      } else {
+        const res = await fetch(`${API_BASE}/admin/generate/${docType}?page=${pageNum}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(tokens)
+        });
 
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(`Preview compilation failed: ${errorData.detail || 'Status ' + res.status} ${errorData.trace || ''}`);
-      }
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          throw new Error(`Preview compilation failed: ${errorData.detail || 'Status ' + res.status} ${errorData.trace || ''}`);
+        }
 
-      const blob = await res.blob();
-      if (livePreviewUrl) {
-        window.URL.revokeObjectURL(livePreviewUrl);
+        const blob = await res.blob();
+        if (livePreviewUrl) {
+          window.URL.revokeObjectURL(livePreviewUrl);
+        }
+        const url = window.URL.createObjectURL(blob);
+        setLivePreviewUrl(url);
       }
-      const url = window.URL.createObjectURL(blob);
-      setLivePreviewUrl(url);
     } catch (err) {
       console.error("Failed to compile preview:", err);
       alert(`Preview compile error: ${err.message}`);
@@ -1542,10 +1557,11 @@ export default function OrdersPage() {
   }, [workspaceSubTab, selectedDocType, selectedOrderId, activeOrderItems.length]);
 
   useEffect(() => {
-    if (workspaceSubTab === 'doc_gen' && docViewMode === 'pdf' && selectedDocType) {
-      triggerLivePreviewCompile(selectedDocType, previewPage);
+    if (workspaceSubTab === 'doc_gen' && selectedDocType && selectedDocType !== 'revision_audit' && selectedDocType !== 'technical_pack') {
+      triggerLivePreviewCompile(selectedDocType, previewPage, docViewMode);
     } else if (workspaceSubTab !== 'doc_gen') {
       setLivePreviewUrl(null);
+      setLiveHtmlPreview('');
     }
   }, [workspaceSubTab, docViewMode, selectedDocType, selectedOrderId, activeOrderItems.length, previewPage]);
 
@@ -4540,6 +4556,7 @@ export default function OrdersPage() {
                 interiorDesigner={interiorDesigner}
                 interiorDesignerPhone={interiorDesignerPhone}
                 livePreviewUrl={livePreviewUrl}
+                liveHtmlPreview={liveHtmlPreview}
                 loadingLivePreview={loadingLivePreview}
                 oneOneRep={oneOneRep}
                 orderDate={orderDate}

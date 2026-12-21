@@ -156,3 +156,12 @@ def test_template_studio_lifecycle_and_html_preview():
         )
         assert xlsx_res.status_code == 200
         assert xlsx_res.headers.get("X-Engine") == "Studio-XLSX"
+
+        # 11. Instant HTML preview via /admin/generate/BOQ?format=html
+        html_res = client.post(
+            "/admin/generate/BOQ?format=html",
+            json={"ORDER_NAME": "Fast BOQ", "items": [{"qty": 2, "description": "Downlight", "retail": 100, "totalRetail": 200}]},
+        )
+        assert html_res.status_code == 200
+        assert html_res.headers.get("X-Engine") == "Studio-HTML"
+        assert "Downlight" in html_res.json()["html"]

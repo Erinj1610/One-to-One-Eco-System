@@ -44,6 +44,22 @@ def generate_document(doc_type: str, page: int = None, format: str = 'pdf', is_s
     norm = (doc_type or "QUOTATION").upper().strip()
     print(f"DEBUG: Generating {norm} (format={format}, is_save={is_save_action})")
 
+    if format == 'html':
+        try:
+            from services.weasy_engine import render_weasy_html
+            from services.weasy_layout_compiler import compile_layout_to_jinja, get_default_layout_for_doc
+
+            studio_cfg = db.query(TemplateConfig).filter(TemplateConfig.template_key == norm).first()
+            studio_json = (studio_cfg.config_json or {}) if studio_cfg else {}
+            html_tpl = studio_cfg.html_content if studio_cfg and studio_cfg.html_content else None
+            if not html_tpl:
+                layout_spec = studio_json.get("layout_spec") or get_default_layout_for_doc(norm)
+                html_tpl = compile_layout_to_jinja(layout_spec, norm)
+            rendered = render_weasy_html(html_tpl, norm, data, studio_settings=studio_json.get("studio_settings"))
+            return JSONResponse({"html": rendered}, headers={"X-Engine": "Studio-HTML"})
+        except Exception as html_err:
+            raise HTTPException(status_code=500, detail=f"Template Studio HTML Preview Error: {html_err}")
+
     if format == 'xlsx':
         try:
             from services.weasy_engine import render_studio_xlsx
