@@ -13,7 +13,7 @@ import {
 import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import DesignFeeBuilder from './projects/DesignFeeBuilder';
-import DesignTracker from './DesignTracker';
+import DesignBoardView from '../components/design/DesignBoardView';
 import DesignStagesPanel from '../components/design/DesignStagesPanel';
 import DesignLinkedOrdersPanel from '../components/design/DesignLinkedOrdersPanel';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
@@ -42,12 +42,20 @@ const RATE_CARD = {
   SecondaryLandscape: { concept: 55, schematic: 44, final: 35.75 }
 };
 
-export default function DesignPage({ defaultMainTab = 'fees' }) {
+export default function DesignPage({ defaultMainTab = 'table' }) {
   const { projects, updateProject, refreshProjects, contacts, setContacts, logAttrition, addInvoice, invoices, moveDesignFee, getModuleName } = useStore();
   const { isAdmin } = useAuth();
   const location = useLocation();
-  const [mainViewTab, setMainViewTab] = useState(defaultMainTab);
+  const [mainViewTab, setMainViewTab] = useState(defaultMainTab === 'tracker' ? 'board' : defaultMainTab);
   const [designSubTab, setDesignSubTab] = useState('fee');
+  const [designStages, setDesignStages] = useState([]);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/design-workflow/stages`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (Array.isArray(d?.stages)) setDesignStages(d.stages); })
+      .catch(() => {});
+  }, []);
   const navigate = useNavigate();
 
   // Attrition/Cancellation modal state
@@ -773,8 +781,8 @@ export default function DesignPage({ defaultMainTab = 'fees' }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '8px', padding: '3px', border: '1px solid #cbd5e1' }}>
                 {[
-                  { id: 'fees', label: 'Design Fees' },
-                  { id: 'tracker', label: 'Design Tracker' },
+                  { id: 'table', label: 'Table' },
+                  { id: 'board', label: 'Stage Board' },
                 ].map(t => (
                   <button
                     key={t.id}
@@ -791,8 +799,6 @@ export default function DesignPage({ defaultMainTab = 'fees' }) {
                   </button>
                 ))}
               </div>
-              {mainViewTab === 'fees' && (
-              <>
               <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0' }}>
                 {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
                   <button
@@ -840,13 +846,15 @@ export default function DesignPage({ defaultMainTab = 'fees' }) {
               >
                 <Plus size={14} /> Create Design Fee
               </button>
-              </>
-              )}
             </div>
           </div>
 
-          {mainViewTab === 'tracker' ? (
-            <DesignTracker />
+          {mainViewTab === 'board' ? (
+            <DesignBoardView
+              fees={filteredFees}
+              stages={designStages}
+              onOpenFee={handleOpenWorkspace}
+            />
           ) : (
             <>
           {/* KPI STATS GRID (Matches ProjectList / LeadsPage exact white card style) */}
@@ -964,6 +972,8 @@ export default function DesignPage({ defaultMainTab = 'fees' }) {
                     <th style={{ textAlign: 'right' }}>Design Value Ex. VAT</th>
                     <th style={{ textAlign: 'right' }}>Amount Paid</th>
                     <th style={{ textAlign: 'right' }}>Amount Outstanding</th>
+                    <th>Design Stage</th>
+                    <th>Designer</th>
                     <th>Status</th>
                     <th style={{ textAlign: 'center' }}>Actions</th>
                   </tr>
@@ -1004,6 +1014,29 @@ export default function DesignPage({ defaultMainTab = 'fees' }) {
                         R {formatNum2((f.outstanding || 0))}
                       </td>
                       <td>
+                        {(() => {
+                          const dp = (f.fee_json || f.feeJson || {}).design_progress || {};
+                          const stObj = designStages.find(s => s.id === dp.current_stage) || designStages[0];
+                          const totalD = (stObj?.deliverables || []).length;
+                          const doneD = (dp.completed_deliverables || []).filter(d => (stObj?.deliverables || []).includes(d)).length;
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
+                              <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#f1f5f9', color: '#0f172a', whiteSpace: 'nowrap' }}>
+                                {stObj ? stObj.label : '1. Brief & Concept'}
+                              </span>
+                              {totalD > 0 && (
+                                <span style={{ fontSize: '10px', color: doneD === totalD ? '#059669' : '#64748b', fontWeight: 600 }}>
+                                  {doneD}/{totalD} deliverables
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td style={{ fontSize: '12px', color: '#475569' }}>
+                        {((f.fee_json || f.feeJson || {}).design_progress || {}).designer_name || f.projectPm || '—'}
+                      </td>
+                      <td>
                         <span className={`badge ${statusColor[f.status] || 'b-default'}`}>{f.status}</span>
                       </td>
                       <td style={{ textAlign: 'center' }} onClick={e => e.stopPropagation()}>
@@ -1025,7 +1058,7 @@ export default function DesignPage({ defaultMainTab = 'fees' }) {
                   ))}
                   {filteredFees.length === 0 && (
                     <tr>
-                      <td colSpan={9} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                      <td colSpan={11} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                         No active design fees found within range.
                       </td>
                     </tr>
