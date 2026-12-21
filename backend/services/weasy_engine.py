@@ -168,6 +168,8 @@ def build_template_context(
         inv_title = "Progress Statement"
     elif norm_doc == "DESIGN_FEE_PROPOSAL":
         inv_title = "Design Fee Proposal"
+    elif norm_doc == "FAULT_REPORT":
+        inv_title = "Site Fault & Snag Report"
 
     raw_items = data.get("items") or []
     items: List[Dict[str, Any]] = []
@@ -203,10 +205,10 @@ def build_template_context(
             "brand": str(it.get("brand") or ""),
             "floor": raw_fl,
             "area": raw_ar,
-            "qty": "" if is_spacer else (int(qty_num) if qty_num == int(qty_num) else round(qty_num, 2)),
+            "qty": (str(it.get("qty") or "") if norm_doc == "FAULT_REPORT" else ("" if is_spacer else (int(qty_num) if qty_num == int(qty_num) else round(qty_num, 2)))),
             "retail_num": retail_num,
             "total_num": total_num,
-            "retail": "" if is_spacer else (_fmt_zar(abs(retail_num)) if is_credit else _fmt_zar(retail_num)),
+            "retail": (str(it.get("retail") or "") if norm_doc == "FAULT_REPORT" else ("" if is_spacer else (_fmt_zar(abs(retail_num)) if is_credit else _fmt_zar(retail_num)))),
             "totalRetail": "" if is_spacer else _fmt_zar(total_num),
             "isCredit": is_credit,
             "isSpacer": is_spacer,

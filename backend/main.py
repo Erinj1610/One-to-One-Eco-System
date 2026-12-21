@@ -181,6 +181,17 @@ def init_db():
                         if 'drive_folder_id' not in t_cols:
                             quick_conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS drive_folder_id VARCHAR;"))
                             quick_conn.commit()
+                if 'project_tickets' in insp.get_table_names():
+                    pt_cols = [c['name'] for c in insp.get_columns('project_tickets')]
+                    for col_name, col_type in (
+                        ('order_id', 'VARCHAR'),
+                        ('root_cause', 'VARCHAR'),
+                        ('liability', 'VARCHAR'),
+                        ('after_attachments_json', 'JSON'),
+                    ):
+                        if col_name not in pt_cols:
+                            quick_conn.execute(text(f"ALTER TABLE project_tickets ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
+                            quick_conn.commit()
                 if 'order_items' in insp.get_table_names():
                     oi_cols_dict = {c['name']: c for c in insp.get_columns('order_items')}
                     if 'stock_available' not in oi_cols_dict:

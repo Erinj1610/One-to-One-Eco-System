@@ -51,6 +51,26 @@ def _upload_generated_pdf_to_drive(pdf_path: str, doc_type: str, data: dict, db:
         p_name = str(data.get("PROJECT_NAME") or data.get("PROJECT_NAME_LOCATION") or "General Project").strip()
         c_name = str(data.get("CLIENT_NAME") or data.get("COMPANY_NAME") or data.get("CONTACT_PERSON") or "General Clients").strip()
 
+        if "FAULT" in dt_upper:
+            from services.google_drive_service import ensure_project_drive_tree
+            folders = ensure_project_drive_tree(client_name=c_name, project_name=p_name, db=db)
+            if not folders:
+                return
+            target_folder = next((f for f in folders if "site" in (f.get("name") or "").lower() or "admin" in (f.get("name") or "").lower() or "report" in (f.get("name") or "").lower()), None)
+            if not target_folder:
+                subs = [f for f in folders if f.get("type") != "project_root"]
+                target_folder = subs[-1] if subs else folders[0]
+            folder_id = target_folder.get("gdrive_folder_id") or target_folder.get("id")
+            if not folder_id or not os.path.exists(pdf_path):
+                return
+            ref_tag = _re.sub(r'[\\/*?:"<>|]+', "_", str(data.get("DOCUMENT_NUMBER") or p_name or "Fault_Report"))
+            filename = f"{ref_tag}_FAULT_REPORT.pdf"
+            with open(pdf_path, "rb") as f:
+                pdf_bytes = f.read()
+            vault_upload_with_history(folder_id, pdf_bytes, filename, "application/pdf")
+            print(f"DEBUG: Vaulted {filename} into Project Latest/ (with History) under {target_folder.get('name')} ({folder_id})")
+            return
+
         if "DESIGN" in dt_upper:
             df_ref = str(data.get("FEE_REF") or data.get("DESIGN_REF") or data.get("DOCUMENT_NUMBER") or data.get("ORDER_NUMBER") or "").strip()
             df_name = str(data.get("DESIGN_NAME") or data.get("ORDER_NAME") or "Design Fee").strip()

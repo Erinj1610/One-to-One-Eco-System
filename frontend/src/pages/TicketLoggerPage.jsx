@@ -38,9 +38,25 @@ const PRIORITIES = [
   { label: 'Low', value: 'Low', badge: 'b-default', dotColor: '#6b7280' }
 ];
 
+const ROOT_CAUSES = [
+  'Supplier / Manufacturer Defect',
+  'Transit / Delivery Damage',
+  'Short-Shipped / Wrong Item',
+  'Site / Electrician Error',
+  'Design / Spec Mismatch',
+  'Client Change / Damage',
+];
+
+const LIABILITIES = [
+  'Supplier / Warranty',
+  'One-to-One',
+  'Client Chargeable',
+  'Contractor / Electrician',
+];
+
 const STATUS_COLUMNS = [
-  { id: 'Open', label: 'Open / Reported', badge: 'b-warning', color: '#f59e0b', icon: AlertCircle },
-  { id: 'In progress', label: 'In Progress', badge: 'b-info', color: '#3b82f6', icon: Clock },
+  { id: 'Open', label: 'Reported / Open', badge: 'b-warning', color: '#f59e0b', icon: AlertCircle },
+  { id: 'In progress', label: 'Investigating / In Progress', badge: 'b-info', color: '#3b82f6', icon: Clock },
   { id: 'Awaiting Sign-off', label: 'Awaiting Sign-off', badge: 'b-purple', color: '#8b5cf6', icon: Layers },
   { id: 'Resolved', label: 'Resolved / Closed', badge: 'b-success', color: '#10b981', icon: CheckCircle2 }
 ];
@@ -105,6 +121,9 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
     ticket_type: 'Site Snag / Defect',
     priority: 'Medium',
     status: 'Open',
+    order_id: '',
+    root_cause: '',
+    liability: '',
     location_area: '',
     fitting_code: '',
     cost_impact: 0,
@@ -123,7 +142,18 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
   const [detailDueDate, setDetailDueDate] = useState('');
   const [detailCostImpact, setDetailCostImpact] = useState(0);
   const [detailScheduleDelay, setDetailScheduleDelay] = useState(0);
+  const [detailRootCause, setDetailRootCause] = useState('');
+  const [detailLiability, setDetailLiability] = useState('');
+  const [detailAfterImages, setDetailAfterImages] = useState([]);
   const [isSavingDetail, setIsSavingDetail] = useState(false);
+
+  // Fault Report PDF Preview Modal state
+  const [faultPdfOpen, setFaultPdfOpen] = useState(false);
+  const [faultPdfHtml, setFaultPdfHtml] = useState('');
+  const [faultPdfLoading, setFaultPdfLoading] = useState(false);
+  const [faultPdfPayload, setFaultPdfPayload] = useState(null);
+  const [faultPdfSavingDrive, setFaultPdfSavingDrive] = useState(false);
+  const [faultPdfMsg, setFaultPdfMsg] = useState('');
 
   // Comments
   const [newComment, setNewComment] = useState('');
@@ -252,12 +282,15 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
   // Open Detail Drawer
   const handleOpenDetail = (ticket) => {
     setSelectedTicket(ticket);
-    setDetailStatus(ticket.status || 'Open');
+    setDetailStatus(ticket.status === 'Reported' ? 'Open' : (ticket.status || 'Open'));
     setDetailAssignedTo(ticket.assigned_to || '');
     setDetailResolutionNotes(ticket.resolution_notes || '');
     setDetailDueDate(ticket.due_date || '');
     setDetailCostImpact(ticket.cost_impact || 0);
     setDetailScheduleDelay(ticket.schedule_impact_days || 0);
+    setDetailRootCause(ticket.root_cause || '');
+    setDetailLiability(ticket.liability || '');
+    setDetailAfterImages(Array.isArray(ticket.after_attachments) ? ticket.after_attachments : []);
     setNewComment('');
   };
 
@@ -340,6 +373,9 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
           ticket_type: 'Site Snag / Defect',
           priority: 'Medium',
           status: 'Open',
+          order_id: '',
+          root_cause: '',
+          liability: '',
           location_area: '',
           fitting_code: '',
           cost_impact: 0,
@@ -367,7 +403,10 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
       resolution_notes: detailResolutionNotes,
       due_date: detailDueDate,
       cost_impact: parseFloat(detailCostImpact) || 0,
-      schedule_impact_days: parseInt(detailScheduleDelay) || 0
+      schedule_impact_days: parseInt(detailScheduleDelay) || 0,
+      root_cause: detailRootCause,
+      liability: detailLiability,
+      after_attachments: detailAfterImages,
     };
 
     try {
@@ -590,6 +629,87 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
     setStatusFilter('All');
   };
 
+  const buildFaultReportPayload = (ticketList) => {
+    const first = ticketList[0] || {};
+    const totalCost = ticketList.reduce((s, t) => s + (Number(t.cost_impact) || 0), 0);
+    const projLabel = projectFilter !== 'All' ? (first.project_name || projectFilter) : (first.project_name || 'All Projects');
+    const cName = first.client_name || 'Client';
+    return {
+      DOCUMENT_NUMBER: ticketList.length === 1 ? (first.ticket_number || 'FAULT-001') : `SNAG-${new Date().toISOString().slice(0, 10)}`,
+      PROJECT_NAME: projLabel,
+      ORDER_NAME: ticketList.length === 1 ? (first.title || 'Site Fault Report') : `Site Fault & Snag Report (${ticketList.length} items)`,
+      CLIENT_NAME: cName,
+      CLIENT_COMPANY: cName,
+      ONEONE_REP: first.pm_name || 'Project Manager',
+      DATE: new Date().toISOString().slice(0, 10),
+      SUBTOTAL: `R ${totalCost.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      TOTAL_RETAIL: `R ${totalCost.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      items: ticketList.map((t) => ({
+        planCode: t.ticket_number || `#${t.id}`,
+        oneOneCode: [t.location_area, t.fitting_code, t.order_id].filter(Boolean).join(' · ') || '-',
+        description: `${t.title}${t.root_cause ? ` | Root Cause: ${t.root_cause}` : ''}${t.liability ? ` (${t.liability})` : ''}${t.resolution_notes ? ` — Fix: ${t.resolution_notes}` : ''}`,
+        qty: t.priority || 'Medium',
+        retail: t.status || 'Open',
+        totalRetail: Number(t.cost_impact || 0),
+      })),
+    };
+  };
+
+  const handleOpenFaultReportPreview = async (ticketList = filteredTickets) => {
+    const payload = buildFaultReportPayload(ticketList);
+    setFaultPdfPayload(payload);
+    setFaultPdfOpen(true);
+    setFaultPdfLoading(true);
+    setFaultPdfMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/admin/generate/FAULT_REPORT?format=html`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setFaultPdfHtml(data.html || '');
+      } else {
+        setFaultPdfHtml('<div style="padding:24px;font-family:sans-serif;color:#b91c1c;">Could not render Fault Report template preview.</div>');
+      }
+    } catch (err) {
+      setFaultPdfHtml(`<div style="padding:24px;font-family:sans-serif;color:#b91c1c;">Error: ${err.message}</div>`);
+    } finally {
+      setFaultPdfLoading(false);
+    }
+  };
+
+  const handleDownloadFaultPdf = async (saveToDrive = false) => {
+    if (!faultPdfPayload) return;
+    if (saveToDrive) setFaultPdfSavingDrive(true);
+    setFaultPdfMsg('');
+    try {
+      const qs = saveToDrive ? '?is_save_action=true' : '';
+      const res = await fetch(`${API_BASE}/admin/generate/FAULT_REPORT${qs}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(faultPdfPayload),
+      });
+      if (!res.ok) throw new Error('Fault PDF generation failed');
+      const blob = await res.blob();
+      if (!saveToDrive) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${faultPdfPayload.DOCUMENT_NUMBER || 'Fault_Report'}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        setFaultPdfMsg('✓ Saved to Project Google Drive (Latest/ & History/)');
+      }
+    } catch (err) {
+      setFaultPdfMsg(`Error: ${err.message}`);
+    } finally {
+      setFaultPdfSavingDrive(false);
+    }
+  };
+
   // KPI Calculations
   const kpiStats = useMemo(() => {
     const total = filteredTickets.length;
@@ -634,11 +754,11 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <h1 style={{ margin: 0, fontSize: '19px', fontWeight: 700 }}>Project Management Ticket Logger</h1>
-                  <span className="badge b-purple" style={{ fontSize: '11px', padding: '2px 8px' }}>Site & Snags Hub</span>
+                  <h1 style={{ margin: 0, fontSize: '19px', fontWeight: 700 }}>Faults &amp; Site Issues</h1>
+                  <span className="badge b-purple" style={{ fontSize: '11px', padding: '2px 8px' }}>Snags &amp; Defects</span>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Log and resolve site snags, defect punch lists, design revisions, RFIs, and contractor queries across all projects.
+                  Log, diagnose, and resolve site snags, supplier defects, delivery damage, and RFIs across all projects.
                 </div>
               </div>
             </div>
@@ -664,11 +784,20 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
 
               <button
                 className="btn btn-ghost"
+                onClick={() => handleOpenFaultReportPreview(filteredTickets)}
+                title="Preview & Export Fault Report PDF"
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--border)' }}
+              >
+                <ShieldAlert size={15} /> Fault Report PDF
+              </button>
+
+              <button
+                className="btn btn-ghost"
                 onClick={handleExportCSV}
                 title="Export Snag List to CSV"
                 style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '13px' }}
               >
-                <Download size={15} /> Export
+                <Download size={15} /> Export CSV
               </button>
 
               <button 
@@ -687,7 +816,7 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
                 style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 18px', fontWeight: 600 }}
               >
                 <Plus size={16} />
-                <span>+ Log Project Ticket</span>
+                <span>+ Log Fault</span>
               </button>
             </div>
           </div>
@@ -1295,6 +1424,9 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
           PRIORITIES={PRIORITIES}
           PROJECT_STAGES={PROJECT_STAGES}
           TICKET_TYPES={TICKET_TYPES}
+          ROOT_CAUSES={ROOT_CAUSES}
+          LIABILITIES={LIABILITIES}
+          projects={projects}
           form={form}
           formImages={formImages}
           handleCreateTicket={handleCreateTicket}
@@ -1315,12 +1447,21 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
         <TicketDetailModal
           PRIORITIES={PRIORITIES}
           STATUS_COLUMNS={STATUS_COLUMNS}
+          ROOT_CAUSES={ROOT_CAUSES}
+          LIABILITIES={LIABILITIES}
           detailAssignedTo={detailAssignedTo}
           detailCostImpact={detailCostImpact}
           detailDueDate={detailDueDate}
           detailResolutionNotes={detailResolutionNotes}
           detailScheduleDelay={detailScheduleDelay}
           detailStatus={detailStatus}
+          detailRootCause={detailRootCause}
+          detailLiability={detailLiability}
+          detailAfterImages={detailAfterImages}
+          setDetailRootCause={setDetailRootCause}
+          setDetailLiability={setDetailLiability}
+          setDetailAfterImages={setDetailAfterImages}
+          onExportPdf={() => handleOpenFaultReportPreview([selectedTicket])}
           handleAddComment={handleAddComment}
           handleDeleteTicket={handleDeleteTicket}
           handleSaveDetail={handleSaveDetail}
@@ -1384,6 +1525,51 @@ export default function TicketLoggerPage({ initialProjectId = null, initialProje
             >
               ✕
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ─── FAULT REPORT PDF PREVIEW MODAL ────────────────────────────── */}
+      {faultPdfOpen && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(4px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 10001, padding: '1.25rem'
+        }}>
+          <div style={{
+            width: '100%', maxWidth: '1060px', height: '90vh',
+            background: '#ffffff', borderRadius: '12px',
+            border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden'
+          }}>
+            <div style={{ padding: '12px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', flexWrap: 'wrap', gap: '8px' }}>
+              <strong style={{ fontSize: '14px', color: '#0f172a' }}>Site Fault &amp; Snag Report Preview</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {faultPdfMsg && (
+                  <span style={{ fontSize: '12px', fontWeight: 600, color: faultPdfMsg.startsWith('✓') ? '#059669' : '#dc2626' }}>
+                    {faultPdfMsg}
+                  </span>
+                )}
+                <button type="button" className="btn btn-sm btn-primary" style={{ background: '#059669', border: 'none' }} onClick={() => handleDownloadFaultPdf(false)}>
+                  Download PDF
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" disabled={faultPdfSavingDrive} onClick={() => handleDownloadFaultPdf(true)}>
+                  {faultPdfSavingDrive ? 'Saving...' : 'Save to Drive'}
+                </button>
+                <button type="button" className="btn btn-sm btn-ghost" style={{ border: '1px solid #cbd5e1' }} onClick={() => setFaultPdfOpen(false)}>
+                  Close
+                </button>
+              </div>
+            </div>
+            <div style={{ flex: 1, background: '#f1f5f9', overflow: 'hidden' }}>
+              {faultPdfLoading ? (
+                <div style={{ padding: '48px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                  Rendering Fault Report template...
+                </div>
+              ) : (
+                <iframe title="Fault Report Preview" srcDoc={faultPdfHtml} style={{ width: '100%', height: '100%', border: 'none', background: '#fff' }} />
+              )}
+            </div>
           </div>
         </div>
       )}

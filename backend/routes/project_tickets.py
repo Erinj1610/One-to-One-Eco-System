@@ -61,7 +61,10 @@ class ProjectTicketCreate(BaseModel):
     description: Optional[str] = None
     ticket_type: Optional[str] = "Site Snag / Defect"
     priority: Optional[str] = "Medium"
-    status: Optional[str] = "Open"
+    status: Optional[str] = "Reported"
+    order_id: Optional[str] = None
+    root_cause: Optional[str] = None
+    liability: Optional[str] = None
     location_area: Optional[str] = None
     fitting_code: Optional[str] = None
     cost_impact: Optional[float] = 0.0
@@ -70,6 +73,7 @@ class ProjectTicketCreate(BaseModel):
     assigned_to: Optional[str] = None
     due_date: Optional[str] = None
     attachments: Optional[List[str]] = None
+    after_attachments: Optional[List[str]] = None
     created_at: Optional[str] = None
 
 class ProjectTicketUpdate(BaseModel):
@@ -83,6 +87,9 @@ class ProjectTicketUpdate(BaseModel):
     ticket_type: Optional[str] = None
     priority: Optional[str] = None
     status: Optional[str] = None
+    order_id: Optional[str] = None
+    root_cause: Optional[str] = None
+    liability: Optional[str] = None
     location_area: Optional[str] = None
     fitting_code: Optional[str] = None
     cost_impact: Optional[float] = None
@@ -93,16 +100,20 @@ class ProjectTicketUpdate(BaseModel):
     resolved_date: Optional[str] = None
     resolution_notes: Optional[str] = None
     attachments: Optional[List[str]] = None
+    after_attachments: Optional[List[str]] = None
     comments: Optional[List[Any]] = None
     new_comment: Optional[dict] = None
 
 def _serialize_project_ticket(t: ProjectTicket):
     attachments = t.attachments_json if isinstance(t.attachments_json, list) else []
+    after_attachments = getattr(t, "after_attachments_json", None)
+    if not isinstance(after_attachments, list):
+        after_attachments = []
     comments = t.comments_json if isinstance(t.comments_json, list) else []
     
     return {
         "id": t.id,
-        "ticket_number": t.ticket_number or f"PM-TKT-{str(t.id).padStart(3, '0') if hasattr(str(t.id), 'padStart') else str(t.id).zfill(3)}",
+        "ticket_number": t.ticket_number or f"PM-TKT-{str(t.id).zfill(3)}",
         "project_id": t.project_id,
         "project_name": t.project_name or "General",
         "client_name": t.client_name or "",
@@ -115,6 +126,9 @@ def _serialize_project_ticket(t: ProjectTicket):
         "priority": t.priority or "Medium",
         "urgency": t.priority or "Medium",
         "status": t.status or "Open",
+        "order_id": getattr(t, "order_id", None) or "",
+        "root_cause": getattr(t, "root_cause", None) or "",
+        "liability": getattr(t, "liability", None) or "",
         "location_area": t.location_area or "",
         "fitting_code": t.fitting_code or "",
         "cost_impact": float(t.cost_impact or 0.0),
@@ -126,6 +140,7 @@ def _serialize_project_ticket(t: ProjectTicket):
         "resolution_notes": t.resolution_notes or "",
         "attachments": attachments,
         "images": attachments,
+        "after_attachments": after_attachments,
         "comments": comments,
         "created_at": t.created_at or "",
         "updated_at": t.updated_at or ""
@@ -136,6 +151,8 @@ def _serialize_project_ticket(t: ProjectTicket):
 def list_project_tickets(
     project_id: Optional[int] = None,
     project_name: Optional[str] = None,
+    order_id: Optional[str] = None,
+    root_cause: Optional[str] = None,
     pm_name: Optional[str] = None,
     assigned_to: Optional[str] = None,
     stage: Optional[str] = None,
@@ -150,6 +167,10 @@ def list_project_tickets(
         query = query.filter(ProjectTicket.project_id == project_id)
     if project_name:
         query = query.filter(ProjectTicket.project_name == project_name)
+    if order_id and order_id != 'All':
+        query = query.filter(ProjectTicket.order_id == order_id)
+    if root_cause and root_cause != 'All':
+        query = query.filter(ProjectTicket.root_cause == root_cause)
     if pm_name:
         query = query.filter(ProjectTicket.pm_name == pm_name)
     if assigned_to and assigned_to != 'All':
@@ -205,7 +226,10 @@ def create_project_ticket(data: ProjectTicketCreate, db: Session = Depends(get_d
         description=data.description or "",
         ticket_type=data.ticket_type or "Site Snag / Defect",
         priority=data.priority or "Medium",
-        status=data.status or "Open",
+        status=data.status or "Reported",
+        order_id=data.order_id or "",
+        root_cause=data.root_cause or "",
+        liability=data.liability or "",
         location_area=data.location_area or "",
         fitting_code=data.fitting_code or "",
         cost_impact=float(data.cost_impact or 0.0),
@@ -216,6 +240,7 @@ def create_project_ticket(data: ProjectTicketCreate, db: Session = Depends(get_d
         resolved_date=None,
         resolution_notes="",
         attachments_json=data.attachments or [],
+        after_attachments_json=data.after_attachments or [],
         comments_json=[],
         created_at=created_date,
         updated_at=created_date
@@ -267,6 +292,12 @@ def update_project_ticket(ticket_id: int, data: ProjectTicketUpdate, db: Session
             ticket.resolved_date = datetime.now().strftime("%d %b %Y")
         elif data.status not in ["Resolved", "Closed"]:
             ticket.resolved_date = None
+    if data.order_id is not None:
+        ticket.order_id = data.order_id
+    if data.root_cause is not None:
+        ticket.root_cause = data.root_cause
+    if data.liability is not None:
+        ticket.liability = data.liability
     if data.location_area is not None:
         ticket.location_area = data.location_area
     if data.fitting_code is not None:
@@ -287,6 +318,8 @@ def update_project_ticket(ticket_id: int, data: ProjectTicketUpdate, db: Session
         ticket.resolution_notes = data.resolution_notes
     if data.attachments is not None:
         ticket.attachments_json = data.attachments
+    if data.after_attachments is not None:
+        ticket.after_attachments_json = data.after_attachments
 
     if data.comments is not None:
         ticket.comments_json = data.comments

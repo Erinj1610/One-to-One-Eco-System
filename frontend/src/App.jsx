@@ -152,6 +152,7 @@ function AppInner({ devBypass, setDevBypass }) {
             <Route path="hr" element={<PermissionRoute module="HR & people"><HrPage /></PermissionRoute>} />
             <Route path="reports" element={<PermissionRoute module="Reports"><ReportsPage /></PermissionRoute>} />
             <Route path="management-ai" element={<PermissionRoute module="Management AI"><ManagementAiPage /></PermissionRoute>} />
+            <Route path="faults" element={<PermissionRoute module="Support"><TicketLoggerPage /></PermissionRoute>} />
             <Route path="ticket-logger" element={<PermissionRoute module="Support"><TicketLoggerPage /></PermissionRoute>} />
             <Route path="support" element={<PermissionRoute module="Support"><TicketLoggerPage /></PermissionRoute>} />
             <Route path="settings" element={<AdminRoute><SettingsPage /></AdminRoute>} />

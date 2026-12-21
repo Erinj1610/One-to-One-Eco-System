@@ -1210,6 +1210,7 @@ export function StoreProvider({ children }) {
     { id: 'invoices', label: 'Invoices', icon: 'FileText', path: '/invoices', sectionId: 'projects_sec', visible: true, order: 7 },
     { id: 'payments', label: 'Payments', icon: 'CreditCard', path: '/payments', sectionId: 'projects_sec', visible: true, order: 8 },
     { id: 'sales_tracker', label: 'Sales tracker', icon: 'TrendingUp', path: '/sales-tracker', sectionId: 'projects_sec', visible: true, order: 9 },
+    { id: 'faults', label: 'Faults', icon: 'ShieldAlert', path: '/faults', sectionId: 'projects_sec', visible: true, order: 9.5 },
     { id: 'tracker', label: 'Design fee tracker', icon: 'Compass', path: '/tracker', sectionId: 'projects_sec', visible: false, order: 10 },
     { id: 'pipeline', label: 'Sales pipeline', icon: 'TrendingUp', path: '/pipeline', sectionId: 'other_modules', visible: true, order: 11 },
     { id: 'products', label: 'Products', icon: 'Package', path: '/products', sectionId: 'other_modules', visible: true, order: 13 },
