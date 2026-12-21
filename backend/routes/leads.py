@@ -691,6 +691,12 @@ def convert_lead(lead_id: int, payload: Dict[str, Any] = Body(default={}), db: S
 
     db.commit()
     db.refresh(ld)
+    try:
+        from services.google_drive_service import move_lead_folder_to_project
+        move_lead_folder_to_project(ld, project_obj, db)
+        db.commit()
+    except Exception as drive_move_err:
+        print(f"Notice: Lead Drive folder move skipped: {drive_move_err}")
     c_map, f_by_l, o_by_l, f_by_id, o_by_id = _load_maps(db, ld)
 
     return {

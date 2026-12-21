@@ -170,6 +170,15 @@ def init_db():
                     if 'lead_id' not in df_cols:
                         quick_conn.execute(text("ALTER TABLE design_fees ADD COLUMN IF NOT EXISTS lead_id INTEGER;"))
                         quick_conn.commit()
+                    if 'drive_folder_id' not in df_cols:
+                        quick_conn.execute(text("ALTER TABLE design_fees ADD COLUMN IF NOT EXISTS drive_folder_id VARCHAR;"))
+                        quick_conn.commit()
+                for tbl in ('orders', 'projects', 'leads'):
+                    if tbl in insp.get_table_names():
+                        t_cols = [c['name'] for c in insp.get_columns(tbl)]
+                        if 'drive_folder_id' not in t_cols:
+                            quick_conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS drive_folder_id VARCHAR;"))
+                            quick_conn.commit()
                 if 'order_items' in insp.get_table_names():
                     oi_cols_dict = {c['name']: c for c in insp.get_columns('order_items')}
                     if 'stock_available' not in oi_cols_dict:

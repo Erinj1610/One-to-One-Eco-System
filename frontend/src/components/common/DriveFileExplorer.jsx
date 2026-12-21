@@ -63,6 +63,18 @@ export default function DriveFileExplorer({
   // Folder creation inline state
   const [creatingSubfolderOf, setCreatingSubfolderOf] = useState(null); // folder ID or 'root'
   const [newFolderName, setNewFolderName] = useState('');
+  const [orderChecklist, setOrderChecklist] = useState(null);
+
+  useEffect(() => {
+    if (scope === 'order' && orderId) {
+      fetch(`${API_BASE}/api/documents/order/${encodeURIComponent(orderId)}/checklist`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { if (d) setOrderChecklist(d); })
+        .catch(() => {});
+    } else {
+      setOrderChecklist(null);
+    }
+  }, [scope, orderId]);
 
   // Folder renaming state
   const [renamingFolderId, setRenamingFolderId] = useState(null);
@@ -764,6 +776,41 @@ export default function DriveFileExplorer({
           />
         </div>
       </div>
+
+      {/* ORDER DOCUMENT COMPLETENESS CHECKLIST */}
+      {scope === 'order' && orderChecklist && (
+        <div style={{
+          padding: '7px 16px', borderBottom: '1px solid var(--border)',
+          background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px'
+        }}>
+          <span style={{ fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', fontSize: '10px', letterSpacing: '0.4px' }}>
+            Order Docs ({orderChecklist.total_files || 0}):
+          </span>
+          {[
+            { key: 'quote', label: 'Quote / BOQ' },
+            { key: 'pf', label: 'Proforma' },
+            { key: 'tech_pack', label: 'Tech Pack' },
+            { key: 'po', label: 'Supplier PO' },
+            { key: 'invoice_pop', label: 'Invoice / POP' },
+            { key: 'logistics_pod', label: 'Packing / POD' },
+          ].map((item) => {
+            const ok = Boolean(orderChecklist[item.key]);
+            return (
+              <span
+                key={item.key}
+                style={{
+                  padding: '2px 7px', borderRadius: '999px', fontWeight: 600,
+                  background: ok ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-secondary)',
+                  color: ok ? '#047857' : 'var(--text-tertiary)',
+                  border: ok ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid var(--border)',
+                }}
+              >
+                {ok ? '✓' : '○'} {item.label}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* UPLOAD PROGRESS BAR */}
       {isUploading && (
