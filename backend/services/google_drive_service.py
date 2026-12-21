@@ -640,36 +640,74 @@ def ensure_order_drive_tree(
     resolved_folder_name = re.sub(r'^\s*-\s+', '', resolved_folder_name.strip())
     order_folder_name = resolved_folder_name if resolved_folder_name else (f"{ord_id_clean} - {supp_clean}" if supp_clean else ord_id_clean)
 
-    # 1. Ensure Project in 01 - PROJECTS & complete project hierarchy
-    project_folder = get_or_create_drive_folder(drive_service, clean_project, projects_root['id'])
-    project_folder_id = project_folder['id']
-
-    # Ensure Designs & Orders containers under Project
-    proj_children = get_subfolders(drive_service, project_folder_id, include_shortcuts=False)
-    proj_children_names = {normalize_name(f['name']) for f in proj_children}
-
-    if not any("design" in cn for cn in proj_children_names):
-        get_or_create_drive_folder(drive_service, "Designs", project_folder_id)
-        proj_children_names.add("designs")
-
-    orders_root = None
-    for f in proj_children:
-        if normalize_name(f['name']) == "orders":
-            orders_root = f
-            break
-    if not orders_root:
-        orders_root = get_or_create_drive_folder(drive_service, "Orders", project_folder_id)
-    
-    # 2. Ensure shortcut in 02 - CLIENTS / [Client]
-    if clean_client and clean_client.lower() != "general clients":
+    # 0. Fast ID-first lookup if Order already has drive_folder_id saved in Cloud SQL
+    order_obj = None
+    order_folder = None
+    if db is not None and ord_id_clean:
         try:
-            client_folder = get_or_create_drive_folder(drive_service, clean_client, clients_root['id'])
-            create_drive_shortcut(drive_service, clean_project, project_folder_id, client_folder['id'])
-        except Exception as e:
-            logger.warning(f"Could not create client shortcut for order {order_identifier}: {e}")
+            from models.orm_models import Order as _OrderModel
+            order_obj = db.query(_OrderModel).filter(_OrderModel.po_number == ord_id_clean).first()
+            if order_obj and getattr(order_obj, "drive_folder_id", None):
+                meta = drive_service.files().get(
+                    fileId=order_obj.drive_folder_id,
+                    fields="id, name, webViewLink, trashed",
+                    supportsAllDrives=True,
+                ).execute()
+                if meta and not meta.get("trashed"):
+                    if meta.get("name") != order_folder_name and order_folder_name:
+                        try:
+                            meta = drive_service.files().update(
+                                fileId=meta["id"],
+                                body={"name": order_folder_name},
+                                fields="id, name, webViewLink",
+                                supportsAllDrives=True,
+                            ).execute()
+                        except Exception:
+                            pass
+                    order_folder = meta
+        except Exception as id_err:
+            logger.debug(f"Order drive_folder_id lookup fallback for {ord_id_clean}: {id_err}")
 
-    # 3. Ensure Order Folder
-    order_folder = get_or_create_drive_folder(drive_service, order_folder_name, orders_root['id'])
+    if not order_folder:
+        # 1. Ensure Project in 01 - PROJECTS & complete project hierarchy
+        project_folder = get_or_create_drive_folder(drive_service, clean_project, projects_root['id'])
+        project_folder_id = project_folder['id']
+
+        # Ensure Designs & Orders containers under Project
+        proj_children = get_subfolders(drive_service, project_folder_id, include_shortcuts=False)
+        proj_children_names = {normalize_name(f['name']) for f in proj_children}
+
+        if not any("design" in cn for cn in proj_children_names):
+            get_or_create_drive_folder(drive_service, "Designs", project_folder_id)
+            proj_children_names.add("designs")
+
+        orders_root = None
+        for f in proj_children:
+            if normalize_name(f['name']) == "orders":
+                orders_root = f
+                break
+        if not orders_root:
+            orders_root = get_or_create_drive_folder(drive_service, "Orders", project_folder_id)
+
+        # 2. Ensure shortcut in 02 - CLIENTS / [Client]
+        if clean_client and clean_client.lower() != "general clients":
+            try:
+                client_folder = get_or_create_drive_folder(drive_service, clean_client, clients_root['id'])
+                create_drive_shortcut(drive_service, clean_project, project_folder_id, client_folder['id'])
+            except Exception as e:
+                logger.warning(f"Could not create client shortcut for order {order_identifier}: {e}")
+
+        # 3. Ensure Order Folder
+        order_folder = get_or_create_drive_folder(drive_service, order_folder_name, orders_root['id'])
+
+        if order_obj is not None and order_folder and order_folder.get("id"):
+            try:
+                order_obj.drive_folder_id = order_folder["id"]
+                db.add(order_obj)
+                db.commit()
+            except Exception:
+                db.rollback()
+
     order_folder_id = order_folder['id']
 
     # 4. Query existing subfolders in this Order
@@ -1697,3 +1735,28 @@ def upload_file_to_drive(folder_id: str, file_bytes: bytes, filename: str, conte
         "webViewLink": created.get('webViewLink'),
         "webContentLink": created.get('webContentLink')
     }
+
+
+def move_lead_folder_to_project(lead: Any, project: Any, db: Optional[Any] = None) -> Optional[str]:
+    """
+    When a Lead converts to a Project, moves its Google Drive folder (if any)
+    into the converted Project's folder under 01 - PROJECTS.
+    """
+    lead_fid = getattr(lead, "drive_folder_id", None)
+    if not lead_fid or not project:
+        return None
+    try:
+        drive_service = get_drive_service()
+        projects_root, _ = get_or_create_root_containers(drive_service)
+        proj_fid = getattr(project, "drive_folder_id", None)
+        if not proj_fid:
+            proj_folder = get_or_create_drive_folder(drive_service, (project.name or "Project").strip(), projects_root["id"])
+            proj_fid = proj_folder["id"]
+            if db is not None:
+                project.drive_folder_id = proj_fid
+                db.add(project)
+        move_drive_item(drive_service, lead_fid, proj_fid)
+        return proj_fid
+    except Exception as e:
+        logger.warning(f"Could not move lead {getattr(lead, 'id', '')} Drive folder to project: {e}")
+        return None

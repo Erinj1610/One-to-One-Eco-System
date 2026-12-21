@@ -530,7 +530,7 @@ export default function PaymentsPage() {
           try {
             const fd = new FormData();
             fd.append('file', allocPopFile);
-            await fetch(`${API_BASE}/api/drive/order/${encodeURIComponent(targetOrderId)}/upload?category=POP`, {
+            await fetch(`${API_BASE}/api/documents/order/${encodeURIComponent(targetOrderId)}/upload-category?category=POP`, {
               method: 'POST',
               body: fd
             });

@@ -62,6 +62,7 @@ class Project(Base):
     design_fee_status = Column(Enum(FeeStatus), default=FeeStatus.unpaid)
     kanban_state = Column(Enum(KanbanState), default=KanbanState.locked)
     master_drive_folder = Column(String, nullable=True)
+    drive_folder_id = Column(String, nullable=True)
     
     # Specification extensions
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=True)
@@ -122,6 +123,7 @@ class DesignFee(Base):
     fee_json = Column(JSON, nullable=True) # Full configuration payload including milestones & adjustments
     is_lead = Column(Boolean, default=False)
     lead_id = Column(Integer, nullable=True)
+    drive_folder_id = Column(String, nullable=True)
 
     project = relationship("Project", back_populates="design_fees")
 
@@ -207,6 +209,7 @@ class Lead(Base):
     source = Column(String, nullable=True)
     owner_name = Column(String, nullable=True)
     owner_email = Column(String, nullable=True)
+    drive_folder_id = Column(String, nullable=True)
 
     # Section 3: Quotes & Estimates (Design Fee + Order Estimate / Full Order BOQ)
     estimate_mode = Column(String, default="manual")
@@ -301,6 +304,7 @@ class Order(Base):
     order_date = Column(String, nullable=True)
     is_lead = Column(Boolean, default=False)
     lead_id = Column(Integer, nullable=True)
+    drive_folder_id = Column(String, nullable=True)
     stock_checked = Column(Boolean, default=False)
     stock_checked_by = Column(String, nullable=True)
     stock_checked_at = Column(String, nullable=True)

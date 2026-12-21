@@ -178,7 +178,7 @@ def get_order_folders(order_id: str, db: Session = Depends(get_db)):
     if order:
         po_number = order.po_number or f"ORD-{order.id}"
         supplier_name = order.supplier_name or ""
-        order_title = order.order_name or "" if hasattr(order, 'order_name') else ""
+        order_title = getattr(order, 'quote_name', None) or getattr(order, 'order_name', None) or ""
         
         # Resolve Project & Client
         project = None
@@ -206,6 +206,39 @@ def get_order_folders(order_id: str, db: Session = Depends(get_db)):
     except Exception as e:
         logger.error(f"Error ensuring drive tree for order {clean_id}: {e}", exc_info=True)
         return []
+
+
+@router.get("/order/{order_id}/checklist")
+def get_order_drive_checklist(order_id: str, db: Session = Depends(get_db)):
+    """
+    Returns document completeness flags across an Order's Google Drive subfolders.
+    """
+    try:
+        folders = get_order_folders(order_id=order_id, db=db) or []
+        all_names = []
+        for f in folders:
+            fid = f.get("gdrive_folder_id") or f.get("id")
+            if not fid:
+                continue
+            try:
+                files = list_folder_files(fid) or []
+                for fl in files:
+                    all_names.append((fl.get("name") or "").lower())
+            except Exception:
+                pass
+        joined = " | ".join(all_names)
+        return {
+            "quote": any(k in joined for k in ("quote", "quotation", "boq")),
+            "pf": any(k in joined for k in ("proforma", "_pf", "pf_", "pf-")),
+            "tech_pack": any(k in joined for k in ("tech", "technical", "pack")),
+            "po": any(k in joined for k in ("_po", "po_", "purchase")),
+            "invoice_pop": any(k in joined for k in ("invoice", "inv", "pop", "payment", "credit")),
+            "logistics_pod": any(k in joined for k in ("packing", "delivery", "pod", "logistics", "grn")),
+            "total_files": len(all_names),
+        }
+    except Exception as e:
+        logger.warning(f"Checklist check failed for order {order_id}: {e}")
+        return {"quote": False, "pf": False, "tech_pack": False, "po": False, "invoice_pop": False, "logistics_pod": False, "total_files": 0}
 
 
 # --- 2b. Get Folder Tree Scoped to a Design Package ---
@@ -634,7 +667,7 @@ def get_client_folders(client_id: str, db: Session = Depends(get_db)):
 
 
 # --- 4. Get Folder Tree Scoped to a Project ---
-@router.get("/{project_id}/folders")
+@router.get("/{project_id:path}/folders")
 def get_project_folders(project_id: str, db: Session = Depends(get_db)):
     """
     Returns the Google Drive folder tree for a project.

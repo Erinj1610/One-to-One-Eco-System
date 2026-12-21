@@ -376,7 +376,7 @@ export default function DriveFolderSettings() {
     setConsolidating(true);
     setConsolidateMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/admin/drive-folder-config/consolidate-duplicates`, {
+      const res = await fetch(`${API_BASE}/admin/drive-consolidate-duplicates`, {
         method: 'POST'
       });
       const data = await res.json();
