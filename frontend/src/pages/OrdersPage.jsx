@@ -13,6 +13,7 @@ import MobileOrdersViewer from '../components/mobile/MobileOrdersViewer';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
 import TechnicalPackModal from '../components/orders/TechnicalPackModal';
 import SplitOrderModal from '../components/orders/SplitOrderModal';
+import OrderProcessStepper from '../components/workflow/OrderProcessStepper';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import TableViewOptions from '../components/common/TableViewOptions';
 import ItemSwapModal from '../components/orders/ItemSwapModal';
@@ -3044,6 +3045,12 @@ export default function OrdersPage() {
 
   // Compiler callback: receives generated items from Takeoff engine and performs Smart Sync / Diff
   const handleGenerateBOQFromTakeoff = async (generatedItems, mode = 'sync') => {
+    const computedEntry = allOrders.find(o => String(o.id) === String(selectedOrderId) || String(o.po_number || o.poNumber) === String(selectedOrderId));
+    const effStatus = String(computedEntry?.status || currentOrderObj?.status || orderStatus || 'Draft').trim().toLowerCase();
+    if (['ongoing', 'complete', 'completed'].includes(effStatus)) {
+      alert('This order is Ongoing/Complete. Use Item Swap on the BOQ spreadsheet (and Send Back if needed) instead of regenerating from Takeoff.');
+      return;
+    }
     // Composite key generator: [floor]__[area]__[tag/code]__[revBucket]
     const makeKey = (item) => {
       const f = (item.floor || 'Ground').trim().toLowerCase();
@@ -4354,6 +4361,11 @@ export default function OrdersPage() {
                 <Truck size={13} /> 🚀 Operations & Fulfillment Hub
               </button>
             </div>
+
+            <OrderProcessStepper
+              poNumber={selectedOrderId}
+              refreshTrigger={`${activeOrderItems.length}_${orderStatus}_${orderPaidAmount}`}
+            />
 
             {/* SUB-TAB: PROJECT REGISTRATION (PR) */}
             {workspaceSubTab === 'pr' && (

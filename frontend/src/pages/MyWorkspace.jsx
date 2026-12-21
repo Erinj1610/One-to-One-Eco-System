@@ -11,6 +11,7 @@ import { formatNum2 } from '../utils/currency';
 import WorkspaceOverviewTab from '../components/workspace/WorkspaceOverviewTab';
 import WorkspacePivotTable from '../components/workspace/WorkspacePivotTable';
 import WorkspaceLineItemsModal from '../components/workspace/WorkspaceLineItemsModal';
+import ActionInbox from '../components/workflow/ActionInbox';
 
 const PERIODS = [
   { id: 'week', label: 'This Week' },
@@ -331,6 +332,8 @@ export default function MyWorkspace() {
           );
         })}
       </div>
+
+      <ActionInbox onOpenOrder={(po) => navigate(`/orders?open=${encodeURIComponent(po)}`)} />
 
       {error && (
         <div style={{ padding: '12px 16px', marginBottom: '16px', borderRadius: '8px', background: '#fef2f2', color: '#dc2626', fontSize: '13px' }}>

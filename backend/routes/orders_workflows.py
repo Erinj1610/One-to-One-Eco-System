@@ -1001,6 +1001,24 @@ def swap_order_item(po_number: str, item_id: str, payload: ItemSwapSchema, db: S
         }
     )
     db.add(audit_entry)
+
+    # 6. Auto-emit department Spec-Change Alerts (Purchasing PO cancel, Packing hold, Invoicing credit)
+    try:
+        from routes.order_workflow import emit_spec_change_alerts_on_swap
+        emit_spec_change_alerts_on_swap(
+            db=db,
+            order=order,
+            orig_item=item,
+            rep_code=rep_code,
+            swap_qty=swap_qty,
+            rep_qty=rep_qty,
+            reason_clean=reason_clean,
+            performed_by=payload.performed_by or "User",
+            ctx=ctx,
+        )
+    except Exception as wf_err:
+        print(f"Warning: workflow spec-change alert failed: {wf_err}")
+
     db.commit()
 
     return {
