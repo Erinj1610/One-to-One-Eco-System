@@ -129,25 +129,28 @@ def save_to_drive_endpoint(
         if not folders:
             raise HTTPException(status_code=404, detail="Could not find or create Google Drive folder for order")
 
-        # Pick 'Documents' or '01 - BOQs & Quotations' or order root
+        # Pick '01 - Quotations & BOQs' / '01 - BOQs' or fallback to first subfolder
         target_folder = None
         for f in folders:
             f_name = (f.get("name") or "").lower()
-            if "document" in f_name or "latest" in f_name or "spec" in f_name:
+            if "quotation" in f_name or "boq" in f_name or "spec" in f_name:
                 target_folder = f
                 break
         if not target_folder:
-            target_folder = folders[0]
+            subfolders = [f for f in folders if f.get("type") != "order_root"]
+            target_folder = subfolders[0] if subfolders else folders[0]
 
         target_folder_id = target_folder.get("gdrive_folder_id") or target_folder.get("id")
-        filename = f"Technical_Pack_{clean_order_id}.pdf".replace(" ", "_")
+        filename = f"{clean_order_id}_TECHNICAL_PACK.pdf".replace(" ", "_")
 
-        uploaded = upload_file_to_drive(
-            folder_id=target_folder_id,
+        from services.google_drive_service import vault_upload_with_history
+        vault_res = vault_upload_with_history(
+            destination_folder_id=target_folder_id,
             file_bytes=pdf_bytes,
-            filename=filename,
+            base_name=filename,
             content_type="application/pdf"
         )
+        uploaded = vault_res.get("uploaded")
 
         return {
             "success": True,
