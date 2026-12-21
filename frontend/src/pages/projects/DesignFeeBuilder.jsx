@@ -106,19 +106,8 @@ function buildTokens({
 }
 
 // ─── MODAL COMPONENT ──────────────────────────────────────────────────────────
-function PreviewModal({ url, onClose }) {
-  if (!url) return null;
-
-  const handleDownload = () => {
-    const a = document.createElement('a');
-    a.href = url;
-    // Force the browser to treat this as a download with a .pdf extension
-    a.setAttribute('download', `Proposal_${new Date().toISOString().split('T')[0]}.pdf`);
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => document.body.removeChild(a), 100);
-  };
+function PreviewModal({ html, onDownloadPdf, onClose }) {
+  if (!html) return null;
 
   return (
     <div style={{
@@ -129,14 +118,14 @@ function PreviewModal({ url, onClose }) {
     }}>
       <div style={{
         width: '100%', maxWidth: '1000px', height: '90vh',
-        background: 'var(--panel-bg)', borderRadius: '16px',
-        border: '1px solid var(--panel-border)', display: 'flex', flexDirection: 'column',
+        background: 'var(--panel-bg, #fff)', borderRadius: '16px',
+        border: '1px solid var(--panel-border, #e2e8f0)', display: 'flex', flexDirection: 'column',
         overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)'
       }}>
-        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--panel-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)' }}>
-          <h3 style={{ margin: 0, fontSize: '1.1rem' }}>📄 Proposal Preview</h3>
+        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--panel-border, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)' }}>
+          <h3 style={{ margin: 0, fontSize: '1.1rem' }}>📄 Proposal Preview (Template Studio)</h3>
           <div style={{ display: 'flex', gap: '1rem' }}>
-            <button onClick={handleDownload} className="glow-btn" style={{ margin: 0, padding: '0.4rem 1rem', background: '#10b981', border: 'none', fontSize: '0.85rem' }}>
+            <button onClick={onDownloadPdf} className="glow-btn" style={{ margin: 0, padding: '0.4rem 1rem', background: '#10b981', border: 'none', fontSize: '0.85rem' }}>
               📥 Download PDF
             </button>
             <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.42rem 1rem', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -144,8 +133,8 @@ function PreviewModal({ url, onClose }) {
             </button>
           </div>
         </div>
-        <div style={{ flex: 1, position: 'relative', background: '#333' }}>
-           <iframe src={url} style={{ width: '100%', height: '100%', border: 'none' }} title="Proposal Preview" />
+        <div style={{ flex: 1, position: 'relative', background: '#fff' }}>
+           <iframe srcDoc={html} style={{ width: '100%', height: '100%', border: 'none' }} title="Proposal Preview" />
         </div>
       </div>
     </div>
@@ -321,52 +310,58 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
   const formatZAR = (val) => `R${formatNum2(val)}`;
   const formatUSD = (val) => `$${(val / usdConv).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
-  // --- PREVIEW GENERATOR (GOOGLE DOCS BRIDGE) ---
+  // --- TEMPLATE STUDIO LIVE HTML PREVIEW ---
+  const buildCurrentProposalTokens = () => buildTokens({
+    feeName, projectName, companyName, contactPerson, proposalType, quoteBy,
+    sigConsult, conceptDesign, schematicDesign, finalDesign,
+    archFittings, siteSupport, commissioning,
+    livingArea, landscapeArea,
+    sqExpLiving, sqSecLiving, sqNonExpLiving, sqExpLand, sqSecLand,
+    ConceptCost, SchematicCost, FinalCost,
+    rawDesignSubtotal, unifiedDiscountValue, designNet,
+    depositValue, archSubtotalRaw, siteSupportCost, commissioningCost,
+    absoluteProjectBudget, usdConv,
+  });
+
   const handlePreview = async () => {
     setLoadingPreview(true);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000); // 1 minute timeout
-
     try {
-      const tokens = buildTokens({
-        feeName, projectName, companyName, contactPerson, proposalType, quoteBy,
-        sigConsult, conceptDesign, schematicDesign, finalDesign,
-        archFittings, siteSupport, commissioning,
-        livingArea, landscapeArea,
-        sqExpLiving, sqSecLiving, sqNonExpLiving, sqExpLand, sqSecLand,
-        ConceptCost, SchematicCost, FinalCost,
-        rawDesignSubtotal, unifiedDiscountValue, designNet,
-        depositValue, archSubtotalRaw, siteSupportCost, commissioningCost,
-        absoluteProjectBudget, usdConv,
+      const res = await fetch(`${API_BASE}/admin/generate/DESIGN_FEE_PROPOSAL?format=html`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildCurrentProposalTokens()),
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Server Error' }));
+        throw new Error(err.detail || 'Could not load Template Studio preview.');
+      }
+      const data = await res.json();
+      setPreviewUrl(data.html || '');
+    } catch (e) {
+      console.error(e);
+      alert(`Error loading proposal preview: ${e.message}`);
+    }
+    setLoadingPreview(false);
+  };
 
-      // --- NATIVE GOOGLE DOCS GENERATION ---
+  const handleDownloadPreviewPdf = async () => {
+    try {
       const res = await fetch(`${API_BASE}/admin/generate/DESIGN_FEE_PROPOSAL`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tokens),
-        signal: controller.signal
+        body: JSON.stringify(buildCurrentProposalTokens()),
       });
-
-      clearTimeout(timeoutId);
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Server Error' }));
-        throw new Error(err.detail || 'The Google Docs service responded with an empty error. Please check your Hub settings and API permissions.');
-      }
-
+      if (!res.ok) throw new Error('PDF generation failed');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
-      setPreviewUrl(url);
-      
-    } catch (e) {
-      console.error(e);
-      const msg = e.name === 'AbortError' 
-        ? 'Generation timed out. This usually happens on Windows when Google Auth discovery hangs. Please paste your Service Account JSON in the Branding Hub.'
-        : `Error generating PDF: ${e.message}`;
-      alert(msg);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Proposal_${new Date().toISOString().split('T')[0]}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.message);
     }
-    setLoadingPreview(false);
   };
 
   const OutputRow = ({ label, value, isNegative, isHeader, isTotal, color, smallLabel }) => (
@@ -1034,12 +1029,10 @@ function DesignFeeBuilder({ isLocked, updateFee, initialLivingArea = 995, initia
       </div>
       
       {/* Internal Preview Modal */}
-      <PreviewModal 
-        url={previewUrl} 
-        onClose={() => {
-          URL.revokeObjectURL(previewUrl); 
-          setPreviewUrl(null);
-        }} 
+      <PreviewModal
+        html={previewUrl}
+        onDownloadPdf={handleDownloadPreviewPdf}
+        onClose={() => setPreviewUrl(null)}
       />
     </>
   );

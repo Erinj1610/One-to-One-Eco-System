@@ -16,6 +16,7 @@ import DesignFeeBuilder from './projects/DesignFeeBuilder';
 import DesignBoardView from '../components/design/DesignBoardView';
 import DesignStagesPanel from '../components/design/DesignStagesPanel';
 import DesignLinkedOrdersPanel from '../components/design/DesignLinkedOrdersPanel';
+import DesignDocsPreviewPanel from '../components/design/DesignDocsPreviewPanel';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
 
 const PHI_ADVISORIES = {
@@ -1147,11 +1148,56 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
             </h2>
           </div>
 
-          {/* 4-TAB DESIGN WORKSPACE BAR */}
+          {/* WORKSPACE KPI STRIP (Matches Orders Workspace) */}
+          {(() => {
+            const feeExVat = Number(activeFeeObject?.fee_value ?? activeFeeObject?.feeValue ?? 0);
+            const feeInclVat = feeExVat * 1.15;
+            const paidVal = Number(activeFeeObject?.paid ?? 0);
+            const outVal = Math.max(0, feeInclVat - paidVal);
+            const fj = activeFeeObject?.fee_json || activeFeeObject?.feeJson || {};
+            const estProd = Number(fj.estimated_product_value || fj.product_est || 0);
+            return (
+              <div style={{
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px',
+                background: 'rgba(255,255,255,0.85)', padding: '10px 14px', borderRadius: '8px',
+                border: '1px solid #e2e8f0', marginBottom: '12px'
+              }}>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Status</span>
+                  <span className={`badge ${statusColor[activeFeeObject?.status] || 'b-default'}`} style={{ marginTop: '3px', display: 'inline-block' }}>
+                    {activeFeeObject?.status || 'Draft'}
+                  </span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Fee Ex. VAT</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(feeExVat)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Incl. 15% VAT</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(feeInclVat)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Paid</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#16a34a', fontFamily: 'monospace' }}>R {formatNum2(paidVal)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Outstanding</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: outVal > 0 ? '#d97706' : '#64748b', fontFamily: 'monospace' }}>R {formatNum2(outVal)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Est. Product Order</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#2563eb', fontFamily: 'monospace' }}>R {formatNum2(estProd)}</span>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 5-TAB DESIGN WORKSPACE BAR */}
           <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', background: '#f8fafc', padding: '4px', borderRadius: '8px', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
             {[
               { id: 'fee', label: 'Fee & Milestones' },
               { id: 'stages', label: 'Design Stages & Deliverables' },
+              { id: 'docs', label: 'Docs & Preview' },
               { id: 'drive', label: 'Drive & Drawings' },
               { id: 'orders', label: 'Linked Orders' },
             ].map(tab => (
@@ -1190,6 +1236,14 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
               feeRef={activeFeeObject?.fee_ref || activeFeeObject?.id}
               projectKey={selectedProjectKey}
               onStatusUpdated={refreshProjects}
+            />
+          )}
+
+          {designSubTab === 'docs' && (
+            <DesignDocsPreviewPanel
+              fee={activeFeeObject}
+              project={projects[selectedProjectKey]}
+              clientName={projects[selectedProjectKey]?.client || ''}
             />
           )}
 
