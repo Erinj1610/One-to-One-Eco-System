@@ -69,3 +69,33 @@ def test_emit_spec_change_alerts_on_swap_targets_all_affected_depts():
     assert "Packing / Logistics" in depts
     assert "Invoicing" in depts
     assert all(ev.status == "OPEN" and ev.event_type == "SPEC_CHANGE_ALERT" for ev in db.added)
+
+
+def test_unpaid_pending_order_never_jumps_to_fulfillment():
+    order = SimpleNamespace(
+        status="Pending",
+        paid=0.0,
+        takeoff_data={"countUpRows": [{"tag": "A1", "qty": 10}]},
+        pf_number="",
+        quotation_sent_date=None,
+        stock_checked=False,
+    )
+    items = [
+        SimpleNamespace(
+            qty=100,
+            po_qty_ordered=0,
+            po_ref=None,
+            received_qty=0,
+            stock_on_hand=5,
+            invoice_qty=0,
+            delivery_qty=1,
+            is_credit=False,
+            revision_status="Active",
+        )
+    ]
+    snap = compute_order_workflow_snapshot(order, items)
+    assert snap["is_ongoing"] is False
+    assert snap["current_stage"] == "quote_pf_sent"
+    assert snap["ongoing_metrics"]["picked_pct"] == 0
+    assert snap["ongoing_metrics"]["delivered_pct"] == 0
+

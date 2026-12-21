@@ -4,9 +4,10 @@ import ClientPeekCard from '../common/ClientPeekCard';
 import OneToOneLoader from '../common/OneToOneLoader';
 import EmptyStateBanner from '../common/EmptyStateBanner';
 import { formatNum2 } from '../../utils/currency';
+import { computeOrderStageInfo } from '../../utils/workflowStage';
 
 export default function OrdersLedgerTable({
-  tableDensity, sortedOrders, selectedPoNumbers, toggleSelectAllPos, handleSort, renderSortIcon, visibleColumns, paginatedOrders, subOrdersByParent, expandedMasterOrders, debouncedSearchQuery, handleOpenWorkspace, toggleSelectPo, toggleExpandMaster, formatCompactOrderId, navigate, isStoreLoading, filteredOrders, setSearchQuery, setFilterStatus, setSubOrderFilter, blendedMarginCompany,
+  tableDensity, sortedOrders, selectedPoNumbers, toggleSelectAllPos, handleSort, renderSortIcon, visibleColumns, paginatedOrders, subOrdersByParent, expandedMasterOrders, debouncedSearchQuery, handleOpenWorkspace, toggleSelectPo, toggleExpandMaster, formatCompactOrderId, navigate, isStoreLoading, filteredOrders, setSearchQuery, setFilterStatus, setSubOrderFilter, blendedMarginCompany, workflowAlertByPo = {},
 }) {
   return (
             <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '68vh', position: 'relative' }}>
@@ -72,6 +73,9 @@ export default function OrdersLedgerTable({
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Payment Status {renderSortIcon('paymentStatus')}</div>
                       </th>
                     )}
+                    <th style={{ padding: '10px 12px', fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                      Process Stage
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -208,6 +212,35 @@ export default function OrdersLedgerTable({
                               <span className="status-pill-dot" />
                               {o.paymentStatus || 'Unpaid'}
                             </span>
+                          </td>
+                          <td>
+                            {(() => {
+                              const st = computeOrderStageInfo(o, workflowAlertByPo);
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                  <span style={{
+                                    fontSize: '10.5px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px',
+                                    background: st.bg, color: st.color, whiteSpace: 'nowrap'
+                                  }}>
+                                    {st.short}
+                                  </span>
+                                  {st.alert && (
+                                    <span
+                                      title={st.alert.latest_reason || 'Open Send-Back / Alert'}
+                                      style={{
+                                        fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px',
+                                        background: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '#fef2f2' : '#fffbeb',
+                                        color: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '#b91c1c' : '#b45309',
+                                        border: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '1px solid #fecaca' : '1px solid #fde68a',
+                                        whiteSpace: 'nowrap'
+                                      }}
+                                    >
+                                      ↩ {st.alert.departments?.join(', ') || 'Alert'} ({st.alert.open_count})
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                         </tr>
 

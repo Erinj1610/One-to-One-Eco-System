@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Lock, Search } from 'lucide-react';
 import ClientPeekCard from '../common/ClientPeekCard';
 import EmptyStateBanner from '../common/EmptyStateBanner';
@@ -6,10 +6,19 @@ import OneToOneLoader from '../common/OneToOneLoader';
 import SearchableFilterDropdown from '../common/SearchableFilterDropdown';
 import TableViewOptions from '../common/TableViewOptions';
 import { formatNum2 } from '../../utils/currency';
+import { API_BASE } from '../../api_config';
+import { computeOrderStageInfo } from '../../utils/workflowStage';
 
 export default function SalesTrackerLedgerView({
   ST_TABLE_COLUMNS, activeKpiFilter, activePage, applyPreset, checkIsSubOrder, clientFilter, clientOptions, datePreset, endDate, expandedMasterOrders, filterStatus, filteredOrders, formatCompactOrderId, handleBulkExcelExport, handleBulkExcelImport, handleChangeDensity, handleGenerateReconciliationTemplate, handleOpenWorkspace, handleSort, handleToggleColumn, isStoreLoading, isSupplierMarginMode, kpis, navigate, pageSize, paginatedOrders, paymentStatusFilter, pmFilter, pmOptions, projectFilterKey, projectOptions, renderSortIcon, searchQuery, selectedOrders, setActiveKpiFilter, setClientFilter, setCurrentPage, setDatePreset, setEndDate, setFilterStatus, setPageSize, setPaymentStatusFilter, setPmFilter, setProjectFilterKey, setSearchQuery, setSelectedOrders, setShowSheetComparisonModal, setStartDate, setSubOrderFilter, sheetComparisonRows, sortedOrders, startDate, statusColor, subOrderFilter, subOrdersByParent, tableDensity, toggleExpandMaster, totalPages, visibleColumns,
 }) {
+  const [workflowAlertByPo, setWorkflowAlertByPo] = useState({});
+  useEffect(() => {
+    fetch(`${API_BASE}/api/order-workflow/summary`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.by_po) setWorkflowAlertByPo(d.by_po); })
+      .catch(() => {});
+  }, []);
   return (
             <>
               {/* Date range filter banner */}
@@ -483,6 +492,9 @@ export default function SalesTrackerLedgerView({
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Payment {renderSortIcon('paymentStatus')}</div>
                         </th>
                       )}
+                      <th style={{ padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
+                        Process Stage
+                      </th>
                       {visibleColumns.procPct !== false && (
                         <th onClick={() => handleSort('procPct')} style={{ cursor: 'pointer', userSelect: 'none', padding: '10px 12px', fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>Proc % {renderSortIcon('procPct')}</div>
@@ -635,6 +647,35 @@ export default function SalesTrackerLedgerView({
                             <span className={`badge ${
                                 o.paymentStatus === 'Fully Paid' ? 'b-success' : o.paymentStatus === 'Partially Paid' ? 'b-warning' : 'b-danger'
                               }`}>{o.paymentStatus}</span>
+                          </td>
+                          <td>
+                            {(() => {
+                              const st = computeOrderStageInfo(o, workflowAlertByPo);
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                  <span style={{
+                                    fontSize: '10.5px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px',
+                                    background: st.bg, color: st.color, whiteSpace: 'nowrap'
+                                  }}>
+                                    {st.short}
+                                  </span>
+                                  {st.alert && (
+                                    <span
+                                      title={st.alert.latest_reason || 'Open Send-Back / Alert'}
+                                      style={{
+                                        fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px',
+                                        background: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '#fef2f2' : '#fffbeb',
+                                        color: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '#b91c1c' : '#b45309',
+                                        border: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '1px solid #fecaca' : '1px solid #fde68a',
+                                        whiteSpace: 'nowrap'
+                                      }}
+                                    >
+                                      ↩ {st.alert.departments?.join(', ') || 'Alert'} ({st.alert.open_count})
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px', fontWeight: 600, padding: '4px 8px', borderRadius: '4px', border: '1px solid var(--border)', background: 'rgba(74, 222, 128, 0.08)', color: '#4ade80' }}>

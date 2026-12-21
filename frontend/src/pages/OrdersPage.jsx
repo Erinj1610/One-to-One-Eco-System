@@ -571,6 +571,13 @@ export default function OrdersPage() {
   const [orderPayments, setOrderPayments] = useState([]);
   const [takeoffData, setTakeoffData] = useState({ countUpRows: [], specifications: {} });
   const takeoffDataRef = useRef({ countUpRows: [], specifications: {} });
+  const [workflowAlertByPo, setWorkflowAlertByPo] = useState({});
+  useEffect(() => {
+    fetch(`${API_BASE}/api/order-workflow/summary`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.by_po) setWorkflowAlertByPo(d.by_po); })
+      .catch(() => {});
+  }, []);
   const [showAreaBreakdown, setShowAreaBreakdown] = useState(true);
   
   // In-Order Ad-Hoc Product Creation Modal State (for BOQ Spreadsheet)
@@ -3797,6 +3804,7 @@ export default function OrdersPage() {
               setSearchQuery={setSearchQuery}
               setFilterStatus={setFilterStatus}
               blendedMarginCompany={blendedMarginCompany}
+              workflowAlertByPo={workflowAlertByPo}
             />
 
             {/* TIER 3: INTEGRATED CARD FOOTER (High-Performance Paged Pagination Toolbar) */}

@@ -26,6 +26,7 @@ import ProjectCreateDfModal from '../../components/projects/ProjectCreateDfModal
 import ProjectCreateOrderModal from '../../components/projects/ProjectCreateOrderModal';
 import ProjectLinkModal from '../../components/projects/ProjectLinkModal';
 import ProjectCreatePmModal from '../../components/projects/ProjectCreatePmModal';
+import { computeOrderStageInfo } from '../../utils/workflowStage';
 
 // Philosophy Contexts for the Right Panel
 const PHI_ADVISORIES = {
@@ -553,6 +554,13 @@ export default function ProjectManagement() {
   }, [orders]);
 
   const [expandedMasterOrders, setExpandedMasterOrders] = useState(new Set());
+  const [workflowAlertByPo, setWorkflowAlertByPo] = useState({});
+  useEffect(() => {
+    fetch(`${API_BASE}/api/order-workflow/summary`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.by_po) setWorkflowAlertByPo(d.by_po); })
+      .catch(() => {});
+  }, []);
 
   const toggleExpandMaster = (masterId, e) => {
     if (e) e.stopPropagation();
@@ -1217,6 +1225,9 @@ export default function ProjectManagement() {
                                <th style={{ width: ordersWidths.paymentStatus, position: 'relative' }}>
                                  Payment Status
                                </th>
+                               <th style={{ position: 'relative', whiteSpace: 'nowrap' }}>
+                                 Process Stage
+                               </th>
                              </tr>
                            </thead>
                            <tbody>
@@ -1306,6 +1317,35 @@ export default function ProjectManagement() {
                                        <span className={`badge ${
                                          o.paymentStatus === 'Fully Paid' ? 'b-success' : o.paymentStatus === 'Partially Paid' ? 'b-warning' : 'b-danger'
                                        }`}>{o.paymentStatus}</span>
+                                     </td>
+                                     <td>
+                                       {(() => {
+                                         const st = computeOrderStageInfo(o, workflowAlertByPo);
+                                         return (
+                                           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                             <span style={{
+                                               fontSize: '10.5px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px',
+                                               background: st.bg, color: st.color, whiteSpace: 'nowrap'
+                                             }}>
+                                               {st.short}
+                                             </span>
+                                             {st.alert && (
+                                               <span
+                                                 title={st.alert.latest_reason || 'Open Send-Back / Alert'}
+                                                 style={{
+                                                   fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px',
+                                                   background: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '#fef2f2' : '#fffbeb',
+                                                   color: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '#b91c1c' : '#b45309',
+                                                   border: st.alert.latest_type === 'SPEC_CHANGE_ALERT' ? '1px solid #fecaca' : '1px solid #fde68a',
+                                                   whiteSpace: 'nowrap'
+                                                 }}
+                                               >
+                                                 ↩ {st.alert.departments?.join(', ') || 'Alert'} ({st.alert.open_count})
+                                               </span>
+                                             )}
+                                           </div>
+                                         );
+                                       })()}
                                      </td>
                                    </tr>
                                    {hasChildSubs && isExpanded && childSubs.map(sub => {

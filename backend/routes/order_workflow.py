@@ -85,34 +85,59 @@ def compute_order_workflow_snapshot(order: Order, items: List[OrderItem]) -> Dic
     delivered_pct = _pct(del_qty_sum)
 
     paid = float(order.paid or 0.0)
+    raw_status = (order.status or "Draft").strip().lower()
     td = order.takeoff_data if isinstance(order.takeoff_data, dict) else {}
     has_takeoff = len(td.get("countUpRows") or []) > 0
     has_boq = len(active_items) > 0
-    has_quote_sent = bool((order.pf_number or "").strip() or (order.quotation_sent_date or "").strip() or (order.status or "").lower() == "pending")
-    is_ongoing = paid > 0 or (order.status or "").lower() == "ongoing" or po_ordered_pct > 0 or received_pct > 0 or invoiced_pct > 0 or delivered_pct > 0
-    is_complete = (order.status or "").lower() in ("complete", "completed") or (
-        total_qty > 0 and delivered_pct == 100 and invoiced_pct == 100
-    )
+    has_quote_sent = bool((order.pf_number or "").strip() or (order.quotation_sent_date or "").strip() or raw_status == "pending")
 
-    if is_complete:
-        current_stage = "packing_delivery"
-    elif is_ongoing:
-        if invoiced_pct >= 100 or delivered_pct > 0:
-            current_stage = "packing_delivery"
-        elif picked_pct > 0 or received_pct > 0 or invoiced_pct > 0:
-            current_stage = "picking_invoicing"
-        elif bool(getattr(order, "stock_checked", False)) or po_ordered_pct > 0:
-            current_stage = "purchasing_receiving"
+    # An order cannot enter fulfillment (Stages 5-8) while Draft, or while Pending / unpaid with no PO/GRN/Invoice
+    is_truly_pending_or_draft = (
+        raw_status == "draft"
+        or (paid <= 0 and (raw_status == "pending" or (po_ordered_pct == 0 and received_pct == 0 and invoiced_pct == 0)))
+    )
+    if is_truly_pending_or_draft:
+        is_ongoing = False
+        is_complete = False
+        po_ordered_pct = 0
+        received_pct = 0
+        picked_pct = 0
+        invoiced_pct = 0
+        delivered_pct = 0
+        if raw_status == "draft":
+            if has_boq:
+                current_stage = "boq_pricing"
+            elif has_takeoff:
+                current_stage = "takeoff_spec"
+            else:
+                current_stage = "lead_design"
         else:
-            current_stage = "stock_check"
-    elif has_quote_sent:
-        current_stage = "quote_pf_sent"
-    elif has_boq:
-        current_stage = "boq_pricing"
-    elif has_takeoff:
-        current_stage = "takeoff_spec"
+            current_stage = "quote_pf_sent"
     else:
-        current_stage = "lead_design"
+        is_ongoing = paid > 0 or raw_status == "ongoing" or po_ordered_pct > 0 or received_pct > 0 or invoiced_pct > 0 or delivered_pct > 0
+        is_complete = raw_status in ("complete", "completed") or (
+            total_qty > 0 and delivered_pct == 100 and invoiced_pct == 100
+        )
+
+        if is_complete:
+            current_stage = "packing_delivery"
+        elif is_ongoing:
+            if invoiced_pct >= 100 or delivered_pct > 0:
+                current_stage = "packing_delivery"
+            elif picked_pct > 0 or received_pct > 0 or invoiced_pct > 0:
+                current_stage = "picking_invoicing"
+            elif bool(getattr(order, "stock_checked", False)) or po_ordered_pct > 0:
+                current_stage = "purchasing_receiving"
+            else:
+                current_stage = "stock_check"
+        elif has_quote_sent:
+            current_stage = "quote_pf_sent"
+        elif has_boq:
+            current_stage = "boq_pricing"
+        elif has_takeoff:
+            current_stage = "takeoff_spec"
+        else:
+            current_stage = "lead_design"
 
     return {
         "current_stage": current_stage,
@@ -346,3 +371,31 @@ def get_workflow_inbox(
         "total_open": sum(dept_counts.values()),
         "items": [_serialize_event(ev, orders_map.get(ev.order_po)) for ev in events],
     }
+
+
+@router.get("/summary")
+def get_workflow_summary_map(db: Session = Depends(get_db)):
+    """
+    Lightweight bulk map of open workflow alerts/send-backs by order_po
+    for Orders Ledger, Project Management, and Sales Tracker tables.
+    """
+    open_events = (
+        db.query(OrderWorkflowEvent)
+        .filter(OrderWorkflowEvent.status == "OPEN")
+        .order_by(OrderWorkflowEvent.created_at.desc())
+        .all()
+    )
+    by_po: Dict[str, Dict[str, Any]] = {}
+    for ev in open_events:
+        po = ev.order_po
+        if not po:
+            continue
+        entry = by_po.setdefault(po, {"open_count": 0, "departments": [], "latest_reason": None, "latest_type": None})
+        entry["open_count"] += 1
+        if ev.target_department and ev.target_department not in entry["departments"]:
+            entry["departments"].append(ev.target_department)
+        if entry["latest_reason"] is None:
+            entry["latest_reason"] = ev.reason
+            entry["latest_type"] = ev.event_type
+    return {"by_po": by_po}
+
