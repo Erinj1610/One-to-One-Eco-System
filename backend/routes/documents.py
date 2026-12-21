@@ -178,7 +178,7 @@ def get_order_folders(order_id: str, db: Session = Depends(get_db)):
     if order:
         po_number = order.po_number or f"ORD-{order.id}"
         supplier_name = order.supplier_name or ""
-        order_title = order.order_name or "" if hasattr(order, 'order_name') else ""
+        order_title = getattr(order, 'quote_name', None) or getattr(order, 'order_name', None) or ""
         
         # Resolve Project & Client
         project = None
@@ -634,7 +634,7 @@ def get_client_folders(client_id: str, db: Session = Depends(get_db)):
 
 
 # --- 4. Get Folder Tree Scoped to a Project ---
-@router.get("/{project_id}/folders")
+@router.get("/{project_id:path}/folders")
 def get_project_folders(project_id: str, db: Session = Depends(get_db)):
     """
     Returns the Google Drive folder tree for a project.
