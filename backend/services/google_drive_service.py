@@ -3,12 +3,14 @@ import io
 import re
 import difflib
 import logging
+import threading
 from typing import List, Dict, Any, Optional
 import google.auth
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 
 logger = logging.getLogger(__name__)
+_folder_creation_lock = threading.Lock()
 
 SCOPES_DRIVE = [
     'https://www.googleapis.com/auth/drive'
@@ -254,8 +256,18 @@ def get_or_create_drive_folder(
 ) -> Dict[str, Any]:
     """
     Finds an existing folder by name under parent_folder_id or creates a new one in Shared Drive.
-    Includes fuzzy matching & normalization deduplication to prevent duplicate client/project folders.
+    Includes fuzzy matching & normalization deduplication + thread lock to prevent duplicate client/project folders.
     """
+    with _folder_creation_lock:
+        return _get_or_create_drive_folder_unlocked(drive_service, folder_name, parent_folder_id, fuzzy_threshold)
+
+
+def _get_or_create_drive_folder_unlocked(
+    drive_service,
+    folder_name: str,
+    parent_folder_id: Optional[str] = None,
+    fuzzy_threshold: float = 0.85
+) -> Dict[str, Any]:
     clean_name = folder_name.strip()
     sanitized_name = clean_name.replace("'", "\\'")
     
