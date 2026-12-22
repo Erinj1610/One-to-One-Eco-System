@@ -10,7 +10,6 @@ import {
   Printer, FileText, DollarSign, Layers, ChevronRight, Sparkles, ClipboardList,
   Calendar, Clock, Play, TrendingDown, Calculator
 } from 'lucide-react';
-import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import DesignFeeBuilder from './projects/DesignFeeBuilder';
 import DesignBoardView from '../components/design/DesignBoardView';
@@ -1100,22 +1099,6 @@ export default function DesignPage({ defaultMainTab = 'table' }) {
               </table>
             </div>
           </div>
-          <CollapsibleAlertSidebar 
-            module="design" 
-            onNavigate={(path, state) => {
-              if (path === '/design' && state?.selectedProjectKey) {
-                setSelectedProjectKey(state.selectedProjectKey);
-                const proj = projects[state.selectedProjectKey];
-                if (proj && proj.designFees && proj.designFees.length > 0) {
-                  setSelectedFeeId(proj.designFees[0].id);
-                }
-              } else {
-                navigate(path, { state });
-              }
-            }}
-            isCollapsed={isSidebarCollapsed}
-            onToggle={() => setIsSidebarCollapsed(prev => !prev)}
-          />
             </>
           )}
         </div>

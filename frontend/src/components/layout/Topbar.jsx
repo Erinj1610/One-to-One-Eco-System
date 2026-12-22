@@ -1,37 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, LogOut, ChevronRight, Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import AlertCenterDrawer from '../common/AlertCenterDrawer';
 
 export default function Topbar({ title }) {
   const { user, logout } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const [subContext, setSubContext] = useState(null);
   const [alertCount, setAlertCount] = useState(0);
-
-  // Listen for alerts count updates dispatched by active modules
-  useEffect(() => {
-    const handleCount = (e) => {
-      if (typeof e.detail?.count === 'number') {
-        setAlertCount(e.detail.count);
-      }
-    };
-    window.addEventListener('portal-alerts-count-update', handleCount);
-    return () => window.removeEventListener('portal-alerts-count-update', handleCount);
-  }, []);
+  const [alertsOpen, setAlertsOpen] = useState(false);
 
   const handleAlertsClick = () => {
-    let handled = false;
-    const ack = () => { handled = true; };
-    window.addEventListener('portal-alerts-handled', ack, { once: true });
-    window.dispatchEvent(new CustomEvent('toggle-portal-alerts'));
-    setTimeout(() => {
-      window.removeEventListener('portal-alerts-handled', ack);
-      if (!handled && !['/orders', '/projects', '/crm', '/design'].includes(location.pathname)) {
-        navigate('/orders');
-      }
-    }, 60);
+    setAlertsOpen(true);
   };
 
   // Listen for active workspace / quotation breadcrumb changes dispatched by modules
@@ -224,6 +205,11 @@ export default function Topbar({ title }) {
           <span>Logout</span>
         </button>
       </div>
+      <AlertCenterDrawer
+        isOpen={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        onCountChange={setAlertCount}
+      />
     </div>
   );
 }

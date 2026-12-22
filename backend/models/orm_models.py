@@ -1221,6 +1221,19 @@ class OrderWorkflowEvent(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
+class AlertState(Base):
+    __tablename__ = "alert_states"
+
+    id = Column(Integer, primary_key=True, index=True)
+    alert_key = Column(String, unique=True, index=True, nullable=False)
+    status = Column(String, index=True, default="OPEN")  # OPEN | SNOOZED | RESOLVED
+    snoozed_until = Column(DateTime, nullable=True)
+    resolved_by = Column(String, nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
+    resolution_note = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
 
 
 

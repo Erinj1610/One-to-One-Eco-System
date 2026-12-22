@@ -21,7 +21,6 @@ import CrmProjectsTab from '../components/crm/CrmProjectsTab';
 import CrmActivityTab from '../components/crm/CrmActivityTab';
 import CrmFinancialsTab from '../components/crm/CrmFinancialsTab';
 import CrmEditClientModal from '../components/crm/CrmEditClientModal';
-import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
 import MobileCrmViewer from '../components/mobile/MobileCrmViewer';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
 import { API_BASE } from '../api_config';
@@ -1468,19 +1467,6 @@ export default function CrmPage() {
             </div>
           </div>
         )}
-      <CollapsibleAlertSidebar 
-        module="crm" 
-        onNavigate={(path, state) => {
-          if (path === '/crm' && state?.selectedClientId) {
-            const target = contacts.find(c => c.id === state.selectedClientId);
-            if (target) setSelectedClient(target);
-          } else {
-            navigate(path, { state });
-          }
-        }}
-        isCollapsed={isSidebarCollapsed}
-        onToggle={() => setIsSidebarCollapsed(prev => !prev)}
-      />
     </div>
     );
   }

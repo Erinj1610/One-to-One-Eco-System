@@ -7,7 +7,6 @@ import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useResizableTable } from '../components/common/ResizableTable';
-import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
 import TakeoffSpecEngine from '../components/TakeoffSpecEngine';
 import MobileOrdersViewer from '../components/mobile/MobileOrdersViewer';
 import DriveFileExplorer from '../components/common/DriveFileExplorer';
@@ -3883,21 +3882,6 @@ export default function OrdersPage() {
             </div>
 
           </div>
-          <CollapsibleAlertSidebar 
-            module="orders" 
-            onNavigate={(path, state) => {
-              if (path === '/orders' && state?.selectedOrderId) {
-                setSelectedOrderId(state.selectedOrderId);
-                const targetOrd = allOrders.find(o => String(o.id) === String(state.selectedOrderId));
-                setWorkspaceSubTab(targetOrd && checkIsSubOrder(targetOrd) ? 'boq' : 'pr');
-                if (state.selectedProjectKey) setSelectedProjectKey(state.selectedProjectKey);
-              } else {
-                navigate(path, { state });
-              }
-            }}
-            isCollapsed={isSidebarCollapsed}
-            onToggle={() => setIsSidebarCollapsed(prev => !prev)}
-          />
         </div>
         )
       ) : (
