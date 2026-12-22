@@ -43,6 +43,7 @@ export const PATH_TO_MODULE = {
   '/docs': 'Documents',
   '/hr': 'HR & people',
   '/reports': 'Reports',
+  '/faults': 'Support',
   '/ticket-logger': 'Support',
   '/support': 'Support',
   '/management-ai': 'Management AI',
@@ -70,6 +71,7 @@ export const MODULE_ID_TO_SYSTEM_MODULE = {
   'docs': 'Documents',
   'hr': 'HR & people',
   'reports': 'Reports',
+  'faults': 'Support',
   'ticket_logger': 'Support',
   'support': 'Support',
   'management_ai': 'Management AI'

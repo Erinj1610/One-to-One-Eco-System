@@ -2,8 +2,20 @@ import React from 'react';
 import { ArrowLeft, Clock, Send, Trash2, X, ZoomIn } from 'lucide-react';
 
 export default function TicketDetailModal({
-  PRIORITIES, STATUS_COLUMNS, detailAssignedTo, detailCostImpact, detailDueDate, detailResolutionNotes, detailScheduleDelay, detailStatus, handleAddComment, handleDeleteTicket, handleSaveDetail, isSavingDetail, newComment, selectedTicket, setActiveZoomImage, setDetailAssignedTo, setDetailCostImpact, setDetailDueDate, setDetailResolutionNotes, setDetailScheduleDelay, setDetailStatus, setNewComment, setSelectedTicket, staffOptions,
+  PRIORITIES, STATUS_COLUMNS, ROOT_CAUSES = [], LIABILITIES = [], detailAssignedTo, detailCostImpact, detailDueDate, detailResolutionNotes, detailScheduleDelay, detailStatus, detailRootCause = '', detailLiability = '', detailAfterImages = [], setDetailRootCause, setDetailLiability, setDetailAfterImages, onExportPdf, handleAddComment, handleDeleteTicket, handleSaveDetail, isSavingDetail, newComment, selectedTicket, setActiveZoomImage, setDetailAssignedTo, setDetailCostImpact, setDetailDueDate, setDetailResolutionNotes, setDetailScheduleDelay, setDetailStatus, setNewComment, setSelectedTicket, staffOptions,
 }) {
+  const handleAfterImageUpload = (e) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach((file) => {
+      if (file.type.startsWith('image/') && setDetailAfterImages) {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (reader.result) setDetailAfterImages((prev) => [...prev, reader.result]);
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+  };
   return (
         <div style={{
           position: 'fixed',
@@ -54,6 +66,16 @@ export default function TicketDetailModal({
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              {onExportPdf && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={onExportPdf}
+                  style={{ border: '1px solid var(--border)', fontSize: '12px', fontWeight: 600 }}
+                >
+                  Fault Report PDF
+                </button>
+              )}
               <button 
                 onClick={() => setSelectedTicket(null)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: '6px' }}
@@ -118,6 +140,24 @@ export default function TicketDetailModal({
                       {selectedTicket.ticket_type}
                     </span>
                   </div>
+                  {selectedTicket.order_id && (
+                    <div>
+                      <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', display: 'block', fontWeight: 700 }}>LINKED ORDER</span>
+                      <strong style={{ fontSize: '13px', fontFamily: 'monospace', color: '#2563eb' }}>{selectedTicket.order_id}</strong>
+                    </div>
+                  )}
+                  {(selectedTicket.root_cause || detailRootCause) && (
+                    <div>
+                      <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', display: 'block', fontWeight: 700 }}>ROOT CAUSE</span>
+                      <strong style={{ fontSize: '12.5px' }}>{detailRootCause || selectedTicket.root_cause}</strong>
+                    </div>
+                  )}
+                  {(selectedTicket.liability || detailLiability) && (
+                    <div>
+                      <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', display: 'block', fontWeight: 700 }}>LIABILITY</span>
+                      <strong style={{ fontSize: '12.5px' }}>{detailLiability || selectedTicket.liability}</strong>
+                    </div>
+                  )}
                   <div>
                     <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', display: 'block', fontWeight: 700 }}>PRIORITY</span>
                     <span className={`badge ${PRIORITIES.find(p => p.value === selectedTicket.priority)?.badge || 'b-default'}`} style={{ marginTop: '3px', display: 'inline-block', fontSize: '11px' }}>
@@ -266,6 +306,51 @@ export default function TicketDetailModal({
                     <Clock size={18} color="var(--text-info)" />
                     Resolution Workflow
                   </h4>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 600 }}>Root Cause</label>
+                      <select
+                        className="form-control"
+                        value={detailRootCause}
+                        onChange={e => setDetailRootCause && setDetailRootCause(e.target.value)}
+                        style={{ fontSize: '12.5px', borderRadius: '8px', padding: '7px 10px' }}
+                      >
+                        <option value="">Unclassified</option>
+                        {ROOT_CAUSES.map(rc => <option key={rc} value={rc}>{rc}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 600 }}>Liability</label>
+                      <select
+                        className="form-control"
+                        value={detailLiability}
+                        onChange={e => setDetailLiability && setDetailLiability(e.target.value)}
+                        style={{ fontSize: '12.5px', borderRadius: '8px', padding: '7px 10px' }}
+                      >
+                        <option value="">TBD</option>
+                        {LIABILITIES.map(lb => <option key={lb} value={lb}>{lb}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-row" style={{ marginBottom: '14px' }}>
+                    <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 600 }}>After / Verification Photos ({detailAfterImages.length})</label>
+                    <input type="file" accept="image/*" multiple onChange={handleAfterImageUpload} style={{ fontSize: '11.5px' }} />
+                    {detailAfterImages.length > 0 && (
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+                        {detailAfterImages.map((imgUrl, idx) => (
+                          <img
+                            key={idx}
+                            src={imgUrl}
+                            alt={`after-${idx}`}
+                            onClick={() => setActiveZoomImage(imgUrl)}
+                            style={{ width: '56px', height: '42px', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border)', cursor: 'pointer' }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
 
                   <div className="form-row" style={{ marginBottom: '14px' }}>
                     <label className="form-label" style={{ fontSize: '12px', fontWeight: 600 }}>Workflow Status</label>

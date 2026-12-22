@@ -74,7 +74,7 @@ export default function Sidebar({ isCollapsed, toggleCollapse }) {
           // Get visible modules belonging to this section that user has access to
           const secModules = sortedModules.filter(m => {
             if (m.sectionId !== sec.id) return false;
-            if (!m.visible) return false;
+            if (!m.visible || m.id === 'tracker') return false;
             const sysMod = MODULE_ID_TO_SYSTEM_MODULE[m.id] || getSystemModuleForPath(m.path);
             return hasAccess(sysMod);
           });

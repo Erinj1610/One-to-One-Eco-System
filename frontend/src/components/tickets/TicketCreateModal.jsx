@@ -2,8 +2,16 @@ import React from 'react';
 import { ArrowLeft, Ticket, Upload, X } from 'lucide-react';
 
 export default function TicketCreateModal({
-  PRIORITIES, PROJECT_STAGES, TICKET_TYPES, form, formImages, handleCreateTicket, handleFileChange, handlePasteImage, handleProjectSelect, handleRemoveImage, isSubmitting, projectList, setForm, setShowCreateModal, staffOptions,
+  PRIORITIES, PROJECT_STAGES, TICKET_TYPES, ROOT_CAUSES = [], LIABILITIES = [], projects = {}, form, formImages, handleCreateTicket, handleFileChange, handlePasteImage, handleProjectSelect, handleRemoveImage, isSubmitting, projectList, setForm, setShowCreateModal, staffOptions,
 }) {
+  const selectedProjObj = Object.values(projects || {}).find(
+    (p) => p && (String(p.id) === String(form.project_id) || String(p.key) === String(form.project_id) || (p.name && p.name === form.project_name))
+  );
+  const projectOrders = Array.isArray(selectedProjObj?.orders) ? selectedProjObj.orders : [];
+  const selectedOrderObj = projectOrders.find((o) => String(o.id) === String(form.order_id));
+  const orderItems = Array.isArray(selectedOrderObj?.items) ? selectedOrderObj.items : [];
+  const areaSuggestions = Array.from(new Set(orderItems.map((it) => it.area || it.location || it.floor).filter(Boolean)));
+  const fittingSuggestions = Array.from(new Set(orderItems.map((it) => [it.code || it.oneOneCode, it.description].filter(Boolean).join(' — ')).filter(Boolean)));
   return (
         <div style={{
           position: 'fixed',
@@ -200,30 +208,86 @@ export default function TicketCreateModal({
                     </div>
                   </div>
 
-                  {/* Location & Fitting Reference */}
+                  {/* Linked Order, Root Cause & Liability */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px' }}>
+                    <div className="form-row">
+                      <label className="form-label" style={{ fontWeight: 600, fontSize: '12px' }}>Linked Order (Optional)</label>
+                      <select
+                        className="form-control"
+                        value={form.order_id || ''}
+                        onChange={e => setForm(f => ({ ...f, order_id: e.target.value }))}
+                        style={{ borderRadius: '8px', padding: '9px 12px', fontSize: '13px' }}
+                      >
+                        <option value="">General Site / No Specific Order</option>
+                        {projectOrders.map(o => (
+                          <option key={o.id} value={o.id}>{o.id} — {o.name || 'Order'}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-row">
+                      <label className="form-label" style={{ fontWeight: 600, fontSize: '12px' }}>Root Cause</label>
+                      <select
+                        className="form-control"
+                        value={form.root_cause || ''}
+                        onChange={e => setForm(f => ({ ...f, root_cause: e.target.value }))}
+                        style={{ borderRadius: '8px', padding: '9px 12px', fontSize: '13px' }}
+                      >
+                        <option value="">Unclassified / Investigating</option>
+                        {ROOT_CAUSES.map(rc => (
+                          <option key={rc} value={rc}>{rc}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-row">
+                      <label className="form-label" style={{ fontWeight: 600, fontSize: '12px' }}>Liability</label>
+                      <select
+                        className="form-control"
+                        value={form.liability || ''}
+                        onChange={e => setForm(f => ({ ...f, liability: e.target.value }))}
+                        style={{ borderRadius: '8px', padding: '9px 12px', fontSize: '13px' }}
+                      >
+                        <option value="">TBD</option>
+                        {LIABILITIES.map(lb => (
+                          <option key={lb} value={lb}>{lb}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Location & Fitting Reference (with Order BOQ Suggestions) */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                     <div className="form-row">
                       <label className="form-label" style={{ fontWeight: 600, fontSize: '12px' }}>Location / Room Area</label>
                       <input
                         type="text"
+                        list="fault-area-options"
                         placeholder="e.g. Master Bedroom Ensuite - Zone 2"
                         className="form-control"
                         value={form.location_area}
                         onChange={e => setForm(f => ({ ...f, location_area: e.target.value }))}
                         style={{ borderRadius: '8px', padding: '9px 12px', fontSize: '13px' }}
                       />
+                      <datalist id="fault-area-options">
+                        {areaSuggestions.map((a, idx) => <option key={idx} value={a} />)}
+                      </datalist>
                     </div>
 
                     <div className="form-row">
                       <label className="form-label" style={{ fontWeight: 600, fontSize: '12px' }}>Fitting / Luminaire Code</label>
                       <input
                         type="text"
+                        list="fault-fitting-options"
                         placeholder="e.g. DL-01 Downlight or TR-04 Track"
                         className="form-control"
                         value={form.fitting_code}
                         onChange={e => setForm(f => ({ ...f, fitting_code: e.target.value }))}
                         style={{ borderRadius: '8px', padding: '9px 12px', fontSize: '13px' }}
                       />
+                      <datalist id="fault-fitting-options">
+                        {fittingSuggestions.map((ft, idx) => <option key={idx} value={ft} />)}
+                      </datalist>
                     </div>
                   </div>
 

@@ -316,6 +316,20 @@ def get_default_layout_for_doc(doc_type: str) -> Dict[str, Any]:
             else:
                 new_rows.append(row)
         spec["rows"] = new_rows
+    elif norm == "FAULT_REPORT":
+        for row in spec["rows"]:
+            for blk in row["blocks"]:
+                if blk.get("type") == "items_table":
+                    blk["dataSource"] = "regular"
+                    blk["grouping"] = "flat"
+                    blk["columns"] = [
+                        {"key": "planCode", "label": "Ref #", "cellTemplate": "<strong>{{ it.planCode or '-' }}</strong>", "widthPct": 12, "align": "left"},
+                        {"key": "oneOneCode", "label": "Area & Fitting", "cellTemplate": "{{ it.oneOneCode or '-' }}", "widthPct": 20, "align": "left"},
+                        {"key": "description", "label": "Fault & Root Cause", "cellTemplate": "{{ it.description }}", "widthPct": 38, "align": "left"},
+                        {"key": "qty", "label": "Priority", "cellTemplate": "{{ it.qty }}", "widthPct": 10, "align": "center"},
+                        {"key": "retail", "label": "Status", "cellTemplate": "{{ it.retail }}", "widthPct": 10, "align": "center"},
+                        {"key": "totalRetail", "label": "Cost Impact", "cellTemplate": "{{ it.totalRetail }}", "widthPct": 10, "align": "right"},
+                    ]
     elif norm != "QUOTATION":
         for row in spec["rows"]:
             for blk in row["blocks"]:

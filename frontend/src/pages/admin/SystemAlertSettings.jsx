@@ -44,7 +44,7 @@ export default function SystemAlertSettings({
             System Alerts & Operational Rules
           </h1>
           <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
-            Configure which events generate alerts in the collapsible sidebar for each module. These settings apply globally.
+            Control Action Required blockers and Passive Watchlist warnings shown in the Topbar Alert Center. These settings apply globally.
           </p>
         </div>
       </div>
@@ -99,7 +99,60 @@ export default function SystemAlertSettings({
         </div>
       </div>
 
-      {/* 2x2 Clean Modules Alert Cards Grid */}
+      {/* TIER 1: ACTION REQUIRED RULES */}
+      <div style={{ background: '#ffffff', border: '1px solid #fecaca', borderLeft: '4px solid #dc2626', borderRadius: '12px', padding: '18px 20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #f1f5f9', paddingBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#991b1b' }}>Tier 1 — Action Required Rules (Urgent Blockers)</div>
+            <div style={{ fontSize: '12px', color: '#64748b' }}>These drive the red Alert Bell badge and require resolution or snooze.</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>Target Margin Floor (%):</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={alertSettings?.defaultTargetMargin ?? 35}
+              onChange={(e) => setAlertSettings((prev) => ({ ...prev, defaultTargetMargin: Number(e.target.value) }))}
+              style={{ width: '68px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', fontWeight: 700, textAlign: 'center' }}
+            />
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={alertSettings?.actionRules?.workflowAlerts ?? true}
+              onChange={(e) => setAlertSettings((prev) => ({
+                ...prev,
+                actionRules: { ...(prev.actionRules || {}), workflowAlerts: e.target.checked }
+              }))}
+              style={{ marginTop: '2px' }}
+            />
+            <div>
+              <span style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', color: '#0f172a' }}>Workflow Send-Backs &amp; Spec Changes</span>
+              <span style={{ fontSize: '11.5px', color: '#64748b' }}>Alert Purchasing, Packing &amp; Invoicing when specs are swapped or sent back.</span>
+            </div>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={alertSettings?.actionRules?.criticalFaults ?? true}
+              onChange={(e) => setAlertSettings((prev) => ({
+                ...prev,
+                actionRules: { ...(prev.actionRules || {}), criticalFaults: e.target.checked }
+              }))}
+              style={{ marginTop: '2px' }}
+            />
+            <div>
+              <span style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', color: '#0f172a' }}>Critical &amp; High Priority Site Faults</span>
+              <span style={{ fontSize: '11.5px', color: '#64748b' }}>Surface unresolved Critical/High faults from the Faults module.</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      {/* TIER 2: PASSIVE WATCHLIST MODULE CARDS GRID */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '16px' }}>
         
         {/* CRM MODULE ALERTS */}

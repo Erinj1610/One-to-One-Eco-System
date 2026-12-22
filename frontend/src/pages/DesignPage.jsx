@@ -10,9 +10,12 @@ import {
   Printer, FileText, DollarSign, Layers, ChevronRight, Sparkles, ClipboardList,
   Calendar, Clock, Play, TrendingDown, Calculator
 } from 'lucide-react';
-import CollapsibleAlertSidebar from '../components/common/CollapsibleAlertSidebar';
 import SearchableFilterDropdown from '../components/common/SearchableFilterDropdown';
 import DesignFeeBuilder from './projects/DesignFeeBuilder';
+import DesignBoardView from '../components/design/DesignBoardView';
+import DesignStagesPanel from '../components/design/DesignStagesPanel';
+import DesignLinkedOrdersPanel from '../components/design/DesignLinkedOrdersPanel';
+import DriveFileExplorer from '../components/common/DriveFileExplorer';
 
 const PHI_ADVISORIES = {
   design: {
@@ -38,10 +41,52 @@ const RATE_CARD = {
   SecondaryLandscape: { concept: 55, schematic: 44, final: 35.75 }
 };
 
-export default function DesignPage() {
-  const { projects, updateProject, contacts, setContacts, logAttrition, addInvoice, invoices, moveDesignFee, getModuleName } = useStore();
+export default function DesignPage({ defaultMainTab = 'table' }) {
+  const { projects, updateProject, refreshProjects, contacts, setContacts, logAttrition, addInvoice, invoices, moveDesignFee, getModuleName } = useStore();
   const { isAdmin } = useAuth();
   const location = useLocation();
+  const [mainViewTab, setMainViewTab] = useState(defaultMainTab === 'tracker' ? 'board' : defaultMainTab);
+  const [designSubTab, setDesignSubTab] = useState('fee');
+  const [designStages, setDesignStages] = useState([]);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/design-workflow/stages`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (Array.isArray(d?.stages)) setDesignStages(d.stages); })
+      .catch(() => {});
+  }, []);
+
+  const handleMoveDesignStage = async (fee, targetStageId) => {
+    const feeIdentifier = fee?.fee_ref || fee?.feeRef || fee?.id;
+    if (!feeIdentifier || !targetStageId) return;
+    // Optimistically update in-memory project designFees
+    if (fee.projectKey && projects[fee.projectKey]) {
+      const updatedFees = (projects[fee.projectKey].designFees || []).map(df => {
+        if (String(df.id) === String(fee.id) || String(df.fee_ref) === String(feeIdentifier)) {
+          const prevJson = df.fee_json || df.feeJson || {};
+          return {
+            ...df,
+            fee_json: {
+              ...prevJson,
+              design_progress: { ...(prevJson.design_progress || {}), current_stage: targetStageId },
+            },
+          };
+        }
+        return df;
+      });
+      updateProject(fee.projectKey, 'designFees', updatedFees);
+    }
+    try {
+      await fetch(`${API_BASE}/api/design-workflow/fee/${encodeURIComponent(feeIdentifier)}/progress`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_stage: targetStageId }),
+      });
+      if (refreshProjects) refreshProjects();
+    } catch (err) {
+      console.error('Drag-drop stage update failed:', err);
+    }
+  };
   const navigate = useNavigate();
 
   // Attrition/Cancellation modal state
@@ -765,6 +810,26 @@ export default function DesignPage() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '8px', padding: '3px', border: '1px solid #cbd5e1' }}>
+                {[
+                  { id: 'table', label: 'Table' },
+                  { id: 'board', label: 'Stage Board' },
+                ].map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setMainViewTab(t.id)}
+                    style={{
+                      padding: '5px 12px', borderRadius: '6px', border: 'none', cursor: 'pointer',
+                      fontSize: '12px', fontWeight: 700,
+                      background: mainViewTab === t.id ? '#0f172a' : 'transparent',
+                      color: mainViewTab === t.id ? '#fff' : '#475569',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
               <div style={{ display: 'flex', background: '#f8fafc', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0' }}>
                 {['All Time', 'Last Week', 'Last 30 Days', 'Financial Year'].map(preset => (
                   <button
@@ -815,6 +880,15 @@ export default function DesignPage() {
             </div>
           </div>
 
+          {mainViewTab === 'board' ? (
+            <DesignBoardView
+              fees={filteredFees}
+              stages={designStages}
+              onOpenFee={handleOpenWorkspace}
+              onMoveStage={handleMoveDesignStage}
+            />
+          ) : (
+            <>
           {/* KPI STATS GRID (Matches ProjectList / LeadsPage exact white card style) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '18px' }}>
             {[
@@ -930,6 +1004,8 @@ export default function DesignPage() {
                     <th style={{ textAlign: 'right' }}>Design Value Ex. VAT</th>
                     <th style={{ textAlign: 'right' }}>Amount Paid</th>
                     <th style={{ textAlign: 'right' }}>Amount Outstanding</th>
+                    <th>Design Stage</th>
+                    <th>Designer</th>
                     <th>Status</th>
                     <th style={{ textAlign: 'center' }}>Actions</th>
                   </tr>
@@ -970,6 +1046,29 @@ export default function DesignPage() {
                         R {formatNum2((f.outstanding || 0))}
                       </td>
                       <td>
+                        {(() => {
+                          const dp = (f.fee_json || f.feeJson || {}).design_progress || {};
+                          const stObj = designStages.find(s => s.id === dp.current_stage) || designStages[0];
+                          const totalD = (stObj?.deliverables || []).length;
+                          const doneD = (dp.completed_deliverables || []).filter(d => (stObj?.deliverables || []).includes(d)).length;
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
+                              <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#f1f5f9', color: '#0f172a', whiteSpace: 'nowrap' }}>
+                                {stObj ? stObj.label : '1. Brief & Concept'}
+                              </span>
+                              {totalD > 0 && (
+                                <span style={{ fontSize: '10px', color: doneD === totalD ? '#059669' : '#64748b', fontWeight: 600 }}>
+                                  {doneD}/{totalD} deliverables
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td style={{ fontSize: '12px', color: '#475569' }}>
+                        {((f.fee_json || f.feeJson || {}).design_progress || {}).designer_name || f.projectPm || '—'}
+                      </td>
+                      <td>
                         <span className={`badge ${statusColor[f.status] || 'b-default'}`}>{f.status}</span>
                       </td>
                       <td style={{ textAlign: 'center' }} onClick={e => e.stopPropagation()}>
@@ -991,7 +1090,7 @@ export default function DesignPage() {
                   ))}
                   {filteredFees.length === 0 && (
                     <tr>
-                      <td colSpan={9} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                      <td colSpan={11} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                         No active design fees found within range.
                       </td>
                     </tr>
@@ -1000,27 +1099,13 @@ export default function DesignPage() {
               </table>
             </div>
           </div>
-          <CollapsibleAlertSidebar 
-            module="design" 
-            onNavigate={(path, state) => {
-              if (path === '/design' && state?.selectedProjectKey) {
-                setSelectedProjectKey(state.selectedProjectKey);
-                const proj = projects[state.selectedProjectKey];
-                if (proj && proj.designFees && proj.designFees.length > 0) {
-                  setSelectedFeeId(proj.designFees[0].id);
-                }
-              } else {
-                navigate(path, { state });
-              }
-            }}
-            isCollapsed={isSidebarCollapsed}
-            onToggle={() => setIsSidebarCollapsed(prev => !prev)}
-          />
+            </>
+          )}
         </div>
       ) : (
-        /* DESIGN FEE CALCULATOR WORKSPACE */
+        /* UNIFIED DESIGN WORKSPACE */
         <div style={{ width: '100%', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <button 
                 className="btn btn-ghost btn-sm" 
@@ -1040,18 +1125,117 @@ export default function DesignPage() {
                 </button>
               )}
             </div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Design Fee Setup Workspace</h2>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
+              {activeFeeObject?.fee_ref || activeFeeObject?.id} — {activeFeeObject?.name || activeFeeName || 'Design Workspace'}
+            </h2>
           </div>
-          <DesignFeeBuilder 
-            isLocked={false} 
-            projectId={selectedProjectKey}
-            initialLivingArea={activeFeeSqm || 1000}
-            initialLandscapeArea={activeLandscapeSqm || 500}
-            initialFeeSnapshot={activeFeeObject}
-            updateFee={(feeData) => {
-              handleSaveFeeWorkspace(feeData);
-            }} 
-          />
+
+          {/* WORKSPACE KPI STRIP (Matches Orders Workspace) */}
+          {(() => {
+            const feeExVat = Number(activeFeeObject?.fee_value ?? activeFeeObject?.feeValue ?? 0);
+            const feeInclVat = feeExVat * 1.15;
+            const paidVal = Number(activeFeeObject?.paid ?? 0);
+            const outVal = Math.max(0, feeInclVat - paidVal);
+            const fj = activeFeeObject?.fee_json || activeFeeObject?.feeJson || {};
+            const estProd = Number(fj.estimated_product_value || fj.product_est || 0);
+            return (
+              <div style={{
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px',
+                background: 'rgba(255,255,255,0.85)', padding: '10px 14px', borderRadius: '8px',
+                border: '1px solid #e2e8f0', marginBottom: '12px'
+              }}>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Status</span>
+                  <span className={`badge ${statusColor[activeFeeObject?.status] || 'b-default'}`} style={{ marginTop: '3px', display: 'inline-block' }}>
+                    {activeFeeObject?.status || 'Draft'}
+                  </span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Fee Ex. VAT</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(feeExVat)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Incl. 15% VAT</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>R {formatNum2(feeInclVat)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Paid</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#16a34a', fontFamily: 'monospace' }}>R {formatNum2(paidVal)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Outstanding</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: outVal > 0 ? '#d97706' : '#64748b', fontFamily: 'monospace' }}>R {formatNum2(outVal)}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '9.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Est. Product Order</span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#2563eb', fontFamily: 'monospace' }}>R {formatNum2(estProd)}</span>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 4-TAB DESIGN WORKSPACE BAR */}
+          <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', background: '#f8fafc', padding: '4px', borderRadius: '8px', border: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
+            {[
+              { id: 'fee', label: 'Fee & Milestones' },
+              { id: 'stages', label: 'Design Stages & Deliverables' },
+              { id: 'drive', label: 'Drive & Drawings' },
+              { id: 'orders', label: 'Linked Orders' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setDesignSubTab(tab.id)}
+                style={{
+                  borderRadius: '6px', border: 'none', padding: '6px 14px', fontSize: '12px',
+                  background: designSubTab === tab.id ? '#0f172a' : 'transparent',
+                  color: designSubTab === tab.id ? '#ffffff' : '#64748b',
+                  fontWeight: designSubTab === tab.id ? 600 : 500,
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {designSubTab === 'fee' && (
+            <DesignFeeBuilder 
+              isLocked={false} 
+              projectId={selectedProjectKey}
+              initialLivingArea={activeFeeSqm || 1000}
+              initialLandscapeArea={activeLandscapeSqm || 500}
+              initialFeeSnapshot={activeFeeObject}
+              updateFee={(feeData) => {
+                handleSaveFeeWorkspace(feeData);
+              }} 
+            />
+          )}
+
+          {designSubTab === 'stages' && (
+            <DesignStagesPanel
+              feeRef={activeFeeObject?.fee_ref || activeFeeObject?.id}
+              projectKey={selectedProjectKey}
+              onStatusUpdated={refreshProjects}
+            />
+          )}
+
+          {designSubTab === 'drive' && (
+            <DriveFileExplorer
+              scope="design"
+              designId={activeFeeObject?.fee_ref || activeFeeObject?.id}
+              designRef={activeFeeObject?.fee_ref || activeFeeObject?.id}
+              projectName={projects[selectedProjectKey]?.name || ''}
+              clientName={projects[selectedProjectKey]?.client || ''}
+            />
+          )}
+
+          {designSubTab === 'orders' && (
+            <DesignLinkedOrdersPanel
+              projectKey={selectedProjectKey}
+              projectOrders={projects[selectedProjectKey]?.orders || []}
+            />
+          )}
         </div>
       )}
 
