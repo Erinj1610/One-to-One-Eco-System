@@ -244,31 +244,36 @@ def get_unified_alerts(
             today_str = now.strftime("%Y-%m-%d")
             projs = (
                 db.query(Project)
+                .filter(Project.name != None)  # noqa: E711
+                .filter(Project.name != "")
                 .filter(Project.deadline != None)  # noqa: E711
                 .filter(Project.deadline != "")
-                .filter(Project.deadline < today_str)
-                .filter(Project.status != "Complete")
-                .limit(50)
+                .filter(Project.deadline.notin_(["—", "-", "TBD", "N/A", "tbd", "n/a"]))
+                .filter(Project.status.notin_(["Complete", "Draft", "Cancelled"]))
+                .limit(100)
                 .all()
             )
             for p in projs:
-                key = f"proj-dl-{p.id}"
-                if _is_hidden(key):
-                    continue
-                passive_warnings.append({
-                    "alert_key": key,
-                    "tier": "passive",
-                    "category": "DEADLINE",
-                    "severity": "warning",
-                    "title": f"Project Past Target Date: {p.name}",
-                    "description": f"Target deadline was {p.deadline} (Status: {p.status}).",
-                    "department": "PM",
-                    "pm_name": "",
-                    "context_label": p.name,
-                    "nav_path": f"/projects/{p.id}",
-                    "nav_state": {},
-                    "created_at": "",
-                })
+                dl_str = (p.deadline or "").strip()
+                # Only treat ISO YYYY-MM-DD dates as comparable deadlines
+                if len(dl_str) == 10 and dl_str[4] == "-" and dl_str[7] == "-" and dl_str < today_str:
+                    key = f"proj-dl-{p.id}"
+                    if _is_hidden(key):
+                        continue
+                    passive_warnings.append({
+                        "alert_key": key,
+                        "tier": "passive",
+                        "category": "DEADLINE",
+                        "severity": "warning",
+                        "title": f"Project Past Target Date: {p.name}",
+                        "description": f"Target deadline was {dl_str} (Status: {p.status}).",
+                        "department": "PM",
+                        "pm_name": "",
+                        "context_label": p.name,
+                        "nav_path": f"/projects/{p.id}",
+                        "nav_state": {},
+                        "created_at": "",
+                    })
         except Exception:
             pass
 

@@ -12,15 +12,20 @@ export default function AlertCenterDrawer({ isOpen, onClose, onCountChange }) {
   const { user, userRole } = useAuth();
   const navigate = useNavigate();
 
-  const isAdmin = (userRole || '').toLowerCase() === 'admin' || (user?.role || '').toLowerCase() === 'admin';
+  const isAdmin = ['admin', 'management', 'exco', 'superadmin'].includes((userRole || user?.role || '').toLowerCase());
   const [activeTab, setActiveTab] = useState('action'); // 'action' | 'passive'
-  const [scope, setScope] = useState(isAdmin ? 'all' : 'mine');
+  const [scope, setScope] = useState('all');
   const [loading, setLoading] = useState(false);
   const [actionAlerts, setActionAlerts] = useState([]);
   const [passiveAlerts, setPassiveAlerts] = useState([]);
+  const [totalAllCounts, setTotalAllCounts] = useState({ action: 0, passive: 0 });
   const [resolvingKey, setResolvingKey] = useState(null);
   const [resolveNote, setResolveNote] = useState('');
   const [busyKey, setBusyKey] = useState(null);
+
+  useEffect(() => {
+    setScope(isAdmin ? 'all' : 'mine');
+  }, [isAdmin]);
 
   const userName = user?.displayName || user?.name || (user?.email ? user.email.split('@')[0].replace('.', ' ') : '');
   const department = user?.department || '';
@@ -40,6 +45,10 @@ export default function AlertCenterDrawer({ isOpen, onClose, onCountChange }) {
         const pas = Array.isArray(data.passive_warnings) ? data.passive_warnings : [];
         setActionAlerts(act);
         setPassiveAlerts(pas);
+        setTotalAllCounts({
+          action: data.counts?.total_action_all ?? act.length,
+          passive: data.counts?.total_passive_all ?? pas.length,
+        });
         if (onCountChange) onCountChange(act.length);
       }
     } catch (err) {
@@ -241,6 +250,16 @@ export default function AlertCenterDrawer({ isOpen, onClose, onCountChange }) {
               <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
                 {scope === 'mine' ? 'Your assigned queue is clear.' : 'Everything in this tier is resolved or snoozed.'}
               </div>
+              {scope === 'mine' && (totalAllCounts.action > 0 || totalAllCounts.passive > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setScope('all')}
+                  className="btn btn-sm btn-ghost"
+                  style={{ marginTop: '10px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 600 }}
+                >
+                  View All Company Alerts ({totalAllCounts.action} Action · {totalAllCounts.passive} Passive)
+                </button>
+              )}
             </div>
           )}
 
