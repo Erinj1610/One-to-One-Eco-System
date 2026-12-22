@@ -719,7 +719,39 @@ export default function LayoutBuilderPane({
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#64748b' }} title="Section band background color">
+                    Band:
+                    <input
+                      type="color"
+                      value={sec.bgColor || '#ffffff'}
+                      onChange={(e) => updateSectionProp(secIdx, 'bgColor', e.target.value)}
+                      style={{ width: '20px', height: '20px', padding: 0, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
+                    />
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="30"
+                    placeholder="Pad"
+                    value={sec.paddingPt ?? ''}
+                    onChange={(e) => updateSectionProp(secIdx, 'paddingPt', e.target.value === '' ? undefined : Number(e.target.value))}
+                    style={{ width: '42px', height: '24px', fontSize: '11px', padding: '0 4px', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+                    title="Section inner padding (pt)"
+                  />
+                  {(sec.bgColor || sec.paddingPt !== undefined) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateSectionProp(secIdx, 'bgColor', undefined);
+                        updateSectionProp(secIdx, 'paddingPt', undefined);
+                      }}
+                      style={{ border: 'none', background: 'none', fontSize: '10px', color: '#2563eb', cursor: 'pointer', padding: '0 3px' }}
+                      title="Reset section band style"
+                    >
+                      Reset
+                    </button>
+                  )}
                   <span style={{ fontSize: '10.5px', color: '#64748b' }}>Gap:</span>
                   <input
                     type="number"
@@ -884,6 +916,92 @@ export default function LayoutBuilderPane({
                                     </select>
                                   )}
                                 </div>
+                                {blk.type !== 'divider' && blk.type !== 'spacer' && blk.type !== 'page_break' && blk.type !== 'logo' && (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '5px 8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>Style:</span>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#475569' }}>
+                                      Size(pt):
+                                      <input
+                                        type="number"
+                                        step="0.5"
+                                        min="6"
+                                        max="24"
+                                        value={blk.fontSizePt ?? ''}
+                                        placeholder="Auto"
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { fontSizePt: e.target.value === '' ? undefined : Number(e.target.value) })}
+                                        style={{ width: '48px', height: '22px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px', fontSize: '11px' }}
+                                      />
+                                    </label>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#475569' }}>
+                                      Text:
+                                      <input
+                                        type="color"
+                                        value={blk.textColor || '#0f172a'}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { textColor: e.target.value })}
+                                        style={{ width: '22px', height: '22px', padding: 0, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
+                                      />
+                                    </label>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#475569' }}>
+                                      Bg:
+                                      <input
+                                        type="color"
+                                        value={blk.bgColor || '#ffffff'}
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { bgColor: e.target.value })}
+                                        style={{ width: '22px', height: '22px', padding: 0, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
+                                      />
+                                    </label>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#475569' }}>
+                                      Pad(pt):
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max="24"
+                                        value={blk.paddingPt ?? ''}
+                                        placeholder="Auto"
+                                        onChange={(e) => updateBlock(secIdx, blk.id, { paddingPt: e.target.value === '' ? undefined : Number(e.target.value) })}
+                                        style={{ width: '44px', height: '22px', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px', fontSize: '11px' }}
+                                      />
+                                    </label>
+                                    {blk.type === 'totals_box' && (
+                                      <>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#475569' }}>
+                                          Total Bg:
+                                          <input
+                                            type="color"
+                                            value={blk.grandBg || '#0f172a'}
+                                            onChange={(e) => updateBlock(secIdx, blk.id, { grandBg: e.target.value })}
+                                            style={{ width: '22px', height: '22px', padding: 0, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
+                                          />
+                                        </label>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', color: '#475569' }}>
+                                          Total Text:
+                                          <input
+                                            type="color"
+                                            value={blk.grandText || '#ffffff'}
+                                            onChange={(e) => updateBlock(secIdx, blk.id, { grandText: e.target.value })}
+                                            style={{ width: '22px', height: '22px', padding: 0, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
+                                          />
+                                        </label>
+                                      </>
+                                    )}
+                                    {(blk.fontSizePt !== undefined || blk.textColor || blk.bgColor || blk.paddingPt !== undefined || blk.grandBg || blk.grandText) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => updateBlock(secIdx, blk.id, {
+                                          fontSizePt: undefined,
+                                          textColor: undefined,
+                                          bgColor: undefined,
+                                          paddingPt: undefined,
+                                          grandBg: undefined,
+                                          grandText: undefined,
+                                        })}
+                                        style={{ border: 'none', background: 'none', fontSize: '10.5px', color: '#2563eb', cursor: 'pointer', padding: '0 4px', marginLeft: 'auto' }}
+                                      >
+                                        Reset to Page Theme
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                                 {(blk.type === 'header_title' || blk.type === 'logo' || blk.type === 'client_box' || blk.type === 'totals_box' || blk.type === 'text_block' || blk.type === 'custom_text') && (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                     <span style={{ color: '#475569', minWidth: '42px' }}>Align:</span>

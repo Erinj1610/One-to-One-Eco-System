@@ -399,16 +399,30 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
 
     if btype == "header_title":
         sz = float(blk.get("titleSizePt") or 20)
-        title_color = blk.get("titleColor") or "{{ s.accent_color }}"
+        title_color = blk.get("titleColor") or blk.get("textColor") or "{{ s.accent_color }}"
+        tx_color = blk.get("textColor") or ""
+        bg_color = blk.get("bgColor") or ""
+        pad_pt = blk.get("paddingPt")
+        bordered = blk.get("bordered", False)
+        b_color = blk.get("borderColor") or "#cbd5e1"
+        sub_sz = float(blk.get("fontSizePt") or 10.5)
+        box_styles = [f"text-align: {align}"]
+        if bg_color:
+            box_styles.append(f"background: {bg_color}")
+        if pad_pt is not None and str(pad_pt) != "":
+            box_styles.append(f"padding: {float(pad_pt)}pt")
+        if bordered:
+            box_styles.append(f"border: 0.6pt solid {b_color}; border-radius: 3pt")
+        sub_color_css = f" color: {tx_color};" if tx_color else ""
         title_tpl = _safe_tpl(blk.get("titleTemplate"), "{{ InvoiceTitle }}")
         subtitle_tpl = _safe_tpl(blk.get("subtitleTemplate"), "Project - {{ OrderName }}")
         default_meta = "Date: {{ ReportDate }}{% if DocumentNumber %} | Ref: {{ DocumentNumber }}{% endif %}"
         meta_tpl = _safe_tpl(blk.get("metaTemplate"), default_meta)
         return f"""
-        <div style="text-align: {align};">
+        <div style="{'; '.join(box_styles)};">
           <h1 class="doc-title" style="font-size: {sz}pt; color: {title_color};">{title_tpl}</h1>
-          {f'<div class="doc-subtitle">{subtitle_tpl}</div>' if subtitle_tpl else ''}
-          {f'<div class="doc-meta">{meta_tpl}</div>' if meta_tpl else ''}
+          {f'<div class="doc-subtitle" style="font-size: {sub_sz}pt;{sub_color_css}">{subtitle_tpl}</div>' if subtitle_tpl else ''}
+          {f'<div class="doc-meta" style="{sub_color_css}">{meta_tpl}</div>' if meta_tpl else ''}
         </div>
         """
 
@@ -424,12 +438,15 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
 
     if btype == "rep_bar":
         bg = blk.get("bgColor") or "#f8fafc"
+        tx_color = blk.get("textColor") or "#0f172a"
         fsize = float(blk.get("fontSizePt") or 8.5)
         bstyle = blk.get("borderStyle") or "top-bottom"
+        b_color = blk.get("borderColor") or "{{ s.accent_color }}"
+        pad_pt = float(blk.get("paddingPt") if blk.get("paddingPt") is not None else 5)
         border_css = (
-            "border-top: 1pt solid {{ s.accent_color }}; border-bottom: 1pt solid {{ s.accent_color }};"
+            f"border-top: 1pt solid {b_color}; border-bottom: 1pt solid {b_color};"
             if bstyle == "top-bottom"
-            else "border: 0.8pt solid {{ s.accent_color }}; border-radius: 3pt;"
+            else f"border: 0.8pt solid {b_color}; border-radius: 3pt;"
             if bstyle == "box"
             else ""
         )
@@ -439,13 +456,13 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         layout = blk.get("layout", "horizontal")
         if layout == "stacked":
             return f"""
-            <div style="{border_css} background: {bg}; padding: 5pt 8pt; font-size: {fsize}pt; line-height: 1.45;">
+            <div style="{border_css} background: {bg}; color: {tx_color}; padding: {pad_pt}pt 8pt; font-size: {fsize}pt; line-height: 1.45;">
               <div>{left_tpl}</div>
               <div>{center_tpl} &nbsp;|&nbsp; {right_tpl}</div>
             </div>
             """
         return f"""
-        <div style="display: flex; justify-content: space-between; gap: 10pt; {border_css} background: {bg}; padding: 5pt 7pt; font-size: {fsize}pt;">
+        <div style="display: flex; justify-content: space-between; gap: 10pt; {border_css} background: {bg}; color: {tx_color}; padding: {pad_pt}pt 7pt; font-size: {fsize}pt;">
           <span>{left_tpl}</span>
           <span>{center_tpl}</span>
           <span>{right_tpl}</span>
@@ -455,7 +472,11 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
     if btype == "client_box":
         bordered = blk.get("bordered", True)
         fsize = float(blk.get("fontSizePt") or 8.5)
-        border_css = "border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 6pt 8pt; background: #ffffff;" if bordered else "padding: 2pt 0;"
+        tx_color = blk.get("textColor") or "#0f172a"
+        bg_color = blk.get("bgColor") or "#ffffff"
+        b_color = blk.get("borderColor") or "#cbd5e1"
+        pad_pt = float(blk.get("paddingPt") if blk.get("paddingPt") is not None else (6 if bordered else 2))
+        border_css = f"border: 0.6pt solid {b_color}; border-radius: 3pt; padding: {pad_pt}pt 8pt; background: {bg_color}; color: {tx_color};" if bordered else f"padding: {pad_pt}pt 0; background: {bg_color}; color: {tx_color};"
         custom_body = blk.get("bodyTemplate")
         if custom_body is not None:
             rendered_body = _safe_tpl(custom_body, "")
@@ -641,6 +662,10 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
     if btype == "totals_box":
         wpct = float(blk.get("widthPct") or 100)
         fsize = float(blk.get("fontSizePt") or 9)
+        bg_color = blk.get("bgColor") or "#ffffff"
+        tx_color = blk.get("textColor") or "#0f172a"
+        grand_bg = blk.get("grandBg") or "#0f172a"
+        grand_tx = blk.get("grandText") or "#ffffff"
         margin_auto = "margin-left: auto;" if align == "right" and wpct < 100 else ""
         t_rows = blk.get("rows")
         if not isinstance(t_rows, list) or len(t_rows) == 0:
@@ -658,11 +683,13 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             val = _safe_tpl(tr.get("value"), "")
             st = tr.get("style") or "normal"
             cls = "grand" if st == "grand" else "hl" if st == "highlight" else ""
-            tr_htmls.append(f'<tr class="{cls}"><td>{lbl}</td><td class="val">{val}</td></tr>')
+            row_style = f' style="background: {grand_bg}; color: {grand_tx};"' if st == "grand" else ""
+            td_style = f' style="background: {grand_bg}; color: {grand_tx};"' if st == "grand" else ""
+            tr_htmls.append(f'<tr class="{cls}"{row_style}><td{td_style}>{lbl}</td><td class="val"{td_style}>{val}</td></tr>')
 
         return f"""
         <div style="width: {wpct}%; {margin_auto}">
-          <table class="totals" style="font-size: {fsize}pt;">
+          <table class="totals" style="font-size: {fsize}pt; background: {bg_color}; color: {tx_color};">
             {"".join(tr_htmls)}
           </table>
         </div>
@@ -694,13 +721,43 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         return f'<div style="height: {h}pt;"></div>'
 
     if btype == "terms_box":
-        return '{% if s.terms_notice %}<div class="terms-box">{{ s.terms_notice }}</div>{% endif %}'
+        extra = []
+        if blk.get("fontSizePt"):
+            extra.append(f"font-size: {float(blk['fontSizePt'])}pt")
+        if blk.get("textColor"):
+            extra.append(f"color: {blk['textColor']}")
+        if blk.get("bgColor"):
+            extra.append(f"background: {blk['bgColor']}")
+        if blk.get("paddingPt") is not None and str(blk.get("paddingPt")) != "":
+            extra.append(f"padding: {float(blk['paddingPt'])}pt")
+        st_attr = f' style="{"; ".join(extra)};"' if extra else ""
+        return f'{{% if s.terms_notice %}}<div class="terms-box"{st_attr}>{{{{ s.terms_notice }}}}</div>{{% endif %}}'
 
     if btype == "notes_block":
-        return '{% if s.delivery_note_red or s.led_note_red %}<div class="notes-red">{% if s.delivery_note_red %}<div>{{ s.delivery_note_red }}</div>{% endif %}{% if s.led_note_red %}<div>{{ s.led_note_red }}</div>{% endif %}</div>{% endif %}'
+        extra = []
+        if blk.get("fontSizePt"):
+            extra.append(f"font-size: {float(blk['fontSizePt'])}pt")
+        if blk.get("textColor"):
+            extra.append(f"color: {blk['textColor']}")
+        if blk.get("bgColor"):
+            extra.append(f"background: {blk['bgColor']}")
+        if blk.get("paddingPt") is not None and str(blk.get("paddingPt")) != "":
+            extra.append(f"padding: {float(blk['paddingPt'])}pt")
+        st_attr = f' style="{"; ".join(extra)};"' if extra else ""
+        return f'{{% if s.delivery_note_red or s.led_note_red %}}<div class="notes-red"{st_attr}>{{% if s.delivery_note_red %}}<div>{{{{ s.delivery_note_red }}}}</div>{{% endif %}}{{% if s.led_note_red %}}<div>{{{{ s.led_note_red }}}}</div>{{% endif %}}</div>{{% endif %}}'
 
     if btype == "banking_footer":
-        return '{% if s.show_banking_details %}<div class="banking-box"><div><strong>{{ s.banking_line }}</strong></div><div>{{ s.banking_verify_note }}</div><div>{{ s.eta_note }}</div><div style="margin-top: 4pt;">{{ s.address_line }}</div><div>{{ s.vat_reg_line }}</div></div>{% endif %}'
+        extra = []
+        if blk.get("fontSizePt"):
+            extra.append(f"font-size: {float(blk['fontSizePt'])}pt")
+        if blk.get("textColor"):
+            extra.append(f"color: {blk['textColor']}")
+        if blk.get("bgColor"):
+            extra.append(f"background: {blk['bgColor']}")
+        if blk.get("paddingPt") is not None and str(blk.get("paddingPt")) != "":
+            extra.append(f"padding: {float(blk['paddingPt'])}pt")
+        st_attr = f' style="{"; ".join(extra)};"' if extra else ""
+        return f'{{% if s.show_banking_details %}}<div class="banking-box"{st_attr}><div><strong>{{{{ s.banking_line }}}}</strong></div><div>{{{{ s.banking_verify_note }}}}</div><div>{{{{ s.eta_note }}}}</div><div style="margin-top: 4pt;">{{{{ s.address_line }}}}</div><div>{{{{ s.vat_reg_line }}}}</div></div>{{% endif %}}'
 
     if btype == "page_break":
         return '<div style="page-break-before: always;"></div>'
@@ -722,6 +779,10 @@ def compile_layout_to_jinja(layout_spec: Dict[str, Any], doc_type: str = "QUOTAT
         widths = row.get("colWidths") or [100 // cols_count] * cols_count
         mb = float(row.get("marginBottomPt") if row.get("marginBottomPt") is not None else 8)
         avoid_css = "break-inside: avoid;" if row.get("breakInsideAvoid", True) else ""
+        row_bg = f"background: {row['bgColor']};" if row.get("bgColor") else ""
+        row_pad = f"padding: {float(row['paddingPt'])}pt;" if row.get("paddingPt") is not None and str(row.get("paddingPt")) != "" else ""
+        row_border = f"border: 0.6pt solid {row['borderColor']}; border-radius: 3pt;" if row.get("borderColor") else ""
+        band_css = f"{row_bg} {row_pad} {row_border}"
         blocks = row.get("blocks") or []
 
         col_divs: List[str] = []
@@ -733,10 +794,10 @@ def compile_layout_to_jinja(layout_spec: Dict[str, Any], doc_type: str = "QUOTAT
 
         row_inner = "\n".join(col_divs)
         if cols_count == 1:
-            rows_html.append(f'<div style="margin-bottom: {mb}pt; {avoid_css}">{row_inner}</div>')
+            rows_html.append(f'<div style="margin-bottom: {mb}pt; {avoid_css} {band_css}">{row_inner}</div>')
         else:
             rows_html.append(
-                f'<div style="display: flex; gap: 12pt; align-items: flex-start; margin-bottom: {mb}pt; {avoid_css}">{row_inner}</div>'
+                f'<div style="display: flex; gap: 12pt; align-items: flex-start; margin-bottom: {mb}pt; {avoid_css} {band_css}">{row_inner}</div>'
             )
 
     body_content = "\n".join(rows_html)

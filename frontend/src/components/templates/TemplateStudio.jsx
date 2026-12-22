@@ -19,6 +19,7 @@ const STUDIO_DOC_TYPES = [
   { id: 'PROGRESS_STATEMENT', label: 'Progress Statement' },
   { id: 'PACKING_LIST', label: 'Packing List' },
   { id: 'DELIVERY_NOTE', label: 'Delivery Note' },
+  { id: 'FAULT_REPORT', label: 'Site Fault & Snag Report' },
 ];
 
 const QUICK_VARIABLES = [
