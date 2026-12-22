@@ -548,7 +548,7 @@ export default function ProductDetailWorkspace({
                             R {formatNum2((activeProduct.supplierCost ?? activeProduct.supplier_cost ?? activeProduct.cost_price ?? 0))}
                           </div>
                           <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                            Palladium REGULAR Local Cost
+                            Palladium SUPPLIER Local Cost
                           </span>
                         </div>
                       )}

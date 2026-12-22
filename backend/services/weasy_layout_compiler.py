@@ -506,6 +506,10 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         ]
         h_bg = blk.get("headerBg") or "{{ s.accent_color }}"
         h_tx = blk.get("headerText") or "#ffffff"
+        body_tx = blk.get("textColor") or "#0f172a"
+        body_bg = blk.get("bgColor") or ""
+        fl_sz = float(blk.get("floorSizePt") or 10)
+        fl_color = blk.get("floorColor") or "#0f172a"
         pad = float(blk.get("cellPaddingPt") or 5)
         fsize = float(blk.get("fontSizePt") or 8.5)
         bstyle = blk.get("borderStyle") or "grid"
@@ -540,7 +544,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             )
             expr = _cell_expr_for_col(c, grouping)
             tds.append(
-                f'<td style="text-align: {calign}; padding: {pad}pt {h_pad}pt; {td_border} font-size: {fsize}pt; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word;">{expr}</td>'
+                f'<td style="text-align: {calign}; padding: {pad}pt {h_pad}pt; {td_border} font-size: {fsize}pt; color: {body_tx}; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word;">{expr}</td>'
             )
         th_row = "".join(ths)
         td_row = "".join(tds)
@@ -609,8 +613,8 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             {title_html}
             {{% for floor in {floors_var} %}}
             <div class="floor-block">
-              <div class="floor-heading">{floor_heading_tpl}</div>
-              <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
+              <div class="floor-heading" style="font-size: {fl_sz}pt; color: {fl_color};">{floor_heading_tpl}</div>
+              <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;{f' background: {body_bg};' if body_bg else ''}">
                 <thead><tr>{th_row}</tr></thead>
                 <tbody>
                   {{% for area in floor.areas %}}
@@ -629,8 +633,8 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             {title_html}
             {{% for floor in {floors_var} %}}
             <div class="floor-block">
-              <div class="floor-heading">{floor_heading_tpl}</div>
-              <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;">
+              <div class="floor-heading" style="font-size: {fl_sz}pt; color: {fl_color};">{floor_heading_tpl}</div>
+              <table class="dyn-grid" style="width: 100%; border-collapse: collapse; margin-bottom: 6pt;{f' background: {body_bg};' if body_bg else ''}">
                 <thead><tr>{th_row}</tr></thead>
                 <tbody>
                   {{% for area in floor.areas %}}
@@ -666,6 +670,7 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         tx_color = blk.get("textColor") or "#0f172a"
         grand_bg = blk.get("grandBg") or "#0f172a"
         grand_tx = blk.get("grandText") or "#ffffff"
+        hl_color = blk.get("hlColor") or "#dc2626"
         margin_auto = "margin-left: auto;" if align == "right" and wpct < 100 else ""
         t_rows = blk.get("rows")
         if not isinstance(t_rows, list) or len(t_rows) == 0:
@@ -683,8 +688,8 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
             val = _safe_tpl(tr.get("value"), "")
             st = tr.get("style") or "normal"
             cls = "grand" if st == "grand" else "hl" if st == "highlight" else ""
-            row_style = f' style="background: {grand_bg}; color: {grand_tx};"' if st == "grand" else ""
-            td_style = f' style="background: {grand_bg}; color: {grand_tx};"' if st == "grand" else ""
+            row_style = f' style="background: {grand_bg}; color: {grand_tx};"' if st == "grand" else (f' style="color: {hl_color};"' if st == "highlight" else "")
+            td_style = f' style="background: {grand_bg}; color: {grand_tx};"' if st == "grand" else (f' style="color: {hl_color};"' if st == "highlight" else "")
             tr_htmls.append(f'<tr class="{cls}"{row_style}><td{td_style}>{lbl}</td><td class="val"{td_style}>{val}</td></tr>')
 
         return f"""
@@ -701,9 +706,13 @@ def _render_block_html(blk: Dict[str, Any]) -> str:
         fsize = float(blk.get("fontSizePt") or 8.5)
         tx_color = blk.get("textColor") or "#0f172a"
         bg_color = blk.get("bgColor") or "#ffffff"
+        title_color = blk.get("titleColor") or "{{ s.accent_color }}"
+        title_sz = float(blk.get("titleSizePt") or max(fsize + 0.5, 9))
         bordered = blk.get("bordered", False)
-        border_css = f"border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 7pt 9pt; background: {bg_color};" if bordered else f"background: {bg_color}; padding: 2pt 0;"
-        title_html = f'<div style="font-weight: 700; margin-bottom: 3pt; color: {{{{ s.accent_color }}}};">{title}</div>' if title else ""
+        b_color = blk.get("borderColor") or "#cbd5e1"
+        pad_pt = float(blk.get("paddingPt") if blk.get("paddingPt") is not None else (7 if bordered else 2))
+        border_css = f"border: 0.6pt solid {b_color}; border-radius: 3pt; padding: {pad_pt}pt 9pt; background: {bg_color};" if bordered else f"background: {bg_color}; padding: {pad_pt}pt 0;"
+        title_html = f'<div style="font-weight: 700; font-size: {title_sz}pt; margin-bottom: 3pt; color: {title_color};">{title}</div>' if title else ""
         return f"""
         <div style="{border_css} text-align: {align}; font-size: {fsize}pt; color: {tx_color}; line-height: 1.45;">
           {title_html}
