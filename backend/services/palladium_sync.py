@@ -58,7 +58,7 @@ def sync_palladium_to_cloud_sql(db_session: Optional[Session] = None) -> Dict[st
         )
         p_cursor = p_conn.cursor(as_dict=True)
 
-        # 2. Fetch inventory items and prices from both REGULAR and INTERNAL pricelists
+        # 2. Fetch inventory items and prices from REGULAR, SUPPLIER, and INTERNAL pricelists
         p_cursor.execute("""
             SELECT 
                 i.strPartNumber AS sku,
@@ -79,11 +79,15 @@ def sync_palladium_to_cloud_sql(db_session: Optional[Session] = None) -> Dict[st
                 i.dteRowUpdated AS row_updated,
                 p_reg.decSelling AS selling_price,
                 p_reg.decEstLocalCost AS price_est_cost,
+                p_sup.decEstLocalCost AS supplier_est_cost,
                 p_int.decSelling AS internal_price
             FROM tblInv i
             LEFT JOIN tblInvPrice p_reg 
                 ON i.strPartNumber = p_reg.strPartNumber 
                 AND p_reg.strPricelist = 'REGULAR'
+            LEFT JOIN tblInvPrice p_sup 
+                ON i.strPartNumber = p_sup.strPartNumber 
+                AND p_sup.strPricelist = 'SUPPLIER'
             LEFT JOIN tblInvPrice p_int 
                 ON i.strPartNumber = p_int.strPartNumber 
                 AND p_int.strPricelist = 'INTERNAL'
@@ -208,13 +212,17 @@ def sync_palladium_to_cloud_sql(db_session: Optional[Session] = None) -> Dict[st
             category = str(item.get('category') or '').strip() or None
             family = str(item.get('family') or '').strip() or None
 
-            # Supplier True Factory Cost comes from Estimate Local Cost on REGULAR pricelist (or last PP unit)
-            supplier_cost_val = float(item.get('price_est_cost') or item.get('last_cost') or item.get('standard_cost') or 0.0)
+            # True Factory Cost (Supplier) comes from Estimated Local Cost on SUPPLIER pricelist (fallback: REGULAR local cost / last PP unit / standard cost)
+            raw_sup_cost = float(item.get('supplier_est_cost') or 0.0)
+            raw_reg_cost = float(item.get('price_est_cost') or 0.0)
+            supplier_cost_val = raw_sup_cost if raw_sup_cost > 0 else float(raw_reg_cost or item.get('last_cost') or item.get('standard_cost') or 0.0)
             
-            # Internal Cost comes from Price (Sell Unit) on INTERNAL pricelist if set; fallback to supplier_cost_val
-            raw_internal_price = item.get('internal_price')
-            if raw_internal_price is not None and float(raw_internal_price) > 0:
-                internal_cost_val = float(raw_internal_price)
+            # PM Internal Cost comes from REGULAR Estimated Local Cost (or INTERNAL Selling Price if REGULAR local cost is 0), fallback to supplier_cost_val
+            raw_internal_price = float(item.get('internal_price') or 0.0)
+            if raw_reg_cost > 0:
+                internal_cost_val = raw_reg_cost
+            elif raw_internal_price > 0:
+                internal_cost_val = raw_internal_price
             else:
                 internal_cost_val = supplier_cost_val
 
